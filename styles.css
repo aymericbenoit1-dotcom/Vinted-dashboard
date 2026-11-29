@@ -81,7 +81,7 @@ svg.icone { width: 18px; height: 18px; flex: none; fill: none; stroke: currentCo
   position: sticky; top: 0; z-index: 5;
   background: color-mix(in srgb, var(--fond) 92%, transparent);
   border-bottom: 1px solid var(--bordure);
-  padding: 14px 16px 0;
+  padding: calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
 }
 .entete-haut { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; max-width: 1200px; margin: 0 auto; }
 h1 { font-family: var(--police-chiffres); font-size: 1.05rem; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
@@ -101,7 +101,7 @@ h1::before { content: ""; width: 10px; height: 10px; border-radius: 50%; backgro
 .onglets button:hover { color: var(--texte); }
 .onglets button.actif { color: var(--texte); border-bottom-color: var(--accent); }
 
-main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
+main { max-width: 1200px; margin: 0 auto; padding: 20px calc(16px + env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
 .bandeau { background: color-mix(in srgb, var(--attention) 12%, var(--fond)); color: var(--attention); padding: 10px 16px; font-size: .88rem; text-align: center; }
 .bandeau.info { border: 1px solid var(--bordure); border-radius: var(--rayon-petit); margin-bottom: 16px; background: var(--surface); color: var(--texte-2); text-align: left; }
 

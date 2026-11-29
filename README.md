@@ -21,9 +21,38 @@ python3 -m http.server 8000
 Pour l'utiliser au quotidien, on peut le publier tel quel sur n'importe quel
 hébergement statique (GitHub Pages, Netlify, Cloudflare Pages…).
 
+## Installer comme une application
+
+L'application est une PWA : une fois en ligne (par ex. sur GitHub Pages), elle
+s'installe comme une vraie application et fonctionne **hors connexion**.
+
+- **iPhone (Safari)** : ouvrir l'adresse → bouton Partager → « Sur l'écran
+  d'accueil ».
+- **Android (Chrome)** : ouvrir l'adresse → menu ⋮ → « Installer l'application ».
+- **Ordinateur (Chrome ou Edge)** : ouvrir l'adresse → icône d'installation à
+  droite de la barre d'adresse (ou menu → « Installer… »). Sur Mac avec Safari :
+  Fichier → « Ajouter au Dock ».
+
+### Publier sur GitHub Pages
+
+1. Dépôt **public** contenant ces fichiers à la racine (aucune donnée
+   personnelle n'y est : les données restent dans le navigateur).
+2. Settings → Pages → Source « Deploy from a branch » → branche `main`,
+   dossier `/ (root)` → Save.
+3. Après une à deux minutes : `https://<identifiant>.github.io/<dépôt>/`.
+
+Une mise à jour poussée sur `main` arrive toute seule dans l'application
+installée à la prochaine ouverture avec connexion. Augmenter `VERSION` dans
+`sw.js` à chaque modification pour nettoyer l'ancien cache.
+
+Aucune dépendance externe, aucun serveur, aucun compte : l'application ne
+dépend de rien d'autre que d'un hébergement de fichiers statiques.
+
 ## Où sont les données ?
 
-Dans le `localStorage` du navigateur, **sur l'appareil uniquement**. Vider les
+Dans le `localStorage` du navigateur, **sur l'appareil uniquement** : le
+téléphone et l'ordinateur ont chacun leurs propres données, elles ne se
+synchronisent pas. Vider les
 données du site les efface. Onglet « Import / export » : exporter une sauvegarde
 JSON régulièrement (un bandeau le rappelle au bout de 30 jours), la restaurer
 pour changer d'appareil.
@@ -73,5 +102,8 @@ js/stockage.js      localStorage + sauvegarde JSON
 js/graphiques.js    graphiques SVG
 js/exemple.js       données d'exemple fictives
 js/icones.js        icônes au trait
+sw.js               service worker (hors ligne)
+manifest.webmanifest  installation comme application
+icones/             icône de l'application
 tests/              node --test vinted-dashboard/tests/*.test.mjs
 ```

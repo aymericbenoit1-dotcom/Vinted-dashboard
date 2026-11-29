@@ -79,6 +79,7 @@ function appliquerTheme(nom) {
   document.documentElement.dataset.theme = nom;
   try { localStorage.setItem(CLE_THEME, nom); } catch { /* préférence non retenue, sans gravité */ }
   document.querySelectorAll('.pastille-theme').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === nom)));
+  majCouleurBarre();
 }
 
 function rendreThemes() {
@@ -751,7 +752,17 @@ rendreApercuImport.vide = () => { $('#apercu-import').innerHTML = ''; };
 
 // ---------- Démarrage ----------
 demanderPersistance();
+// Installation comme application et fonctionnement hors ligne.
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker non installé', e));
+}
+// La barre du téléphone prend la couleur de fond du thème.
+function majCouleurBarre() {
+  const m = document.querySelector('meta[name=theme-color]');
+  if (m) m.content = getComputedStyle(document.body).backgroundColor;
+}
 rendreThemes();
+majCouleurBarre();
 rendre();
 let largeur = window.innerWidth;
 window.addEventListener('resize', () => {
