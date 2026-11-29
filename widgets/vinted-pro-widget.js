@@ -378,6 +378,24 @@ async function demanderJeton() {
   return true;
 }
 
+/** Télécharge la dernière version du widget et remplace ce script. */
+async function mettreAJour() {
+  const a = new Alert();
+  try {
+    const code = await new Request(`${URL_APP}widgets/vinted-pro-widget.js?v=${Date.now()}`).loadString();
+    if (!code.includes('Vinted Pro — widget')) throw new Error('fichier inattendu');
+    const fm = module.filename.includes('/Mobile Documents/') ? FileManager.iCloud() : FileManager.local();
+    fm.writeString(module.filename, code);
+    a.title = 'Widget mis à jour';
+    a.message = 'La nouvelle version sera utilisée au prochain rafraîchissement du widget.';
+  } catch (e) {
+    a.title = 'Mise à jour impossible';
+    a.message = `Vérifie ta connexion. (${e.message})`;
+  }
+  a.addAction('OK');
+  await a.present();
+}
+
 async function menu() {
   if (!Keychain.contains(CLE_JETON)) {
     if (!(await demanderJeton())) return;
@@ -389,12 +407,14 @@ async function menu() {
   a.addAction('Aperçu moyen');
   a.addAction('Aperçu grand');
   a.addAction('Changer le code GitHub');
+  a.addAction('Mettre à jour le widget');
   a.addCancelAction('Fermer');
   const choix = await a.presentSheet();
   if (choix === 0) await (await construire('small')).presentSmall();
   if (choix === 1) await (await construire('medium')).presentMedium();
   if (choix === 2) await (await construire('large')).presentLarge();
   if (choix === 3) { await demanderJeton(); await menu(); }
+  if (choix === 4) await mettreAJour();
 }
 
 if (config.runsInWidget) {
