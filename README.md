@@ -13,7 +13,7 @@ Aucune installation, aucune dépendance. Il faut juste servir le dossier
 (les modules JavaScript ne se chargent pas en `file://`) :
 
 ```sh
-
+# depuis le dossier du dépôt
 python3 -m http.server 8000
 # puis ouvrir http://localhost:8000
 ```
