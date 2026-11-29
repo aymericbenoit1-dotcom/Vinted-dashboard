@@ -1,17 +1,21 @@
 // Sauvegarde locale dans le navigateur (localStorage) + sauvegarde/restauration JSON.
 // Les données ne quittent jamais l'appareil : pense à exporter une sauvegarde régulièrement.
 
+import { assurerAchats } from './achats.js';
+
 const CLE = 'vinted-dashboard:v1';
 
 export function donneesVides() {
-  return { version: 1, articles: [], depenses: [], reglages: { derniereSauvegarde: null } };
+  return { version: 1, articles: [], achats: [], depenses: [], reglages: { derniereSauvegarde: null, categories: [] } };
 }
 
 export function charger() {
   try {
     const brut = localStorage.getItem(CLE);
     if (!brut) return donneesVides();
-    return normaliser(JSON.parse(brut));
+    const d = JSON.parse(brut);
+    // Le mode exemple doit survivre à la fermeture de l'application.
+    return { ...normaliser(d), ...(d.exemple ? { exemple: true } : {}) };
   } catch (e) {
     console.error('Lecture des données impossible', e);
     return donneesVides();
@@ -35,12 +39,15 @@ export function normaliser(d) {
     throw new Error("Ce fichier n'est pas une sauvegarde du tableau de bord.");
   }
   const base = donneesVides();
-  return {
+  const res = {
     version: 1,
     articles: d.articles.filter((a) => a && a.id),
+    achats: Array.isArray(d.achats) ? d.achats.filter((x) => x && x.id) : [],
     depenses: Array.isArray(d.depenses) ? d.depenses.filter((x) => x && x.id) : [],
     reglages: { ...base.reglages, ...(d.reglages || {}) },
   };
+  if (!Array.isArray(res.reglages.categories)) res.reglages.categories = [];
+  return assurerAchats(res, nouvelId);
 }
 
 /** Demande au navigateur de ne pas effacer les données sous pression d'espace disque. */

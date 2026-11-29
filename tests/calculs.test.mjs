@@ -93,3 +93,35 @@ test('écriture CSV au format Excel français', () => {
   const s = ecrireCSV([{ t: 'a;b', v: 12.5 }], [{ titre: 'T', valeur: (l) => l.t }, { titre: 'V', valeur: (l) => l.v }]);
   assert.equal(s, '﻿T;V\r\n"a;b";12,5\r\n');
 });
+
+import { totalAchat, repartir, assurerAchats, statsAchat, syntheseAchats } from '../js/achats.js';
+
+test('achats : total, répartition au centime', () => {
+  assert.equal(totalAchat({ montantArticles: 30, fraisPort: 4.99, fraisProtection: 2.2 }), 37.19);
+  assert.deepEqual(repartir(10, 3), [3.34, 3.33, 3.33]);
+  assert.equal(repartir(37.19, 4).reduce((s, x) => s + x, 0).toFixed(2), '37.19');
+});
+
+test('achats : migration des anciens articles et bilan d’un lot', () => {
+  let k = 0;
+  const d = { articles: [{ id: 'a', prixAchat: 5, dateAchat: '2026-01-01', statut: 'en_vente' }], achats: [{ id: 'vide' }] };
+  assurerAchats(d, () => `x${k++}`);
+  assert.equal(d.achats.length, 1);
+  assert.equal(d.articles[0].achatId, 'x0');
+  assert.equal(d.achats[0].montantArticles, 5);
+
+  const lot = { id: 'L', montantArticles: 20, fraisPort: 5, fraisProtection: 0 };
+  const arts = [
+    { achatId: 'L', statut: 'vendu', prixVente: 18, frais: 1 },
+    { achatId: 'L', statut: 'en_vente', prixAffiche: 15 },
+  ];
+  const s = statsAchat(lot, arts);
+  assert.equal(s.cout, 25);
+  assert.equal(s.recupere, 18);
+  assert.equal(s.resultat, -8);
+  assert.equal(s.rembourse, false);
+  assert.equal(s.valeurRestante, 15);
+  arts[1].statut = 'vendu'; arts[1].prixVente = 12;
+  assert.equal(statsAchat(lot, arts).rembourse, true);
+  assert.equal(syntheseAchats([lot], arts).resultat, 4);
+});

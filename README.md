@@ -7,6 +7,19 @@ Les données sont **saisies à la main ou importées en CSV** (export Vinteo,
 tableur…). L'application ne se connecte jamais à Vinted : pas de risque pour le
 compte.
 
+## Le parcours achat-revente
+
+1. **Achat** (onglet Achats ou bouton « + Achat ») : date, où, vendeur, prix
+   payé, frais de port, protection acheteur, puis le ou les articles du lot.
+   Le coût total est réparti à parts égales entre les articles (ajustable) :
+   c'est le **coût de revient** de chaque article.
+2. **Mettre en ligne** : bouton sur l'article, avec le prix affiché.
+3. **Vendu** : bouton sur l'article, on saisit le prix final négocié
+   (suggestions −10 / −20 / −30 %), la marge s'affiche aussitôt.
+
+L'onglet Achats montre, pour chaque achat, ce qu'il a coûté, ce qu'il a déjà
+rapporté et s'il est remboursé.
+
 ## Lancer
 
 Aucune installation, aucune dépendance. Il faut juste servir le dossier
@@ -97,6 +110,7 @@ index.html          page unique
 styles.css          thème clair / sombre, mobile
 js/app.js           interface (onglets, formulaires, import)
 js/calculs.js       tous les calculs, fonctions pures
+js/achats.js        achats, lots, répartition du coût
 js/csv.js           lecture / écriture CSV (format Excel français)
 js/stockage.js      localStorage + sauvegarde JSON
 js/graphiques.js    graphiques SVG

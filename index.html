@@ -28,6 +28,7 @@
     <nav class="onglets" aria-label="Sections">
       <button type="button" data-vue="tableau" class="actif">Tableau de bord</button>
       <button type="button" data-vue="articles">Articles</button>
+      <button type="button" data-vue="achats">Achats</button>
       <button type="button" data-vue="depenses">Dépenses</button>
       <button type="button" data-vue="bilan">Bilan annuel</button>
       <button type="button" data-vue="donnees">Import / export</button>
@@ -39,6 +40,7 @@
   <main>
     <section id="vue-tableau" class="vue"></section>
     <section id="vue-articles" class="vue" hidden></section>
+    <section id="vue-achats" class="vue" hidden></section>
     <section id="vue-depenses" class="vue" hidden></section>
     <section id="vue-bilan" class="vue" hidden></section>
     <section id="vue-donnees" class="vue" hidden></section>
@@ -64,19 +66,18 @@
         <section class="bloc">
           <label>Titre<input name="titre" required autocomplete="off" placeholder="ex. Jean Levi's 501" enterkeyhint="next"></label>
           <div class="duo">
-            <label>Marque<input name="marque" list="liste-marques" autocomplete="off" placeholder="Levi's" enterkeyhint="next"></label>
+            <label>Marque<input name="marque" list="liste-marques" autocomplete="off" enterkeyhint="next"></label>
             <label>Taille<input name="taille" autocomplete="off" placeholder="M, 38, W30…" enterkeyhint="next"></label>
           </div>
-          <label>Catégorie<input name="categorie" list="liste-categories" autocomplete="off" placeholder="Jeans" enterkeyhint="next"></label>
-          <div class="puces-choix" id="choix-categories"></div>
+          <div class="champ-categorie"><span class="etiquette-champ">Catégorie</span><input type="hidden" name="categorie"><div class="puces-choix choix-categorie"></div></div>
         </section>
 
         <section class="bloc">
           <h3>Achat</h3>
-          <div class="duo">
-            <label>Prix payé<span class="champ-euro"><input name="prixAchat" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
-            <label>Le<input name="dateAchat" type="date"></label>
-          </div>
+          <input type="hidden" name="dateAchat">
+          <label>Coût de revient<span class="champ-euro"><input name="prixAchat" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span>
+            <small>Sa part du prix de l'achat, port et protection compris.</small></label>
+          <div class="info-achat" id="info-achat"></div>
         </section>
 
         <section class="bloc champs-vente" hidden>
@@ -104,23 +105,75 @@
           <label>Notes<textarea name="notes" rows="2" placeholder="Défaut, fournisseur, lot…"></textarea></label>
         </details>
       </div>
-      <footer class="feuille-pied" id="pied-article">
-        <button type="submit" value="nouveau" class="secondaire">Enregistrer et en ajouter un autre</button>
+      <footer class="feuille-pied">
+        <button type="button" class="danger" id="supprimer-article">Supprimer cet article</button>
       </footer>
     </form>
   </dialog>
 
-  <dialog id="dialogue-vente">
-    <form method="dialog" id="form-vente" class="formulaire">
-      <h2>Marquer comme vendu</h2>
-      <p id="vente-titre" class="large"></p>
-      <input type="hidden" name="id">
-      <label>Prix de vente (€)<input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" required></label>
-      <label>Date de vente<input name="dateVente" type="date" required></label>
-      <label class="large">Frais sur cet article (€)<input name="frais" type="number" step="0.01" min="0" inputmode="decimal"></label>
-      <div class="actions large">
-        <button type="button" class="secondaire" data-fermer>Annuler</button>
-        <button type="submit" value="ok" class="principal">Valider la vente</button>
+  <dialog id="dialogue-vente" class="feuille petite">
+    <form id="form-vente" class="feuille-form">
+      <header class="feuille-tete">
+        <button type="button" class="bouton-texte" data-fermer>Annuler</button>
+        <h2>Vendu !</h2>
+        <button type="submit" class="principal petit">Valider</button>
+      </header>
+      <div class="feuille-corps">
+        <input type="hidden" name="id">
+        <div class="vente-article"><strong id="vente-titre"></strong><span id="vente-rappel"></span></div>
+        <label class="prix-geant">Prix de vente final<span class="champ-euro"><input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" required placeholder="0,00"></span></label>
+        <div class="puces-choix" id="vente-suggestions"></div>
+        <div class="duo">
+          <label>Vendu le<input name="dateVente" type="date" required></label>
+          <label>Frais<span class="champ-euro"><input name="frais" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+        </div>
+        <div class="apercu-marge" id="vente-marge"></div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogue-achat" class="feuille">
+    <form id="form-achat" class="feuille-form" novalidate>
+      <header class="feuille-tete">
+        <button type="button" class="bouton-texte" data-fermer>Annuler</button>
+        <h2 id="titre-dialogue-achat">Nouvel achat</h2>
+        <button type="submit" class="principal petit">Enregistrer</button>
+      </header>
+      <div class="feuille-corps">
+        <input type="hidden" name="id">
+        <section class="bloc">
+          <h3>L'achat</h3>
+          <div class="duo">
+            <label>Acheté le<input name="date" type="date"></label>
+            <label>Vendeur<input name="vendeur" autocomplete="off" placeholder="pseudo (facultatif)"></label>
+          </div>
+          <div><span class="etiquette-champ">Où ?</span><input type="hidden" name="source"><div class="puces-choix" id="choix-source"></div></div>
+        </section>
+        <section class="bloc">
+          <h3>Ce que tu as payé</h3>
+          <label>Prix du ou des articles<span class="champ-euro"><input name="montantArticles" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+          <div class="duo">
+            <label>Frais de port<span class="champ-euro"><input name="fraisPort" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Protection acheteur<span class="champ-euro"><input name="fraisProtection" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+          </div>
+          <div class="total-achat" id="total-achat"></div>
+        </section>
+        <section class="bloc">
+          <h3 id="titre-lignes">Article</h3>
+          <div id="lignes-achat" class="lignes-achat"></div>
+          <button type="button" class="secondaire" id="ajouter-ligne">+ Un autre article dans ce lot</button>
+          <div class="note" id="note-repartition"></div>
+        </section>
+        <section class="bloc" id="bloc-etat-achat">
+          <h3>Ces articles sont</h3>
+          <input type="hidden" name="etat" value="en_stock">
+          <div class="choix-statut" id="choix-etat-achat">
+            <button type="button" data-etat="en_stock">Pas encore en ligne</button>
+            <button type="button" data-etat="en_vente">Déjà en ligne</button>
+          </div>
+        </section>
+        <label>Notes<textarea name="notes" rows="2"></textarea></label>
+        <button type="button" class="danger" id="supprimer-achat" hidden>Supprimer cet achat et ses articles</button>
       </div>
     </form>
   </dialog>
