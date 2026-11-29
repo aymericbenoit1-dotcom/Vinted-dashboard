@@ -355,7 +355,12 @@ async function construire(taille) {
     const k = calculer(r.donnees);
     const h = `${pad(r.le.getHours())}:${pad(r.le.getMinutes())}`;
     const info = r.horsLigne ? `hors ligne · ${h}` : h;
-    w = taille === 'small' ? widgetPetit(k, info) : taille === 'large' ? widgetGrand(k, info) : widgetMoyen(k, info);
+    try {
+      w = taille === 'small' ? widgetPetit(k, info) : taille === 'large' ? widgetGrand(k, info) : widgetMoyen(k, info);
+    } catch (e) {
+      // On affiche l'erreur exacte plutôt qu'un widget vide, pour pouvoir la corriger.
+      w = widgetMessage(`Erreur (${taille})`, `${e.message || e}${e.line ? ` · ligne ${e.line}` : ''}`);
+    }
   }
   w.url = URL_APP;
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
@@ -410,9 +415,17 @@ async function menu() {
   a.addAction('Mettre à jour le widget');
   a.addCancelAction('Fermer');
   const choix = await a.presentSheet();
-  if (choix === 0) await (await construire('small')).presentSmall();
-  if (choix === 1) await (await construire('medium')).presentMedium();
-  if (choix === 2) await (await construire('large')).presentLarge();
+  try {
+    if (choix === 0) await (await construire('small')).presentSmall();
+    if (choix === 1) await (await construire('medium')).presentMedium();
+    if (choix === 2) await (await construire('large')).presentLarge();
+  } catch (e) {
+    const err = new Alert();
+    err.title = 'Erreur du widget';
+    err.message = `${e.message || e}${e.line ? ` (ligne ${e.line})` : ''}`;
+    err.addAction('OK');
+    await err.present();
+  }
   if (choix === 3) { await demanderJeton(); await menu(); }
   if (choix === 4) await mettreAJour();
 }
