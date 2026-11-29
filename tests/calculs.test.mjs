@@ -159,3 +159,11 @@ test('synchro : fusion entre deux appareils', () => {
   const encore = fusionner(donnees, donnees);
   assert.equal(encore.changeLocal || encore.changeDistant, false);
 });
+
+test('achats : un article déjà possédé n’a pas d’achat', () => {
+  const d = { articles: [{ id: 'p', origine: 'perso', prixAchat: 0, achatId: 'vieux' }, { id: 'a', prixAchat: 4 }], achats: [{ id: 'vieux' }] };
+  assurerAchats(d, () => 'n1');
+  assert.equal(d.articles[0].achatId, undefined);
+  assert.equal(d.achats.length, 1);
+  assert.equal(d.achats[0].id, 'n1');
+});

@@ -30,8 +30,6 @@
       <button type="button" data-vue="tableau" class="actif">Tableau de bord</button>
       <button type="button" data-vue="articles">Articles</button>
       <button type="button" data-vue="achats">Achats</button>
-      <button type="button" data-vue="ventes">Ventes</button>
-      <button type="button" data-vue="depenses">Frais</button>
       <button type="button" data-vue="bilan">Bilan</button>
       <button type="button" data-vue="donnees">Synchro &amp; données</button>
     </nav>
@@ -47,44 +45,57 @@
     <section id="vue-tableau" class="vue"></section>
     <section id="vue-articles" class="vue" hidden></section>
     <section id="vue-achats" class="vue" hidden></section>
-    <section id="vue-ventes" class="vue" hidden></section>
-    <section id="vue-depenses" class="vue" hidden></section>
     <section id="vue-bilan" class="vue" hidden></section>
     <section id="vue-donnees" class="vue" hidden></section>
   </main>
 
   <dialog id="dialogue-article" class="feuille">
-    <form id="form-article" class="feuille-form">
+    <form id="form-article" class="feuille-form" novalidate>
       <header class="feuille-tete">
         <button type="button" class="bouton-texte" data-fermer>Annuler</button>
         <h2 id="titre-dialogue-article">Nouvel article</h2>
-        <button type="submit" value="ok" class="principal petit">Enregistrer</button>
+        <button type="submit" class="principal petit">Enregistrer</button>
       </header>
       <div class="feuille-corps">
         <input type="hidden" name="id">
-        <input type="hidden" name="statut" value="en_vente">
-        <div class="choix-statut" role="radiogroup" aria-label="Statut">
-          <button type="button" role="radio" data-statut="en_vente">En vente</button>
-          <button type="button" role="radio" data-statut="vendu">Vendu</button>
-          <button type="button" role="radio" data-statut="en_stock">Pas en ligne</button>
-          <button type="button" role="radio" data-statut="retire" hidden>Retiré</button>
+        <input type="hidden" name="origine" value="achat">
+        <div class="choix-statut" id="choix-origine" role="radiogroup" aria-label="Origine de l'article">
+          <button type="button" role="radio" data-origine="achat">Acheté pour revendre</button>
+          <button type="button" role="radio" data-origine="perso">Je l’avais déjà</button>
         </div>
 
         <section class="bloc">
-          <label>Titre<input name="titre" required autocomplete="off" placeholder="ex. Jean Levi's 501" enterkeyhint="next"></label>
+          <label>Titre<input name="titre" required autocomplete="off" placeholder="ex. Veste en velours" enterkeyhint="next"></label>
           <div class="duo">
             <label>Marque<input name="marque" list="liste-marques" autocomplete="off" enterkeyhint="next"></label>
-            <label>Taille<input name="taille" autocomplete="off" placeholder="M, 38, W30…" enterkeyhint="next"></label>
+            <label>Taille<input name="taille" autocomplete="off" enterkeyhint="next"></label>
           </div>
-          <div class="champ-categorie"><span class="etiquette-champ">Catégorie</span><input type="hidden" name="categorie"><div class="puces-choix choix-categorie"></div></div>
+          <div><span class="etiquette-champ">Catégorie</span><input type="hidden" name="categorie"><div class="puces-choix choix-categorie"></div></div>
+        </section>
+
+        <section class="bloc bandelette-achat" id="bloc-achat">
+          <h3>Ton achat</h3>
+          <div class="duo">
+            <label><span id="libelle-prix-paye">Prix payé</span><span class="champ-euro"><input name="prixPaye" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Acheté le<input name="dateAchat" type="date"></label>
+          </div>
+          <div id="detail-achat" class="detail-achat">
+            <div class="duo">
+              <label>Frais de port<span class="champ-euro"><input name="fraisPort" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+              <label>Protection acheteur<span class="champ-euro"><input name="fraisProtection" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            </div>
+            <div><span class="etiquette-champ">Acheté sur</span><input type="hidden" name="source"><div class="puces-choix" id="choix-source"></div></div>
+          </div>
+          <p class="note" id="note-lot" hidden></p>
+          <div class="total-achat" id="total-achat"></div>
         </section>
 
         <section class="bloc">
-          <h3>Achat</h3>
-          <input type="hidden" name="dateAchat">
-          <label>Coût de revient<span class="champ-euro"><input name="prixAchat" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span>
-            <small>Sa part du prix de l'achat, port et protection compris.</small></label>
-          <div class="info-achat" id="info-achat"></div>
+          <h3>Ton annonce</h3>
+          <div class="duo">
+            <label>Prix affiché<span class="champ-euro"><input name="prixAffiche" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Mis en ligne le<input name="dateMiseEnLigne" type="date"></label>
+          </div>
         </section>
 
         <section class="bloc champs-vente" hidden>
@@ -93,25 +104,18 @@
             <label>Vendu à<span class="champ-euro"><input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
             <label>Le<input name="dateVente" type="date"></label>
           </div>
-        </section>
-
-        <section class="bloc">
-          <h3>Annonce</h3>
-          <div class="duo">
-            <label>Prix affiché<span class="champ-euro"><input name="prixAffiche" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
-            <label class="champ-mise-en-ligne">Mise en ligne<input name="dateMiseEnLigne" type="date"></label>
-          </div>
+          <button type="button" class="secondaire" id="annuler-vente">Annuler la vente (remettre en vente)</button>
         </section>
 
         <div class="apercu-marge" id="apercu-marge" hidden></div>
 
         <details class="bloc plus">
-          <summary>Frais et notes</summary>
-          <label>Frais sur cet article<span class="champ-euro"><input name="frais" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span>
-            <small>Boost de l'annonce, port à ta charge…</small></label>
-          <label>Notes<textarea name="notes" rows="2" placeholder="Défaut, fournisseur, lot…"></textarea></label>
+          <summary>Frais de vente et notes</summary>
+          <label>Frais de vente<span class="champ-euro"><input name="frais" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span>
+            <small>Boost de l’annonce, port à ta charge…</small></label>
+          <label>Notes<textarea name="notes" rows="2" placeholder="Défaut, idée de prix…"></textarea></label>
         </details>
-        <button type="button" class="danger" id="supprimer-article">Supprimer cet article</button>
+        <button type="button" class="danger" id="supprimer-article" hidden>Supprimer cet article</button>
       </div>
       <footer class="feuille-pied">
         <button type="submit" class="principal">Enregistrer</button>
@@ -141,54 +145,6 @@
     </form>
   </dialog>
 
-  <dialog id="dialogue-achat" class="feuille">
-    <form id="form-achat" class="feuille-form" novalidate>
-      <header class="feuille-tete">
-        <button type="button" class="bouton-texte" data-fermer>Annuler</button>
-        <h2 id="titre-dialogue-achat">Nouvel achat</h2>
-        <button type="submit" class="principal petit">Enregistrer</button>
-      </header>
-      <div class="feuille-corps">
-        <input type="hidden" name="id">
-        <section class="bloc">
-          <h3>L'achat</h3>
-          <div class="duo">
-            <label>Acheté le<input name="date" type="date"></label>
-            <label>Vendeur<input name="vendeur" autocomplete="off" placeholder="pseudo (facultatif)"></label>
-          </div>
-          <div><span class="etiquette-champ">Où ?</span><input type="hidden" name="source"><div class="puces-choix" id="choix-source"></div></div>
-        </section>
-        <section class="bloc">
-          <h3>Ce que tu as payé</h3>
-          <label>Prix du ou des articles<span class="champ-euro"><input name="montantArticles" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
-          <div class="duo">
-            <label>Frais de port<span class="champ-euro"><input name="fraisPort" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
-            <label>Protection acheteur<span class="champ-euro"><input name="fraisProtection" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
-          </div>
-          <div class="total-achat" id="total-achat"></div>
-        </section>
-        <section class="bloc">
-          <h3 id="titre-lignes">Article</h3>
-          <div id="lignes-achat" class="lignes-achat"></div>
-          <button type="button" class="secondaire" id="ajouter-ligne">+ Un autre article dans ce lot</button>
-          <div class="note" id="note-repartition"></div>
-        </section>
-        <section class="bloc" id="bloc-etat-achat">
-          <h3>Ces articles sont</h3>
-          <input type="hidden" name="etat" value="en_stock">
-          <div class="choix-statut" id="choix-etat-achat">
-            <button type="button" data-etat="en_stock">Pas encore en ligne</button>
-            <button type="button" data-etat="en_vente">Déjà en ligne</button>
-          </div>
-        </section>
-        <label>Notes<textarea name="notes" rows="2"></textarea></label>
-        <button type="button" class="danger" id="supprimer-achat" hidden>Supprimer cet achat et ses articles</button>
-      </div>
-      <footer class="feuille-pied">
-        <button type="submit" class="principal">Enregistrer l’achat</button>
-      </footer>
-    </form>
-  </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
   <datalist id="liste-marques"></datalist>

@@ -9,16 +9,18 @@ compte.
 
 ## Le parcours achat-revente
 
-1. **Achat** (onglet Achats ou bouton « + Achat ») : date, où, vendeur, prix
-   payé, frais de port, protection acheteur, puis le ou les articles du lot.
-   Le coût total est réparti à parts égales entre les articles (ajustable) :
-   c'est le **coût de revient** de chaque article.
-2. **Mettre en ligne** : bouton sur l'article, avec le prix affiché.
-3. **Vendu** : bouton sur l'article, on saisit le prix final négocié
-   (suggestions −10 / −20 / −30 %), la marge s'affiche aussitôt.
+1. **Nouvel article** (bouton du tableau de bord, le seul point d'entrée) :
+   « Acheté pour revendre » (par défaut) avec la bandelette *Ton achat* — prix
+   payé, port, protection acheteur, date, où (Vinted, Shein, Leboncoin…) — ou
+   « Je l'avais déjà » (aucun coût d'achat). Puis le prix affiché.
+2. L'article apparaît dans **Articles → En vente**.
+3. **Vendu** : bouton sur la carte, on saisit le prix final négocié
+   (suggestions −10 / −20 / −30 %). Il passe dans **Articles → Vendus**.
 
-L'onglet Achats montre, pour chaque achat, ce qu'il a coûté, ce qu'il a déjà
-rapporté et s'il est remboursé.
+Onglets : Tableau de bord · Articles (En vente / Vendus) · Achats (tout ce qui
+a été acheté pour revendre, et ce que c'est devenu) · Bilan · Synchro & données.
+Une erreur ? Corbeille sur la carte, ou « Supprimer » / « Annuler la vente »
+dans la fiche de l'article.
 
 ## Lancer
 

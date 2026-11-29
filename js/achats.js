@@ -8,7 +8,7 @@
 const n = (v) => (Number.isFinite(v) ? v : 0);
 const arrondi = (v) => Math.round(v * 100) / 100;
 
-export const SOURCES = ['Vinted', 'Leboncoin', 'Vide-grenier', 'Friperie', 'Autre'];
+export const SOURCES = ['Vinted', 'Shein', 'Leboncoin', 'Vide-grenier', 'Friperie', 'Autre'];
 
 /** Coût total d'un achat : articles + port + protection acheteur. */
 export function totalAchat(a) {
@@ -32,6 +32,7 @@ export function assurerAchats(donnees, creerId) {
   donnees.achats = Array.isArray(donnees.achats) ? donnees.achats : [];
   const ids = new Set(donnees.achats.map((a) => a.id));
   for (const art of donnees.articles) {
+    if (art.origine === 'perso') { delete art.achatId; continue; } // article déjà possédé : pas d'achat
     if (art.achatId && ids.has(art.achatId)) continue;
     const achat = {
       id: creerId(),

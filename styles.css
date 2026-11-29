@@ -63,6 +63,7 @@
 [data-theme="clair"] { --negatif: #c4302b; --attention: #9a6400; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100vh;
@@ -307,6 +308,7 @@ dialog.feuille[open] { display: flex; }
 .feuille-tete h2 { font-family: var(--police-chiffres); font-size: .95rem; letter-spacing: -.01em; text-align: center; white-space: nowrap; }
 .feuille-tete .principal { justify-self: end; }
 .bouton-texte { justify-self: start; background: none; border: 0; color: var(--texte-2); padding: 6px 4px; min-height: 36px; font-weight: 600; }
+.feuille-corps > * { flex-shrink: 0; }
 .feuille-corps { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .feuille-pied { padding: 12px 16px; border-top: 1px solid var(--bordure); background: var(--surface); }
 .feuille-pied[hidden] { display: none; }
@@ -524,3 +526,33 @@ body, .entete, .carte, .kpi, .carte-article, .carte-achat, dialog, input, select
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Articles : En vente / Vendus ---------- */
+.onglets-articles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--bordure); border-radius: 99px; margin-bottom: 14px; }
+.onglets-articles button { background: none; color: var(--texte-2); min-height: 44px; font-size: .95rem; }
+.onglets-articles button.actif { background: var(--accent); color: var(--accent-texte); }
+.onglets-articles .compte { opacity: .7; font-weight: 600; margin-left: 4px; }
+.resume-liste { color: var(--texte-3); font-size: .85rem; margin: -4px 0 12px; }
+.badge-perso { display: inline-block; vertical-align: 2px; margin-left: 6px; font-size: .66rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texte-3); border: 1px solid var(--bordure-forte); border-radius: 99px; padding: 1px 7px; }
+.actions-carte { display: flex; align-items: center; gap: 6px; flex: none; }
+.icone-seule { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; background: none; border: 1px solid transparent; color: var(--texte-3); }
+.icone-seule:hover { color: var(--negatif); border-color: var(--bordure); }
+
+/* Bandelette « Ton achat » : bien visible, distincte de l'annonce */
+.bandelette-achat { border-color: color-mix(in srgb, var(--accent) 45%, var(--bordure)); background: var(--accent-doux); position: relative; overflow: hidden; }
+.bandelette-achat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); }
+.bandelette-achat h3 { color: var(--accent); }
+.bandelette-achat input { background: var(--surface); }
+.detail-achat { display: flex; flex-direction: column; gap: 12px; }
+.detail-achat[hidden] { display: none; }
+
+/* Achats */
+.carte-achat-prix { font-family: var(--police-chiffres); color: var(--texte); font-size: 1rem; }
+.etat-achat { font-size: .85rem; color: var(--texte-2); }
+
+/* Rappel de synchro / sauvegarde */
+.bandeau:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
+.bandeau-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bandeau .bouton-texte { color: inherit; }
+.onglets button.alerte { position: relative; }
+.onglets button.alerte::after { content: ""; position: absolute; top: 8px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--attention); }

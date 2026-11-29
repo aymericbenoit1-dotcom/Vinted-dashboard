@@ -53,6 +53,7 @@ const $ = (sel, racine = document) => racine.querySelector(sel);
 // ---------- Persistance ----------
 function sauver() {
   horodater(photo, donnees, new Date().toISOString());
+  if (!donnees.exemple) ecrireLocal(CLE_MODIF, new Date().toISOString());
   photo = instantane(donnees);
   planifierSync();
   if (!enregistrer(donnees)) {
@@ -120,7 +121,7 @@ function rendre() {
   rendreBandeau();
   rendreListes();
   rendreEtatSync();
-  ({ tableau: rendreTableau, articles: rendreArticles, achats: rendreAchats, ventes: rendreVentes, depenses: rendreDepenses, bilan: rendreBilan, donnees: rendreDonnees })[etat.vue]();
+  ({ tableau: rendreTableau, articles: rendreArticles, achats: rendreAchats, bilan: rendreBilan, donnees: rendreDonnees })[etat.vue]();
   // Animations d'arrivée seulement quand on change d'onglet ou de période,
   // pas à chaque frappe dans une recherche.
   const vue = $(`#vue-${etat.vue}`);
@@ -132,17 +133,57 @@ function rendre() {
   }
 }
 
+const CLE_RAPPEL = 'vinted-dashboard:rappel';
+const CLE_MODIF = 'vinted-dashboard:derniere-modif';
+const lireLocal = (cle) => { try { return localStorage.getItem(cle); } catch { return null; } };
+const ecrireLocal = (cle, v) => { try { localStorage.setItem(cle, v); } catch { /* sans gravité */ } };
+const heuresDepuis = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity);
+
+/** Faut-il rappeler de synchroniser ou de sauvegarder ? Renvoie le rappel ou null. */
+function rappelActuel() {
+  if (donnees.exemple || !donnees.articles.length) return null;
+  const reporte = lireLocal(CLE_RAPPEL);
+  if (reporte && reporte > new Date().toISOString()) return null;
+  const config = configSync();
+  const modif = lireLocal(CLE_MODIF);
+  if (config.jeton) {
+    if (etatSync.statut === 'erreur') return { texte: `La synchronisation ne marche plus : ${etatSync.message}`, action: 'Voir', cible: 'donnees' };
+    const enRetard = modif && (!config.derniere || modif > config.derniere) && heuresDepuis(modif) > 0.25;
+    if (enRetard) return { texte: `Des modifications ne sont pas encore sur ton autre appareil (dernière synchro ${depuis(config.derniere)}).`, action: 'Synchroniser', cible: 'sync' };
+    return null;
+  }
+  const sauvegarde = donnees.reglages.derniereSauvegarde;
+  const modifieDepuis = !sauvegarde || (modif && modif.slice(0, 10) > sauvegarde);
+  // Jamais sauvegardé : on le rappelle dès 3 articles. Sinon : 7 jours après la dernière sauvegarde, s'il y a du nouveau.
+  const aRappeler = sauvegarde ? modifieDepuis && heuresDepuis(`${sauvegarde}T00:00:00`) > 24 * 7 : donnees.articles.length >= 3;
+  if (aRappeler) {
+    return { texte: 'Tes articles ne sont enregistrés que sur cet appareil. Active la synchro ou fais une sauvegarde.', action: 'Activer la synchro', cible: 'donnees', sauvegarde: true };
+  }
+  return null;
+}
+
 function rendreBandeau() {
   $('#bandeau-exemple').hidden = !donnees.exemple;
   const b = $('#bandeau');
-  const derniere = donnees.reglages.derniereSauvegarde;
-  const vieille = !derniere || C.joursEntre(derniere, ref()) > 30;
-  if (donnees.articles.length >= 5 && vieille && !donnees.exemple && !configSync().jeton) {
-    b.hidden = false;
-    b.innerHTML = `Tes données ne sont enregistrées que dans ce navigateur. ${derniere ? `Dernière sauvegarde le ${dateFr(derniere)}.` : 'Aucune sauvegarde exportée pour l’instant.'}
-      <button type="button" class="lien" id="bandeau-sauver">Exporter une sauvegarde</button>`;
-    $('#bandeau-sauver').addEventListener('click', exporterSauvegarde);
-  } else b.hidden = true;
+  const r = rappelActuel();
+  document.querySelector('[data-vue="donnees"]').classList.toggle('alerte', !!r);
+  if (!r) { b.hidden = true; return; }
+  b.hidden = false;
+  b.innerHTML = `<span>${esc(r.texte)}</span>
+    <span class="bandeau-actions">
+      <button type="button" class="principal petit" id="rappel-action">${r.action}</button>
+      ${r.sauvegarde ? '<button type="button" class="secondaire petit" id="rappel-sauver">Sauvegarder</button>' : ''}
+      <button type="button" class="bouton-texte petit" id="rappel-plus-tard">Plus tard</button>
+    </span>`;
+  $('#rappel-action').addEventListener('click', () => {
+    if (r.cible === 'sync') synchroniser({ manuel: true });
+    else { etat.vue = 'donnees'; rendre(); }
+  });
+  if (r.sauvegarde) $('#rappel-sauver').addEventListener('click', exporterSauvegarde);
+  $('#rappel-plus-tard').addEventListener('click', () => {
+    ecrireLocal(CLE_RAPPEL, new Date(Date.now() + 3 * 86400000).toISOString());
+    rendreBandeau();
+  });
 }
 
 function rendreListes() {
@@ -170,11 +211,12 @@ const PERIODES = [
 
 const AIDES = {
   ca: 'Somme des prix de vente des articles vendus sur la période.',
-  benefice: 'Prix de vente − prix d’achat − frais des articles vendus, moins les frais généraux de la période. La marge est rapportée au chiffre d’affaires ; « ×2,9 » = prix de vente ÷ prix d’achat, en moyenne, sur les ventes dont le prix d’achat est connu.',
+  benefice: 'Prix de vente − prix d’achat (port et protection compris) − frais de vente des articles vendus sur la période. La marge est rapportée au chiffre d’affaires ; « ×2,9 » = prix de vente ÷ prix d’achat, en moyenne, sur les ventes dont le prix d’achat est connu.',
   panier: 'Chiffre d’affaires ÷ nombre de ventes.',
   delai: 'Jours entre la mise en ligne (à défaut l’achat) et la vente. La médiane est moins sensible aux articles restés très longtemps.',
   taux: 'Ventes de la période ÷ (ventes de la période + articles encore en vente à la fin de la période).',
-  depenses: 'Frais généraux saisis dans l’onglet Frais : emballages, mise en avant du dressing, matériel…',
+  stockEnVente: 'Articles actuellement en vente, et la somme de leurs prix affichés.',
+  totalAchats: 'Tout ce que tu as payé pour tes achats : prix, frais de port et protection acheteur.',
   achats: 'Somme des prix d’achat des articles achetés sur la période, vendus ou non.',
   enLigne: 'Nombre d’articles mis en ligne sur la période.',
   stock: 'Articles ni vendus ni retirés, classés par ancienneté depuis leur mise en ligne (à défaut leur achat).',
@@ -221,14 +263,14 @@ function rendreTableau() {
     vue.innerHTML = `
       <div class="accueil carte">
         <h2>Bienvenue</h2>
-        <p>Chaque article commence par un achat : enregistre ce que tu as acheté (un article ou un lot), puis mets-le en ligne et marque-le « Vendu » quand il part. Tu peux aussi importer un tableur.</p>
+        <p>Ajoute un article avec « Nouvel article » : ce que tu l’as payé et le prix de ton annonce. Il apparaît dans <strong>Articles → En vente</strong>, et quand il part, un toucher sur « Vendu » suffit.</p>
         <div class="actions">
-          <button type="button" class="principal" id="acc-ajouter">${icone('plus')}Ajouter un achat</button>
+          <button type="button" class="principal" id="acc-ajouter">${icone('plus')}Nouvel article</button>
           <button type="button" class="secondaire" id="acc-importer">Importer un CSV</button>
           <button type="button" class="secondaire" id="acc-exemple">Voir avec des données d'exemple</button>
         </div>
       </div>`;
-    $('#acc-ajouter').addEventListener('click', () => ouvrirAchat());
+    $('#acc-ajouter').addEventListener('click', () => ouvrirArticle());
     $('#acc-importer').addEventListener('click', () => { etat.vue = 'donnees'; rendre(); });
     $('#acc-exemple').addEventListener('click', () => {
       donnees = assurerAchats({ ...donneesVides(), ...donneesExemple(ref(), nouvelId), exemple: true }, nouvelId);
@@ -262,7 +304,7 @@ function rendreTableau() {
     `<div class="kpi-sous">Marge <span class="fort">${pct(k.tauxBeneficeNet)}</span></div>`,
     jauge(k.tauxBeneficeNet),
     k.coefficient !== null ? `<div class="kpi-sous"><span class="fort-neutre">×${fmtCoef.format(k.coefficient)}</span> en moyenne</div>` : '',
-    `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)} · frais ${euros(k.depenses)}</div>`,
+    `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)}${k.depenses ? ` · frais ${euros(k.depenses)}` : ''}</div>`,
     k.nbVentes ? `<div class="kpi-sous discret">${k.nbAvecCout} / ${k.nbVentes} ventes avec prix d’achat${k.nbSansCout ? ` · <span class="fort">${k.nbSansCout} sans</span> (comptées à 0 €)` : ''}</div>` : '',
     '<div class="kpi-sous discret pied">Après tous les frais · période sélectionnée</div>',
   ].join('');
@@ -283,7 +325,7 @@ function rendreTableau() {
       </span>
       <span class="pousse">
         <span class="periode-texte">${periode.debut ? (periode.debut === periode.fin ? dateFr(periode.debut) : `${dateFr(periode.debut)} → ${dateFr(periode.fin)}`) : 'Toutes les données'}</span>
-        <button type="button" class="principal" id="ajouter-rapide">${icone('plus')}Achat</button>
+        <button type="button" class="principal" id="ajouter-rapide">${icone('plus')}Nouvel article</button>
       </span>
     </div>
 
@@ -297,7 +339,7 @@ function rendreTableau() {
       ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), anim: { v: k.panierMoyen, f: 'euro' }, sous: `marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
       ${kpi({ cle: 'delai', libelle: 'Délai de vente', icone: 'horloge', valeur: jours(k.delaiMedian), sous: `médiane · moyenne <span class="fort">${jours(k.delaiMoyen)}</span>` })}
       ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), anim: { v: k.tauxVente, f: 'pct' }, extra: jauge(k.tauxVente) })}
-      ${kpi({ cle: 'depenses', libelle: 'Frais généraux', icone: 'recu', valeur: euros(k.depenses), anim: { v: k.depenses, f: 'euro' }, sous: 'emballages, boosts…' })}
+      ${kpi({ cle: 'stockEnVente', libelle: 'En vente', icone: 'boite', valeur: String(s.nb), anim: { v: s.nb, f: 'nb' }, sous: `${euros(s.valeurAffichee)} affichés` })}
       ${kpi({ cle: 'achats', libelle: 'Achats', icone: 'sac', valeur: euros(k.achatsPeriode), anim: { v: k.achatsPeriode, f: 'euro' }, sous: `${pluriel(nbAchetes, 'article')} acheté${nbAchetes > 1 ? 's' : ''}` })}
       ${kpi({ cle: 'enLigne', libelle: 'Mises en ligne', icone: 'mise', valeur: String(nbEnLigne), anim: { v: nbEnLigne, f: 'nb' }, sous: 'nouvelles annonces', classe: 'large' })}
     </div>
@@ -361,7 +403,7 @@ function rendreTableau() {
   vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.periode; rendre(); }));
   $('#perso-debut').addEventListener('change', (e) => { etat.perso.debut = e.target.value; rendre(); });
   $('#perso-fin').addEventListener('change', (e) => { etat.perso.fin = e.target.value; rendre(); });
-  $('#ajouter-rapide').addEventListener('click', () => ouvrirAchat());
+  $('#ajouter-rapide').addEventListener('click', () => ouvrirArticle());
   $('#masquer').addEventListener('click', () => {
     etat.masque = !etat.masque;
     try { localStorage.setItem('vinted-dashboard:masque', etat.masque ? '1' : ''); } catch { /* sans gravité */ }
@@ -439,65 +481,79 @@ function choixCategorie(zone, cible, apresChoix = () => {}) {
   dessiner();
 }
 
-// ---------- Articles ----------
-const FILTRES_ARTICLES = [
-  ['en_vente', 'En vente'],
-  ['en_stock', 'Pas en ligne'],
-  ['vendu', 'Vendus'],
-  ['retire', 'Retirés'],
-  ['tous', 'Tous'],
-];
-
+// ---------- Articles : « En vente » et « Vendus » ----------
 function carteArticle(a, r) {
   const vendu = a.statut === 'vendu';
+  const perso = a.origine === 'perso';
   const debut = C.dateDebutVente(a);
   const age = debut ? Math.max(0, C.joursEntre(debut, r)) : null;
   const marge = vendu ? C.margeArticle(a) : (Number.isFinite(a.prixAffiche) ? a.prixAffiche - (a.prixAchat || 0) - (a.frais || 0) : null);
-  let quand = '';
-  if (vendu) quand = `Vendu le ${dateFr(a.dateVente)}${C.delaiVente(a) !== null ? ` · en ${C.delaiVente(a)} j` : ''}`;
-  else if (a.statut === 'en_vente' && a.dateMiseEnLigne) quand = `En ligne depuis ${age} j`;
-  else if (a.statut === 'en_stock') quand = a.dateAchat ? `Acheté il y a ${C.joursEntre(a.dateAchat, r)} j` : 'Pas encore en ligne';
-  const action = a.statut === 'en_vente' ? `<button type="button" class="principal petit" data-action="vendu">${icone('etiquette')}Vendu</button>`
-    : a.statut === 'en_stock' ? `<button type="button" class="principal petit" data-action="en-ligne">${icone('mise')}Mettre en ligne</button>` : '';
+  const quand = vendu
+    ? `Vendu le ${dateFr(a.dateVente)}${C.delaiVente(a) !== null ? ` · en ${C.delaiVente(a)} j` : ''}`
+    : age !== null ? `En ligne depuis ${age} j` : 'En vente';
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
-      <span class="carte-article-titre">${esc(a.titre)}</span>
+      <span class="carte-article-titre">${esc(a.titre)}${perso ? ' <span class="badge-perso">déjà à moi</span>' : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}</span>
       <span class="prix-ligne">
-        <span><small>Coût</small>${euros(a.prixAchat)}</span>
+        <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
         <span class="fleche">→</span>
         <span><small>${vendu ? 'Vendu' : 'Affiché'}</small>${euros(vendu ? a.prixVente : a.prixAffiche)}</span>
         ${marge !== null ? `<span class="marge-ligne ${marge < 0 ? 'negatif' : ''}"><small>${vendu ? 'Marge' : 'Marge prévue'}</small>${marge >= 0 ? '+' : ''}${euros(marge)}</span>` : ''}
       </span>
     </button>
-    <div class="carte-article-pied"><span class="sous">${quand}</span>${action}</div>
+    <div class="carte-article-pied">
+      <span class="sous">${quand}</span>
+      <span class="actions-carte">
+        <button type="button" class="icone-seule" data-action="supprimer" aria-label="Supprimer ${esc(a.titre)}" title="Supprimer">${icone('poubelle')}</button>
+        ${!vendu ? `<button type="button" class="principal petit" data-action="vendu">${icone('etiquette')}Vendu</button>` : ''}
+      </span>
+    </div>
   </article>`;
 }
 
 function rendreArticles() {
   const vue = $('#vue-articles');
+  if (etat.filtreStatut !== 'vendu') etat.filtreStatut = 'en_vente';
   const q = etat.recherche.trim().toLowerCase();
-  const compte = (st) => donnees.articles.filter((a) => st === 'tous' || a.statut === st).length;
-  const dateTri = (a) => a.dateVente || a.dateMiseEnLigne || a.dateAchat || '';
-  const liste = donnees.articles
-    .filter((a) => etat.filtreStatut === 'tous' || a.statut === etat.filtreStatut)
-    .filter((a) => !q || [a.titre, a.marque, a.categorie, a.taille, a.notes].some((v) => (v || '').toLowerCase().includes(q)))
-    .sort((a, b) => dateTri(b).localeCompare(dateTri(a)));
+  const enVente = donnees.articles.filter((a) => a.statut === 'en_vente');
+  const vendus = donnees.articles.filter((a) => a.statut === 'vendu');
+  const correspond = (a) => !q || [a.titre, a.marque, a.categorie, a.taille, a.notes].some((v) => (v || '').toLowerCase().includes(q));
   const r = ref();
+  let contenu = '';
+  if (etat.filtreStatut === 'en_vente') {
+    const liste = enVente.filter(correspond).sort((a, b) => (b.dateMiseEnLigne || '').localeCompare(a.dateMiseEnLigne || ''));
+    const affiche = enVente.reduce((s, a) => s + (a.prixAffiche || 0), 0);
+    const investi = enVente.reduce((s, a) => s + (a.prixAchat || 0), 0);
+    contenu = `<p class="resume-liste">${enVente.length} article${enVente.length > 1 ? 's' : ''} en vente · ${euros(affiche)} affichés · ${euros(investi)} investis</p>`
+      + (liste.length ? `<div class="grille-articles">${liste.map((a) => carteArticle(a, r)).join('')}</div>`
+        : `<div class="vide carte">${enVente.length ? 'Aucun article ne correspond.' : 'Rien en vente pour l’instant. Ajoute un article avec le bouton « Nouvel article » du tableau de bord.'}
+           ${enVente.length ? '' : '<div class="actions"><button type="button" class="secondaire" id="aller-tableau">Aller au tableau de bord</button></div>'}</div>`);
+  } else {
+    const liste = vendus.filter((a) => a.dateVente && correspond(a)).sort((a, b) => b.dateVente.localeCompare(a.dateVente));
+    const parMois = new Map();
+    for (const v of liste) {
+      const m = v.dateVente.slice(0, 7);
+      if (!parMois.has(m)) parMois.set(m, []);
+      parMois.get(m).push(v);
+    }
+    contenu = liste.length ? [...parMois.entries()].map(([m, l]) => {
+      const ca = l.reduce((s, a) => s + (a.prixVente || 0), 0);
+      const marge = l.reduce((s, a) => s + C.margeArticle(a), 0);
+      return `<h2 class="titre-section">${moisLong(m)} ${m.slice(0, 4)} <small>· ${l.length} vente${l.length > 1 ? 's' : ''} · ${euros(ca)} · marge ${euros(marge)}</small></h2>
+        <div class="grille-articles">${l.map((a) => carteArticle(a, r)).join('')}</div>`;
+    }).join('') : `<p class="vide carte">${vendus.length ? 'Aucune vente ne correspond.' : 'Pas encore de vente. Quand un article part, touche « Vendu » sur sa carte dans « En vente ».'}</p>`;
+  }
 
   vue.innerHTML = `
-    <div class="barre-filtres">
-      <div class="pilules" role="group" aria-label="Statut">
-        ${FILTRES_ARTICLES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.filtreStatut ? 'active' : ''}" data-filtre="${v}">${l} <span class="compte">${compte(v)}</span></button>`).join('')}
-      </div>
-      <span class="pousse"><button type="button" class="principal" id="ajouter-achat-articles">${icone('plus')}Achat</button></span>
+    <div class="onglets-articles" role="tablist">
+      <button type="button" role="tab" data-filtre="en_vente" class="${etat.filtreStatut === 'en_vente' ? 'actif' : ''}">En vente <span class="compte">${enVente.length}</span></button>
+      <button type="button" role="tab" data-filtre="vendu" class="${etat.filtreStatut === 'vendu' ? 'actif' : ''}">Vendus <span class="compte">${vendus.length}</span></button>
     </div>
     <label class="recherche-seule"><input type="search" id="recherche" value="${esc(etat.recherche)}" placeholder="Rechercher un titre, une marque…" aria-label="Rechercher"></label>
-    ${liste.length ? `<div class="grille-articles">${liste.map((a) => carteArticle(a, r)).join('')}</div>`
-      : `<p class="vide carte">${donnees.articles.length ? 'Aucun article ici.' : 'Aucun article pour l’instant. Ajoute ton premier achat avec le bouton « + Achat ».'}</p>`}`;
+    ${contenu}`;
 
-  const rech = $('#recherche');
-  rech.addEventListener('input', (e) => {
+  $('#recherche').addEventListener('input', (e) => {
     etat.recherche = e.target.value;
     const pos = e.target.selectionStart;
     rendre();
@@ -506,69 +562,103 @@ function rendreArticles() {
     nouveau.setSelectionRange(pos, pos);
   });
   vue.querySelectorAll('[data-filtre]').forEach((b) => b.addEventListener('click', () => { etat.filtreStatut = b.dataset.filtre; rendre(); }));
-  $('#ajouter-achat-articles').addEventListener('click', () => ouvrirAchat());
+  const aller = $('#aller-tableau');
+  if (aller) aller.addEventListener('click', () => { etat.vue = 'tableau'; rendre(); });
   vue.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => {
     const art = donnees.articles.find((a) => a.id === b.closest('[data-id]').dataset.id);
     if (b.dataset.action === 'vendu') ouvrirVente(art);
-    else if (b.dataset.action === 'en-ligne') ouvrirArticle(art, { mettreEnLigne: true });
+    else if (b.dataset.action === 'supprimer') supprimerArticle(art);
     else ouvrirArticle(art);
   }));
 }
 
-const CHAMPS_NOMBRE = ['prixAchat', 'prixAffiche', 'prixVente', 'frais'];
-const CHAMPS_TEXTE = ['titre', 'marque', 'categorie', 'taille', 'statut', 'notes', 'dateAchat', 'dateMiseEnLigne', 'dateVente'];
+function supprimerArticle(art) {
+  if (!art || !confirm(`Supprimer « ${art.titre} » ? Il disparaîtra aussi des statistiques (achat et vente compris).`)) return false;
+  donnees.articles = donnees.articles.filter((a) => a.id !== art.id);
+  assurerAchats(donnees, nouvelId); // retire l'achat devenu vide
+  sauver();
+  toast('Article supprimé');
+  return true;
+}
 
-/** Fiche d'un article existant (les articles se créent depuis un achat). */
-function ouvrirArticle(art, { mettreEnLigne = false } = {}) {
+// ---------- Fiche article : création (tableau de bord) et modification ----------
+function achatDe(art) {
+  return art && art.achatId ? donnees.achats.find((x) => x.id === art.achatId) : null;
+}
+function estUnLot(achat) {
+  return !!achat && donnees.articles.filter((a) => a.achatId === achat.id).length > 1;
+}
+
+function ouvrirArticle(art = null) {
   const dlg = $('#dialogue-article');
   const f = $('#form-article');
   f.reset();
-  $('#titre-dialogue-article').textContent = mettreEnLigne ? 'Mettre en ligne' : 'Modifier l’article';
-  f.id.value = art.id;
-  for (const c of CHAMPS_TEXTE) f[c].value = art[c] ?? '';
-  for (const c of CHAMPS_NOMBRE) f[c].value = art[c] !== null && art[c] !== undefined ? art[c] : '';
-  if (mettreEnLigne) {
-    f.statut.value = 'en_vente';
-    f.dateMiseEnLigne.value = ref();
-  }
+  const achat = achatDe(art);
+  const lot = estUnLot(achat);
+  f.id.value = art ? art.id : '';
+  $('#titre-dialogue-article').textContent = art ? 'Modifier l’article' : 'Nouvel article';
+  f.origine.value = art && art.origine === 'perso' ? 'perso' : 'achat';
+  for (const c of ['titre', 'marque', 'taille', 'categorie', 'notes']) f[c].value = art ? art[c] || '' : '';
+  const num = (v) => (Number.isFinite(v) ? v : '');
+  f.prixPaye.value = num(lot ? art.prixAchat : achat ? achat.montantArticles : art ? art.prixAchat : null);
+  f.fraisPort.value = achat && !lot && achat.fraisPort ? achat.fraisPort : '';
+  f.fraisProtection.value = achat && !lot && achat.fraisProtection ? achat.fraisProtection : '';
+  f.source.value = achat ? achat.source || '' : 'Vinted';
+  f.dateAchat.value = (achat && achat.date) || (art && art.dateAchat) || (art ? '' : ref());
+  f.prixAffiche.value = num(art ? art.prixAffiche : null);
+  f.dateMiseEnLigne.value = art ? art.dateMiseEnLigne || '' : ref();
+  f.prixVente.value = num(art ? art.prixVente : null);
+  f.dateVente.value = art ? art.dateVente || '' : '';
+  f.frais.value = num(art ? art.frais : null);
+  $('.champs-vente', f).hidden = !(art && art.statut === 'vendu');
+  $('#detail-achat').hidden = lot;
+  $('#note-lot').hidden = !lot;
+  $('#note-lot').textContent = lot ? 'Cet article fait partie d’un lot : son prix payé est sa part du lot, port et protection compris.' : '';
+  $('#libelle-prix-paye').textContent = lot ? 'Sa part du lot' : 'Prix payé';
+  $('#supprimer-article').hidden = !art;
+  $('.plus', f).open = !!(art && (art.frais || art.notes));
   choixCategorie($('.choix-categorie', f), f.categorie);
-  const achat = donnees.achats.find((a) => a.id === art.achatId);
-  const info = $('#info-achat');
-  if (achat) {
-    const st = statsAchat(achat, donnees.articles);
-    info.innerHTML = `Acheté le ${dateFr(achat.date)}${achat.source ? ` · ${esc(achat.source)}` : ''}${st.nb > 1 ? ` · lot de ${st.nb} articles` : ''} · ${euros(st.cout)} au total
-      <button type="button" class="lien" id="voir-achat">Voir l’achat</button>`;
-    $('#voir-achat').addEventListener('click', () => { dlg.close(); ouvrirAchat(achat); });
-  } else info.innerHTML = '';
-  $('.plus', f).open = !!(art.frais || art.notes);
   majFormulaireArticle();
   if (!dlg.open) dlg.showModal();
   $('.feuille-corps', f).scrollTop = 0;
-  if (mettreEnLigne) setTimeout(() => f.prixAffiche.focus(), 50);
+}
+
+function dessinerSources() {
+  const f = $('#form-article');
+  const zone = $('#choix-source');
+  const liste = [...SOURCES];
+  if (f.source.value && !liste.includes(f.source.value)) liste.splice(liste.length - 1, 0, f.source.value);
+  zone.innerHTML = liste.map((s) => `<button type="button" class="puce-choix ${s === f.source.value ? 'actif' : ''}" data-source="${esc(s)}">${esc(s)}</button>`).join('');
+  zone.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => {
+    f.source.value = f.source.value === b.dataset.source ? '' : b.dataset.source;
+    dessinerSources();
+  }));
+}
+
+/** Coût total de l'article d'après le formulaire. */
+function coutFormulaire() {
+  const f = $('#form-article');
+  if (f.origine.value === 'perso') return 0;
+  const val = (c) => (f[c].value === '' ? 0 : Number(f[c].value));
+  if (!$('#detail-achat').hidden) return totalAchat({ montantArticles: val('prixPaye'), fraisPort: val('fraisPort'), fraisProtection: val('fraisProtection') });
+  return val('prixPaye');
 }
 
 function majFormulaireArticle() {
   const f = $('#form-article');
-  const statut = f.statut.value;
-  const vendu = statut === 'vendu';
-  f.querySelectorAll('[data-statut]').forEach((b) => {
-    const actif = b.dataset.statut === statut;
+  const perso = f.origine.value === 'perso';
+  f.querySelectorAll('[data-origine]').forEach((b) => {
+    const actif = b.dataset.origine === f.origine.value;
     b.classList.toggle('actif', actif);
     b.setAttribute('aria-checked', String(actif));
   });
-  $('.champs-vente', f).hidden = !vendu;
-  f.prixVente.required = vendu;
-  f.dateVente.required = vendu;
-  if (vendu && !f.dateVente.value) f.dateVente.value = ref();
-  if (vendu && !f.prixVente.value && f.prixAffiche.value) f.prixVente.value = f.prixAffiche.value;
-  $('.champ-mise-en-ligne', f).hidden = statut === 'en_stock';
-  if (statut !== 'en_stock' && !f.dateMiseEnLigne.value) f.dateMiseEnLigne.value = ref();
-
-  const achat = f.prixAchat.value === '' ? null : Number(f.prixAchat.value);
+  $('#bloc-achat').hidden = perso;
+  dessinerSources();
+  const cout = coutFormulaire();
+  $('#total-achat').innerHTML = `Coût total <strong>${fmtEuro.format(cout)}</strong>`;
+  const vendu = !$('.champs-vente', f).hidden;
   const prix = vendu ? f.prixVente.value : f.prixAffiche.value;
-  const vente = prix === '' ? null : Number(prix);
-  const frais = f.frais.value === '' ? 0 : Number(f.frais.value);
-  apercuMarge($('#apercu-marge'), achat, vente, frais, vendu);
+  apercuMarge($('#apercu-marge'), perso ? 0 : cout, prix === '' ? null : Number(prix), f.frais.value === '' ? 0 : Number(f.frais.value), vendu);
 }
 
 function apercuMarge(zone, achat, vente, frais, vendu) {
@@ -579,37 +669,78 @@ function apercuMarge(zone, achat, vente, frais, vendu) {
   zone.innerHTML = `${vendu ? 'Marge' : 'Marge prévue'} <strong>${marge >= 0 ? '+' : ''}${fmtEuro.format(marge)}</strong>${achat > 0 ? ` · ×${fmtCoef.format(vente / achat)}` : ''}${frais ? ' · après frais' : ''}`;
 }
 
-$('#form-article').querySelectorAll('[data-statut]').forEach((b) => b.addEventListener('click', () => {
-  $('#form-article').statut.value = b.dataset.statut;
+$('#form-article').querySelectorAll('[data-origine]').forEach((b) => b.addEventListener('click', () => {
+  $('#form-article').origine.value = b.dataset.origine;
   majFormulaireArticle();
 }));
 $('#form-article').addEventListener('input', majFormulaireArticle);
 
-$('#form-article').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const f = e.target;
-  const art = donnees.articles.find((a) => a.id === f.id.value);
-  if (!art) return;
-  for (const c of CHAMPS_TEXTE) art[c] = f[c].value.trim();
-  for (const c of CHAMPS_NOMBRE) art[c] = f[c].value === '' ? null : Number(f[c].value);
-  for (const c of ['dateAchat', 'dateMiseEnLigne', 'dateVente']) art[c] = art[c] || null;
-  if (art.statut !== 'vendu') { art.prixVente = null; art.dateVente = null; }
-  if (art.statut === 'en_stock') art.dateMiseEnLigne = null;
+$('#annuler-vente').addEventListener('click', () => {
+  const art = donnees.articles.find((a) => a.id === $('#form-article').id.value);
+  if (!art || !confirm(`Remettre « ${art.titre} » en vente ? La vente sera retirée des statistiques.`)) return;
+  art.statut = 'en_vente';
+  art.prixVente = null;
+  art.dateVente = null;
   sauver();
   fermerDialogue($('#dialogue-article'));
-  toast(art.statut === 'en_vente' && $('#titre-dialogue-article').textContent === 'Mettre en ligne' ? 'En ligne !' : 'Article modifié');
+  toast('Remis en vente');
 });
 
 $('#supprimer-article').addEventListener('click', () => {
-  const id = $('#form-article').id.value;
-  const art = donnees.articles.find((a) => a.id === id);
-  if (!art || !confirm(`Supprimer « ${art.titre} » ?`)) return;
-  donnees.articles = donnees.articles.filter((a) => a.id !== id);
-  // Un achat sans article n'a plus de raison d'être.
-  donnees.achats = donnees.achats.filter((x) => donnees.articles.some((a) => a.achatId === x.id));
+  const art = donnees.articles.find((a) => a.id === $('#form-article').id.value);
+  if (supprimerArticle(art)) fermerDialogue($('#dialogue-article'));
+});
+
+$('#form-article').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.titre.value.trim()) { f.titre.focus(); f.titre.reportValidity(); return; }
+  const nouveau = !f.id.value;
+  if (nouveau) quitterExempleSiBesoin();
+  const art = nouveau ? { id: nouvelId(), statut: 'en_vente', prixVente: null, dateVente: null } : donnees.articles.find((a) => a.id === f.id.value);
+  if (!art) return;
+  const nombre = (c) => (f[c].value === '' ? null : Number(f[c].value));
+  Object.assign(art, {
+    titre: f.titre.value.trim(),
+    marque: f.marque.value.trim(),
+    taille: f.taille.value.trim(),
+    categorie: f.categorie.value,
+    prixAffiche: nombre('prixAffiche'),
+    dateMiseEnLigne: f.dateMiseEnLigne.value || ref(),
+    frais: nombre('frais'),
+    notes: f.notes.value.trim(),
+    origine: f.origine.value,
+  });
+  if (art.statut === 'vendu') {
+    art.prixVente = nombre('prixVente');
+    art.dateVente = f.dateVente.value || art.dateVente;
+  }
+  const achat = achatDe(art);
+  if (f.origine.value === 'perso') {
+    // Article déjà possédé : pas d'achat, pas de coût.
+    art.prixAchat = 0;
+    art.dateAchat = null;
+  } else if (estUnLot(achat)) {
+    art.prixAchat = nombre('prixPaye');
+  } else {
+    const a = achat || { id: nouvelId(), vendeur: '', notes: '' };
+    Object.assign(a, {
+      date: f.dateAchat.value || null,
+      source: f.source.value,
+      montantArticles: nombre('prixPaye') || 0,
+      fraisPort: nombre('fraisPort') || 0,
+      fraisProtection: nombre('fraisProtection') || 0,
+    });
+    if (!achat) donnees.achats.push(a);
+    art.achatId = a.id;
+    art.prixAchat = totalAchat(a);
+    art.dateAchat = a.date;
+  }
+  if (nouveau) donnees.articles.push(art);
+  assurerAchats(donnees, nouvelId);
   sauver();
   fermerDialogue($('#dialogue-article'));
-  toast('Article supprimé');
+  toast(nouveau ? `« ${art.titre} » est en vente` : 'Article modifié');
 });
 
 // ---------- Vente : un toucher sur « Vendu », on saisit le prix négocié ----------
@@ -618,7 +749,7 @@ function ouvrirVente(art) {
   f.reset();
   f.id.value = art.id;
   $('#vente-titre').textContent = art.titre;
-  $('#vente-rappel').textContent = [Number.isFinite(art.prixAffiche) ? `Affiché ${euros(art.prixAffiche)}` : '', Number.isFinite(art.prixAchat) ? `coût ${euros(art.prixAchat)}` : ''].filter(Boolean).join(' · ');
+  $('#vente-rappel').textContent = [Number.isFinite(art.prixAffiche) ? `Affiché ${euros(art.prixAffiche)}` : '', art.origine !== 'perso' && Number.isFinite(art.prixAchat) ? `acheté ${euros(art.prixAchat)}` : ''].filter(Boolean).join(' · ');
   f.prixVente.value = art.prixAffiche ?? '';
   f.dateVente.value = ref();
   f.frais.value = art.frais ?? '';
@@ -661,206 +792,50 @@ $('#form-vente').addEventListener('submit', (e) => {
   feuDArtifice();
 });
 
-// ---------- Achats ----------
-let lignesAchat = []; // [{ id?, titre, marque, taille, categorie, prixAffiche, cout, coutManuel }]
-
-function ligneVide() {
-  return { titre: '', marque: '', taille: '', categorie: '', prixAffiche: null, cout: null, coutManuel: false };
-}
-
-function ouvrirAchat(achat = null) {
-  const dlg = $('#dialogue-achat');
-  const f = $('#form-achat');
-  f.reset();
-  f.id.value = achat ? achat.id : '';
-  $('#titre-dialogue-achat').textContent = achat ? 'Modifier l’achat' : 'Nouvel achat';
-  f.date.value = achat ? achat.date || '' : ref();
-  f.vendeur.value = achat ? achat.vendeur || '' : '';
-  f.source.value = achat ? achat.source || '' : 'Vinted';
-  for (const c of ['montantArticles', 'fraisPort', 'fraisProtection']) f[c].value = achat && achat[c] ? achat[c] : '';
-  f.notes.value = achat ? achat.notes || '' : '';
-  f.etat.value = 'en_stock';
-  lignesAchat = achat
-    ? donnees.articles.filter((a) => a.achatId === achat.id).map((a) => ({
-      id: a.id, titre: a.titre, marque: a.marque, taille: a.taille, categorie: a.categorie,
-      prixAffiche: a.prixAffiche, cout: a.prixAchat, coutManuel: true, statut: a.statut,
-    }))
-    : [ligneVide()];
-  $('#bloc-etat-achat').hidden = !!achat;
-  $('#supprimer-achat').hidden = !achat;
-  dessinerSources();
-  dessinerLignes();
-  majAchat();
-  if (!dlg.open) dlg.showModal();
-  $('.feuille-corps', f).scrollTop = 0;
-}
-
-function dessinerSources() {
-  const f = $('#form-achat');
-  const zone = $('#choix-source');
-  const liste = [...SOURCES];
-  if (f.source.value && !liste.includes(f.source.value)) liste.splice(liste.length - 1, 0, f.source.value);
-  zone.innerHTML = liste.map((s) => `<button type="button" class="puce-choix ${s === f.source.value ? 'actif' : ''}" data-source="${esc(s)}">${esc(s)}</button>`).join('');
-  zone.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => { f.source.value = b.dataset.source; dessinerSources(); }));
-}
-
-function dessinerLignes() {
-  const zone = $('#lignes-achat');
-  const plusieurs = lignesAchat.length > 1;
-  $('#titre-lignes').textContent = plusieurs ? `Articles du lot (${lignesAchat.length})` : 'Article';
-  zone.innerHTML = lignesAchat.map((l, i) => `
-    <div class="ligne-achat" data-i="${i}">
-      ${plusieurs ? `<div class="ligne-achat-tete"><span>Article ${i + 1}${l.statut ? ` · ${C.STATUTS[l.statut]}` : ''}</span>${!l.id ? '<button type="button" class="bouton-texte petit" data-retirer>Retirer</button>' : ''}</div>` : ''}
-      <label>Titre<input data-champ="titre" value="${esc(l.titre)}" required autocomplete="off" placeholder="ex. Pull col roulé" enterkeyhint="next"></label>
-      <div class="duo">
-        <label>Marque<input data-champ="marque" value="${esc(l.marque)}" list="liste-marques" autocomplete="off" enterkeyhint="next"></label>
-        <label>Taille<input data-champ="taille" value="${esc(l.taille)}" autocomplete="off" enterkeyhint="next"></label>
-      </div>
-      <div><span class="etiquette-champ">Catégorie</span><input type="hidden" data-champ="categorie" value="${esc(l.categorie)}"><div class="puces-choix choix-categorie"></div></div>
-      <div class="duo">
-        <label>Prix de revente visé<span class="champ-euro"><input data-champ="prixAffiche" type="number" step="0.01" min="0" inputmode="decimal" value="${l.prixAffiche ?? ''}" placeholder="0,00"></span></label>
-        <label>Coût de revient<span class="champ-euro"><input data-champ="cout" type="number" step="0.01" min="0" inputmode="decimal" value="${l.cout ?? ''}" placeholder="auto"></span></label>
-      </div>
-      <div class="apercu-marge petite" data-marge hidden></div>
-    </div>`).join('');
-  zone.querySelectorAll('.ligne-achat').forEach((bloc) => {
-    const i = +bloc.dataset.i;
-    const cibleCat = bloc.querySelector('[data-champ="categorie"]');
-    choixCategorie(bloc.querySelector('.choix-categorie'), cibleCat, () => { lignesAchat[i].categorie = cibleCat.value; });
-    bloc.querySelectorAll('input[data-champ]:not([type=hidden])').forEach((champ) => champ.addEventListener('input', () => {
-      const c = champ.dataset.champ;
-      if (c === 'prixAffiche' || c === 'cout') lignesAchat[i][c] = champ.value === '' ? null : Number(champ.value);
-      else lignesAchat[i][c] = champ.value;
-      if (c === 'cout') lignesAchat[i].coutManuel = champ.value !== '';
-      majAchat();
-    }));
-    const ret = bloc.querySelector('[data-retirer]');
-    if (ret) ret.addEventListener('click', () => { lignesAchat.splice(i, 1); dessinerLignes(); majAchat(); });
-  });
-}
-
-/** Total de l'achat, répartition automatique du coût, aperçus de marge. */
-function majAchat() {
-  const f = $('#form-achat');
-  const val = (c) => (f[c].value === '' ? 0 : Number(f[c].value));
-  const total = totalAchat({ montantArticles: val('montantArticles'), fraisPort: val('fraisPort'), fraisProtection: val('fraisProtection') });
-  $('#total-achat').innerHTML = `Total payé <strong>${fmtEuro.format(total)}</strong>`;
-  // Les coûts saisis à la main sont gardés ; le reste du total est partagé à parts égales.
-  const manuels = lignesAchat.filter((l) => l.coutManuel);
-  const autres = lignesAchat.filter((l) => !l.coutManuel);
-  const resteAuto = Math.max(0, total - manuels.reduce((s, l) => s + (l.cout || 0), 0));
-  const parts = repartir(resteAuto, autres.length);
-  autres.forEach((l, k) => { l.cout = parts[k]; });
-  document.querySelectorAll('#lignes-achat .ligne-achat').forEach((bloc) => {
-    const l = lignesAchat[+bloc.dataset.i];
-    const champ = bloc.querySelector('[data-champ="cout"]');
-    if (!l.coutManuel && document.activeElement !== champ) champ.value = l.cout ? l.cout : '';
-    apercuMarge(bloc.querySelector('[data-marge]'), l.cout, l.prixAffiche, 0, false);
-  });
-  const somme = Math.round(lignesAchat.reduce((s, l) => s + (l.cout || 0), 0) * 100) / 100;
-  const note = $('#note-repartition');
-  if (lignesAchat.length > 1 && Math.abs(somme - total) > 0.009) {
-    note.innerHTML = `<span class="negatif">Les coûts des articles font ${fmtEuro.format(somme)} pour un total de ${fmtEuro.format(total)}.</span> Vide un coût pour le recalculer automatiquement.`;
-  } else if (lignesAchat.length > 1) {
-    note.textContent = manuels.length ? 'Coûts ajustés à la main, le reste est partagé à parts égales.' : 'Le total est partagé à parts égales entre les articles. Tu peux ajuster chaque coût.';
-  } else note.textContent = '';
-  f.querySelectorAll('[data-etat]').forEach((b) => b.classList.toggle('actif', b.dataset.etat === f.etat.value));
-}
-
-$('#form-achat').addEventListener('input', (e) => { if (!e.target.closest('#lignes-achat')) majAchat(); });
-$('#ajouter-ligne').addEventListener('click', () => {
-  lignesAchat.push(ligneVide());
-  dessinerLignes();
-  majAchat();
-  const blocs = document.querySelectorAll('#lignes-achat .ligne-achat');
-  blocs[blocs.length - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-$('#form-achat').querySelectorAll('[data-etat]').forEach((b) => b.addEventListener('click', () => { $('#form-achat').etat.value = b.dataset.etat; majAchat(); }));
-
-$('#form-achat').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const f = e.target;
-  const vide = lignesAchat.findIndex((l) => !l.titre.trim());
-  if (vide >= 0) {
-    const champ = document.querySelectorAll('#lignes-achat [data-champ="titre"]')[vide];
-    champ.focus();
-    champ.reportValidity();
-    return;
-  }
-  const nouveau = !f.id.value;
-  if (nouveau) quitterExempleSiBesoin();
-  const val = (c) => (f[c].value === '' ? 0 : Number(f[c].value));
-  const achat = nouveau ? { id: nouvelId() } : donnees.achats.find((a) => a.id === f.id.value);
-  Object.assign(achat, {
-    date: f.date.value || null,
-    source: f.source.value,
-    vendeur: f.vendeur.value.trim(),
-    montantArticles: val('montantArticles'),
-    fraisPort: val('fraisPort'),
-    fraisProtection: val('fraisProtection'),
-    notes: f.notes.value.trim(),
-  });
-  if (nouveau) donnees.achats.push(achat);
-  for (const l of lignesAchat) {
-    const champs = {
-      titre: l.titre.trim(), marque: (l.marque || '').trim(), taille: (l.taille || '').trim(), categorie: l.categorie || '',
-      prixAffiche: l.prixAffiche, prixAchat: l.cout, dateAchat: achat.date, achatId: achat.id,
-    };
-    const existant = l.id && donnees.articles.find((a) => a.id === l.id);
-    if (existant) Object.assign(existant, champs);
-    else {
-      const enLigne = f.etat.value;
-      donnees.articles.push({
-        id: nouvelId(), ...champs, statut: enLigne, dateMiseEnLigne: enLigne === 'en_vente' ? ref() : null,
-        prixVente: null, dateVente: null, frais: null, notes: '',
-      });
-    }
-  }
-  sauver();
-  fermerDialogue($('#dialogue-achat'));
-  toast(nouveau ? `Achat enregistré · ${lignesAchat.length} article${lignesAchat.length > 1 ? 's' : ''}` : 'Achat modifié');
-});
-
-$('#supprimer-achat').addEventListener('click', () => {
-  const id = $('#form-achat').id.value;
-  const nb = donnees.articles.filter((a) => a.achatId === id).length;
-  if (!confirm(`Supprimer cet achat et ses ${nb} article(s) ? Les ventes associées disparaîtront aussi des statistiques.`)) return;
-  donnees.articles = donnees.articles.filter((a) => a.achatId !== id);
-  donnees.achats = donnees.achats.filter((a) => a.id !== id);
-  sauver();
-  fermerDialogue($('#dialogue-achat'));
-  toast('Achat supprimé');
-});
-
+// ---------- Achats : tout ce que tu as acheté pour revendre ----------
 function rendreAchats() {
   const vue = $('#vue-achats');
-  const synth = syntheseAchats(donnees.achats, donnees.articles);
+  const achetes = donnees.articles.filter((a) => a.origine !== 'perso' && a.achatId);
+  const achats = donnees.achats.filter((x) => achetes.some((a) => a.achatId === x.id));
+  const total = achats.reduce((s, x) => s + totalAchat(x), 0);
+  const revendus = achetes.filter((a) => a.statut === 'vendu');
+  const recupere = revendus.reduce((s, a) => s + (a.prixVente || 0), 0);
+  const moisCourant = ref().slice(0, 7);
+  const ceMois = achats.filter((x) => (x.date || '').startsWith(moisCourant)).reduce((s, x) => s + totalAchat(x), 0);
   const ordre = new Map(donnees.achats.map((a, i) => [a.id, i]));
-  const achats = [...donnees.achats].sort((a, b) => (b.date || '').localeCompare(a.date || '') || ordre.get(b.id) - ordre.get(a.id));
+  const tries = [...achats].sort((a, b) => (b.date || '').localeCompare(a.date || '') || ordre.get(b.id) - ordre.get(a.id));
+  const parMois = new Map();
+  for (const x of tries) {
+    const m = (x.date || 'sans date').slice(0, 7);
+    if (!parMois.has(m)) parMois.set(m, []);
+    parMois.get(m).push(x);
+  }
+  const taux = achetes.length ? revendus.length / achetes.length : null;
+
   vue.innerHTML = `
-    <div class="barre-filtres">
-      <span class="periode-texte">${synth.nbAchats} achat${synth.nbAchats > 1 ? 's' : ''}</span>
-      <span class="pousse"><button type="button" class="principal" id="nouvel-achat">${icone('plus')}Nouvel achat</button></span>
-    </div>
     <div class="kpis">
-      ${kpi({ libelle: 'Investi', icone: 'sac', valeur: euros(synth.investi), anim: { v: synth.investi, f: 'euro' }, sous: 'articles + port + protection' })}
-      ${kpi({ libelle: 'Récupéré', icone: 'tendance', valeur: euros(synth.recupere), anim: { v: synth.recupere, f: 'euro' }, sous: 'ventes des articles achetés' })}
-      ${kpi({ libelle: 'Résultat', icone: 'euro', valeur: `${synth.resultat >= 0 ? '+' : ''}${euros(synth.resultat)}`, negatif: synth.resultat < 0, sous: 'ventes − achats − frais' })}
-      ${kpi({ libelle: 'Achats remboursés', icone: 'pourcent', valeur: `${synth.nbRembourses} / ${synth.nbAchats}`, sous: `${synth.nbArticlesEnStock} article(s) encore à vendre` })}
+      ${kpi({ cle: 'totalAchats', libelle: 'Dépensé en achats', icone: 'sac', valeur: euros(total), anim: { v: total, f: 'euro' }, sous: `dont <span class="fort">${euros(ceMois)}</span> ce mois-ci` })}
+      ${kpi({ libelle: 'Articles achetés', icone: 'boite', valeur: String(achetes.length), anim: { v: achetes.length, f: 'nb' }, sous: achetes.length ? `coût moyen ${euros(total / achetes.length)}` : '' })}
+      ${kpi({ libelle: 'Déjà revendus', icone: 'etiquette', valeur: `${revendus.length} / ${achetes.length}`, extra: jauge(taux) })}
+      ${kpi({ libelle: 'Récupéré', icone: 'tendance', valeur: euros(recupere), anim: { v: recupere, f: 'euro' }, sous: 'en revendant tes achats' })}
     </div>
-    ${achats.length ? `<div class="grille-achats">${achats.map((a) => {
-      const st = statsAchat(a, donnees.articles);
-      return `<button type="button" class="carte-achat" data-id="${esc(a.id)}">
-        <span class="carte-achat-tete"><span>${dateFr(a.date)}${a.source ? ` · ${esc(a.source)}` : ''}${a.vendeur ? ` · ${esc(a.vendeur)}` : ''}</span>${st.rembourse ? '<span class="statut statut-vendu">Remboursé</span>' : ''}</span>
-        <span class="carte-achat-titre">${st.nb > 1 ? `Lot de ${st.nb} articles` : esc(st.articles[0] ? st.articles[0].titre : 'Achat')}</span>
-        ${st.nb > 1 ? `<span class="sous">${st.articles.map((x) => esc(x.titre)).join(' · ')}</span>` : ''}
-        <span class="carte-achat-chiffres"><span><small>Payé</small>${euros(st.cout)}</span><span><small>Récupéré</small>${euros(st.recupere)}</span><span class="${st.resultat < 0 ? 'negatif' : 'fort'}"><small>Résultat</small>${st.resultat >= 0 ? '+' : ''}${euros(st.resultat)}</span></span>
-        <span class="jauge"><span style="width:${st.progression * 100}%"></span></span>
-        <span class="sous">${st.nbVendus}/${st.nb} vendu${st.nbVendus > 1 ? 's' : ''}${st.nbEnStock ? ` · reste ${st.nbEnStock} à vendre${st.valeurRestante ? ` (${euros(st.valeurRestante)} affichés)` : ''}` : ''}</span>
-      </button>`;
-    }).join('')}</div>` : '<p class="vide carte">Aucun achat pour l’instant. Chaque article que tu achètes pour le revendre commence ici.</p>'}`;
-  $('#nouvel-achat').addEventListener('click', () => ouvrirAchat());
-  vue.querySelectorAll('.carte-achat').forEach((b) => b.addEventListener('click', () => ouvrirAchat(donnees.achats.find((a) => a.id === b.dataset.id))));
+    ${tries.length ? [...parMois.entries()].map(([m, liste]) => {
+      const t = liste.reduce((s, x) => s + totalAchat(x), 0);
+      return `<h2 class="titre-section">${m === 'sans date' ? 'Sans date' : `${moisLong(m)} ${m.slice(0, 4)}`} <small>· ${liste.length} achat${liste.length > 1 ? 's' : ''} · ${euros(t)}</small></h2>
+        <div class="grille-achats">${liste.map((x) => {
+          const arts = donnees.articles.filter((a) => a.achatId === x.id);
+          const detail = [x.fraisPort ? `port ${euros(x.fraisPort)}` : '', x.fraisProtection ? `protection ${euros(x.fraisProtection)}` : ''].filter(Boolean).join(' · ');
+          return `<button type="button" class="carte-achat" data-article="${esc(arts[0].id)}">
+            <span class="carte-achat-tete"><span>${dateFr(x.date)}${x.source ? ` · ${esc(x.source)}` : ''}</span><span class="carte-achat-prix">${euros(totalAchat(x))}</span></span>
+            <span class="carte-achat-titre">${arts.length > 1 ? `Lot de ${arts.length} articles` : esc(arts[0].titre)}</span>
+            ${detail ? `<span class="sous">dont ${detail}</span>` : ''}
+            ${arts.map((a) => `<span class="etat-achat">${arts.length > 1 ? `${esc(a.titre)} : ` : ''}${a.statut === 'vendu'
+              ? `<span class="fort">Revendu ${euros(a.prixVente)}</span> · ${C.margeArticle(a) >= 0 ? '+' : ''}${euros(C.margeArticle(a))}`
+              : `En vente${Number.isFinite(a.prixAffiche) ? ` à ${euros(a.prixAffiche)}` : ''}`}</span>`).join('')}
+          </button>`;
+        }).join('')}</div>`;
+    }).join('') : '<p class="vide carte">Aucun achat pour l’instant. Quand tu ajoutes un « Nouvel article » acheté pour revendre, il apparaît ici avec ce qu’il t’a coûté.</p>'}`;
+  vue.querySelectorAll('[data-article]').forEach((b) => b.addEventListener('click', () => ouvrirArticle(donnees.articles.find((a) => a.id === b.dataset.article))));
 }
 
 // ---------- Petits utilitaires d'interface ----------
@@ -890,53 +865,6 @@ function quitterExempleSiBesoin() {
   }
 }
 
-// ---------- Dépenses ----------
-function rendreDepenses() {
-  const vue = $('#vue-depenses');
-  const liste = [...donnees.depenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const annee = ref().slice(0, 4);
-  const totalAnnee = liste.filter((d) => (d.date || '').startsWith(annee)).reduce((s, d) => s + (d.montant || 0), 0);
-  vue.innerHTML = `
-    <div class="carte">
-      <h2>Ajouter des frais</h2>
-      <p class="note">Ce qui ne se rattache pas à un article précis : emballages, boosts de dressing, matériel, déplacements… Les frais d’un article (boost de l’annonce, port à ta charge) se saisissent sur l’article.</p>
-      <form id="form-depense" class="formulaire en-ligne">
-        <label>Date<input type="date" name="date" required value="${ref()}"></label>
-        <label>Libellé<input name="libelle" required placeholder="ex. 50 enveloppes"></label>
-        <label>Catégorie<input name="categorie" list="liste-categories-depenses" placeholder="Emballages"></label>
-        <label>Montant (€)<input name="montant" type="number" step="0.01" min="0" inputmode="decimal" required></label>
-        <button type="submit" class="principal">Ajouter</button>
-      </form>
-    </div>
-    <div class="carte">
-      <div class="carte-tete"><h2>Frais généraux</h2><span class="periode-texte">Total ${annee} : ${euros(totalAnnee)}</span></div>
-      ${liste.length ? `<div class="defile"><table class="tableau"><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th class="num">Montant</th><th></th></tr></thead><tbody>
-        ${liste.map((d) => `<tr data-id="${esc(d.id)}"><td>${dateFr(d.date)}</td><td>${esc(d.libelle)}</td><td>${esc(d.categorie)}</td><td class="num">${euros(d.montant)}</td><td class="actions-ligne"><button type="button" class="petit danger" data-supprimer aria-label="Supprimer">✕</button></td></tr>`).join('')}
-      </tbody></table></div>` : '<p class="vide">Aucun frais enregistré.</p>'}
-    </div>`;
-
-  $('#form-depense').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const f = e.target;
-    quitterExempleSiBesoin();
-    donnees.depenses.push({
-      id: nouvelId(),
-      date: f.date.value,
-      libelle: f.libelle.value.trim(),
-      categorie: f.categorie.value.trim() || 'Autre',
-      montant: Number(f.montant.value),
-    });
-    sauver();
-  });
-  vue.querySelectorAll('[data-supprimer]').forEach((b) => b.addEventListener('click', () => {
-    const id = b.closest('tr').dataset.id;
-    if (confirm('Supprimer ces frais ?')) {
-      donnees.depenses = donnees.depenses.filter((d) => d.id !== id);
-      sauver();
-    }
-  }));
-}
-
 // ---------- Bilan annuel ----------
 function rendreBilan() {
   const vue = $('#vue-bilan');
@@ -958,15 +886,15 @@ function rendreBilan() {
       <div class="kpis">
         ${tuile('Chiffre d’affaires', euros(t.ca), `${t.nbVentes} vente(s)`, 'mise-en-avant')}
         ${tuile('Marge sur ventes', euros(t.marge), 'CA − achats des articles vendus − frais')}
-        ${tuile('Frais généraux', euros(t.depenses))}
+        ${t.depenses ? tuile('Frais généraux', euros(t.depenses)) : ''}
         ${tuile('Bénéfice net', euros(t.beneficeNet), '', `mise-en-avant ${t.beneficeNet < 0 ? 'negatif' : ''}`)}
         ${tuile('Achats de l’année', euros(t.achats), 'stock acheté, vendu ou non')}
       </div>
       <div class="carte"><h2>Détail par mois</h2>${tableauMensuel(b.serie, true, t)}</div>
       <div class="deux-colonnes">
-        <div class="carte"><h2>Frais par catégorie</h2>
-          ${cats.length ? `<table class="tableau compact"><tbody>${cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${euros(v)}</td></tr>`).join('')}</tbody></table>` : '<p class="vide">Aucun frais.</p>'}
-        </div>
+        ${cats.length ? `<div class="carte"><h2>Frais par catégorie</h2>
+          <table class="tableau compact"><tbody>${cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${euros(v)}</td></tr>`).join('')}</tbody></table>
+        </div>` : ''}
         <div class="carte"><h2>Déclaration par la plateforme (DAC7)</h2>
           <p>Depuis 2023, les plateformes comme Vinted transmettent à l’administration fiscale les informations des vendeurs ayant réalisé, dans l’année, <strong>au moins 30 ventes ou au moins 2 000 €</strong> de ventes (directive européenne 2021/514).</p>
           <p>${b.annee} : <strong>${t.nbVentes} vente(s)</strong> sur 30 · <strong>${euros(t.ca)}</strong> sur 2 000 € — ${b.dac7.atteint ? '<span class="statut statut-attention">seuil atteint</span>' : 'seuil non atteint'}.</p>
@@ -1138,39 +1066,6 @@ function rendreApercuImport() {
 }
 rendreApercuImport.vide = () => { $('#apercu-import').innerHTML = ''; };
 
-// ---------- Ventes ----------
-function rendreVentes() {
-  const vue = $('#vue-ventes');
-  const ventes = donnees.articles.filter((a) => a.statut === 'vendu' && a.dateVente)
-    .sort((a, b) => b.dateVente.localeCompare(a.dateVente));
-  const r = ref();
-  const periode30 = C.bornesPeriode('30j', r);
-  const k30 = C.indicateurs(donnees.articles, donnees.depenses, periode30, r);
-  const kTout = C.indicateurs(donnees.articles, donnees.depenses, C.bornesPeriode('tout', r), r);
-  const parMois = new Map();
-  for (const v of ventes) {
-    const m = v.dateVente.slice(0, 7);
-    if (!parMois.has(m)) parMois.set(m, []);
-    parMois.get(m).push(v);
-  }
-  vue.innerHTML = `
-    <div class="kpis">
-      ${kpi({ libelle: 'Ventes · 30 jours', icone: 'etiquette', valeur: String(k30.nbVentes), anim: { v: k30.nbVentes, f: 'nb' }, sous: `CA <span class="fort">${euros(k30.ca)}</span>` })}
-      ${kpi({ libelle: 'Marge · 30 jours', icone: 'tendance', valeur: euros(k30.margeVentes), anim: { v: k30.margeVentes, f: 'euro' }, sous: `panier moyen ${euros(k30.panierMoyen)}` })}
-      ${kpi({ libelle: 'Ventes · depuis le début', icone: 'sac', valeur: String(kTout.nbVentes), anim: { v: kTout.nbVentes, f: 'nb' }, sous: `CA ${euros(kTout.ca)}` })}
-      ${kpi({ libelle: 'Délai de vente', icone: 'horloge', valeur: jours(kTout.delaiMedian), sous: 'médiane, depuis le début' })}
-    </div>
-    ${ventes.length ? [...parMois.entries()].map(([m, liste]) => {
-      const ca = liste.reduce((s, a) => s + (a.prixVente || 0), 0);
-      const marge = liste.reduce((s, a) => s + C.margeArticle(a), 0);
-      return `<h2 class="titre-section">${moisLong(m)} ${m.slice(0, 4)} <small>· ${liste.length} vente${liste.length > 1 ? 's' : ''} · ${euros(ca)} · marge ${euros(marge)}</small></h2>
-        <div class="grille-articles">${liste.map((a) => carteArticle(a, r)).join('')}</div>`;
-    }).join('') : '<p class="vide carte">Pas encore de vente. Quand un article part, touche « Vendu » sur sa carte dans l’onglet Articles.</p>'}`;
-  vue.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => {
-    ouvrirArticle(donnees.articles.find((a) => a.id === b.closest('[data-id]').dataset.id));
-  }));
-}
-
 // ---------- Fenêtres : fermeture animée ----------
 function fermerDialogue(dlg) {
   if (!dlg.open || dlg.classList.contains('fermeture')) return;
@@ -1231,6 +1126,7 @@ async function synchroniser({ manuel = false } = {}) {
     ecrireConfigSync(config);
     etatSync.statut = 'ok';
     etatSync.message = '';
+    rendreBandeau();
     if (manuel) toast('Synchronisé');
   } catch (e) {
     etatSync.statut = e.code === 'reseau' ? 'horsligne' : 'erreur';

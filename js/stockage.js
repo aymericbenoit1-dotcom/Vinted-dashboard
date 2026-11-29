@@ -47,6 +47,10 @@ export function normaliser(d) {
     reglages: { ...base.reglages, ...(d.reglages || {}) },
   };
   if (!Array.isArray(res.reglages.categories)) res.reglages.categories = [];
+  // Il n'y a plus de statut « pas encore en ligne » : ces articles passent en vente.
+  for (const a of res.articles) {
+    if (a.statut === 'en_stock') { a.statut = 'en_vente'; a.dateMiseEnLigne = a.dateMiseEnLigne || a.dateAchat || null; }
+  }
   return assurerAchats(res, nouvelId);
 }
 
