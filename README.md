@@ -22,6 +22,14 @@ a été acheté pour revendre, et ce que c'est devenu) · Bilan · Synchro & don
 Une erreur ? Corbeille sur la carte, ou « Supprimer » / « Annuler la vente »
 dans la fiche de l'article.
 
+## Widget iPhone (Scriptable)
+
+`widgets/vinted-pro-widget.js` : widget pour l'application gratuite
+Scriptable (petit, moyen, grand). Il lit les données synchronisées (Gist) avec
+le même code GitHub. Installation : coller `widgets/installer-scriptable.js`
+dans un nouveau script Scriptable et l'exécuter (relancer pour mettre à jour).
+Paramètre du widget : `rose`, `violet`, `vert`, `bleu` ou `ambre`.
+
 ## Lancer
 
 Aucune installation, aucune dépendance. Il faut juste servir le dossier
