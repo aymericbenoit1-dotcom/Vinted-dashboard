@@ -77,7 +77,7 @@ async function chargerDonnees() {
     if (!id) {
       const liste = await appelGitHub(jeton, 'https://api.github.com/gists?per_page=100');
       const trouve = Array.isArray(liste) ? liste.find((g) => g.files && g.files[FICHIER]) : null;
-      if (!trouve) return { erreur: 'Synchro pas encore activée dans Vinted Pro' };
+      if (!trouve) return { erreur: 'Active la synchro dans Vinted Pro (onglet Synchro & données), puis patiente une minute.' };
       id = trouve.id;
       Keychain.set(CLE_GIST, id);
     }
@@ -237,12 +237,12 @@ function dessinerBarres(six, largeur, hauteur) {
 function pastille(pile, etiquette, valeur, accent) {
   const s = pile.addStack();
   s.layoutVertically();
-  s.setPadding(7, 9, 7, 9);
-  s.cornerRadius = 12;
+  s.setPadding(6, 9, 6, 9);
+  s.cornerRadius = 11;
   s.backgroundColor = new Color(T.surface);
   texte(s, etiquette, 9, 'moyen', C_TEXTE3);
   s.addSpacer(1);
-  texte(s, valeur, 14, 'gras', accent ? C_ACCENT : C_TEXTE);
+  texte(s, valeur, 13, 'gras', accent ? C_ACCENT : C_TEXTE);
   return s;
 }
 
@@ -278,28 +278,30 @@ function widgetMoyen(k, info) {
   fond(w);
   w.setPadding(14, 16, 14, 16);
   entete(w, info);
-  w.addSpacer(8);
+  w.addSpacer(6);
   const corps = w.addStack();
+  corps.bottomAlignContent();
   const g = corps.addStack();
   g.layoutVertically();
   texte(g, `BÉNÉFICE · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
-  g.addSpacer(2);
-  texte(g, euros(k.ceMois.benefice), 30, 'titre', k.ceMois.benefice < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
+  g.addSpacer(1);
+  texte(g, euros(k.ceMois.benefice), 28, 'titre', k.ceMois.benefice < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
+  const sous = g.addStack();
   const evo = evolutionTexte(k);
-  if (evo) { g.addSpacer(2); texte(g, evo, 10, 'moyen', k.evolution >= 0 ? C_ACCENT : C_NEGATIF); }
-  g.addSpacer(4);
-  texte(g, `CA ${euros(k.ceMois.ca)} · ${k.ceMois.nb} vente${k.ceMois.nb > 1 ? 's' : ''}`, 11, 'moyen', C_TEXTE2);
+  if (evo) {
+    texte(sous, evo, 10, 'moyen', k.evolution >= 0 ? C_ACCENT : C_NEGATIF);
+    texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
+  }
+  texte(sous, `${k.ceMois.nb} vente${k.ceMois.nb > 1 ? 's' : ''}`, 10, 'moyen', C_TEXTE2);
   corps.addSpacer();
-  const d = corps.addStack();
-  d.layoutVertically();
-  const img = d.addImage(dessinerBarres(k.six, 132, 66));
-  img.imageSize = new Size(132, 66);
+  const img = corps.addImage(dessinerBarres(k.six, 128, 58));
+  img.imageSize = new Size(128, 58);
   w.addSpacer();
   const bas = w.addStack();
   bas.spacing = 6;
   pastille(bas, 'EN VENTE', String(k.enVente), true);
   pastille(bas, 'VALEUR', euros(k.valeurEnVente), false);
-  pastille(bas, "AUJOURD'HUI", `${k.ventesAujourdhui} vente${k.ventesAujourdhui > 1 ? 's' : ''}`, false);
+  pastille(bas, `CA ${MOIS_COURT[new Date().getMonth()].toUpperCase()}`, euros(k.ceMois.ca), false);
   return w;
 }
 
