@@ -5,11 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mon business Vinted</title>
   <meta name="description" content="Tableau de bord personnel pour suivre ventes, marges et stock sur Vinted.">
+  <script>
+    // Applique le thème choisi avant l'affichage, pour éviter un flash de couleurs.
+    try { document.documentElement.dataset.theme = localStorage.getItem('vinted-dashboard:theme') || 'nuit'; } catch (e) { document.documentElement.dataset.theme = 'nuit'; }
+  </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="entete">
-    <h1>Mon business Vinted</h1>
+    <div class="entete-haut">
+      <h1>Mon business Vinted</h1>
+      <div class="themes" id="themes" role="group" aria-label="Thème"></div>
+    </div>
     <nav class="onglets" aria-label="Sections">
       <button type="button" data-vue="tableau" class="actif">Tableau de bord</button>
       <button type="button" data-vue="articles">Articles</button>

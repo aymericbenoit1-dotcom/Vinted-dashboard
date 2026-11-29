@@ -40,6 +40,8 @@ pour changer d'appareil.
 | Capital immobilisé | prix d'achat des articles ni vendus ni retirés |
 | Marge potentielle | prix affichés du stock − capital immobilisé |
 
+
+
 Les frais d'un article (boost de l'annonce, port à ta charge…) se saisissent sur
 l'article ; les dépenses qui ne concernent pas un article précis (emballages,
 mise en avant du dressing, matériel) dans l'onglet « Dépenses ».

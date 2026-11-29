@@ -57,6 +57,36 @@ function telecharger(nom, contenu, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// ---------- Thèmes ----------
+const THEMES = [
+  ['nuit', 'Nuit néon', '#a78bfa', '#22d3ee'],
+  ['soleil', 'Coucher de soleil', '#ff8a5c', '#ff4f8b'],
+  ['ocean', 'Océan', '#2dd4bf', '#38bdf8'],
+  ['foret', 'Forêt', '#a3e635', '#4ade80'],
+  ['bonbon', 'Bonbon (clair)', '#e0457b', '#7c5cff'],
+  ['clair', 'Sobre (clair)', '#0b7f6f', '#257de0'],
+];
+const CLE_THEME = 'vinted-dashboard:theme';
+
+function appliquerTheme(nom) {
+  document.documentElement.dataset.theme = nom;
+  try { localStorage.setItem(CLE_THEME, nom); } catch { /* préférence non retenue, sans gravité */ }
+  document.querySelectorAll('.pastille-theme').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === nom)));
+  if (etat.vue === 'tableau') rendre(); // les graphiques relisent les couleurs
+}
+
+function rendreThemes() {
+  const zone = $('#themes');
+  const actuel = document.documentElement.dataset.theme || 'nuit';
+  zone.innerHTML = THEMES.map(([cle, nom, a, b]) => `<button type="button" class="pastille-theme" data-theme="${cle}" style="--a:${a};--b:${b}" title="${nom}" aria-label="Thème ${nom}" aria-pressed="${cle === actuel}"></button>`).join('')
+    + '<button type="button" class="de" id="theme-surprise" title="Thème au hasard" aria-label="Thème au hasard">🎲</button>';
+  zone.querySelectorAll('.pastille-theme').forEach((b) => b.addEventListener('click', () => appliquerTheme(b.dataset.theme)));
+  $('#theme-surprise').addEventListener('click', () => {
+    const autres = THEMES.map((t) => t[0]).filter((t) => t !== document.documentElement.dataset.theme);
+    appliquerTheme(autres[Math.floor(Math.random() * autres.length)]);
+  });
+}
+
 // ---------- Navigation ----------
 document.querySelectorAll('.onglets button').forEach((b) => {
   b.addEventListener('click', () => { etat.vue = b.dataset.vue; rendre(); });
@@ -490,8 +520,8 @@ function rendreBilan() {
 // ---------- Import / export ----------
 const COLONNES_ARTICLES = [
   ['Titre', 'titre'], ['Marque', 'marque'], ['Catégorie', 'categorie'], ['Taille', 'taille'], ['Statut', null],
-  ["Prix d'achat", 'prixAchat'], ["Date d'achat", 'dateAchat'], ['Date de mise en ligne', 'dateMiseEnLigne'],
-  ['Prix affiché', 'prixAffiche'], ['Prix de vente', 'prixVente'], ['Date de vente', 'dateVente'], ['Frais', 'frais'], ['Notes', 'notes'],
+  ["Date d'achat", 'dateAchat'], ['Date de mise en ligne', 'dateMiseEnLigne'], ['Date de vente', 'dateVente'],
+  ["Prix d'achat", 'prixAchat'], ['Prix affiché', 'prixAffiche'], ['Prix de vente', 'prixVente'], ['Frais', 'frais'], ['Notes', 'notes'],
 ].map(([titre, champ]) => ({
   titre,
   valeur: champ ? (a) => (champ.startsWith('date') ? dateFr(a[champ]) : a[champ]) : (a) => C.STATUTS[a.statut],
@@ -501,8 +531,8 @@ const COLONNES_VENTES = [
   { titre: 'Article', valeur: (a) => a.titre },
   { titre: 'Marque', valeur: (a) => a.marque },
   { titre: 'Catégorie', valeur: (a) => a.categorie },
-  { titre: 'Prix de vente', valeur: (a) => a.prixVente },
   { titre: "Prix d'achat", valeur: (a) => a.prixAchat },
+  { titre: 'Prix de vente', valeur: (a) => a.prixVente },
   { titre: 'Frais', valeur: (a) => a.frais },
   { titre: 'Marge', valeur: (a) => C.margeArticle(a) },
 ];
@@ -567,9 +597,9 @@ function rendreDonnees() {
     rendreApercuImport();
   });
   $('#modele-csv').addEventListener('click', () => {
-    const modele = '﻿Titre;Marque;Catégorie;Taille;Statut;Prix d\'achat;Date d\'achat;Date de mise en ligne;Prix affiché;Prix de vente;Date de vente;Frais;Notes\r\n'
-      + 'Jean droit;Levi\'s;Jeans;W30;En vente;8;02/11/2026;03/11/2026;25;;;;\r\n'
-      + 'Pull col roulé;Zara;Pulls;M;Vendu;4;15/10/2026;16/10/2026;15;13;28/10/2026;0,5;\r\n';
+    const modele = '﻿Titre;Marque;Catégorie;Taille;Statut;Date d\'achat;Date de mise en ligne;Date de vente;Prix d\'achat;Prix affiché;Prix de vente;Frais;Notes\r\n'
+      + 'Jean droit;Levi\'s;Jeans;W30;En vente;02/11/2026;03/11/2026;;8;25;;;\r\n'
+      + 'Pull col roulé;Zara;Pulls;M;Vendu;15/10/2026;16/10/2026;28/10/2026;4;15;13;0,5;\r\n';
     telecharger('modele-import-vinted.csv', modele, 'text/csv;charset=utf-8');
   });
   $('#export-articles').addEventListener('click', () => telecharger(`articles-${ref()}.csv`, ecrireCSV(donnees.articles, COLONNES_ARTICLES), 'text/csv;charset=utf-8'));
@@ -636,6 +666,7 @@ rendreApercuImport.vide = () => { $('#apercu-import').innerHTML = ''; };
 
 // ---------- Démarrage ----------
 demanderPersistance();
+rendreThemes();
 rendre();
 let largeur = window.innerWidth;
 window.addEventListener('resize', () => {
