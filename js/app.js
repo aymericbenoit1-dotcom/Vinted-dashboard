@@ -4,11 +4,13 @@ import { lireCSV, devinerCorrespondance, lignesEnArticles, ecrireCSV, CHAMPS_IMP
 import { charger, enregistrer, normaliser, donneesVides, demanderPersistance, nouvelId } from './stockage.js';
 import { barresGroupees, barresHorizontales } from './graphiques.js';
 import { donneesExemple } from './exemple.js';
+import { icone } from './icones.js';
 
 let donnees = charger();
 const etat = {
   vue: 'tableau',
-  periode: 'annee',
+  periode: '30j',
+  masque: (() => { try { return localStorage.getItem('vinted-dashboard:masque') === '1'; } catch { return false; } })(),
   perso: { debut: '', fin: '' },
   recherche: '',
   filtreStatut: 'actifs',
@@ -21,8 +23,8 @@ const fmtEuro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'E
 const fmtEuroRond = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const fmtPct = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 0 });
 const fmtNb = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-const euros = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : fmtEuro.format(v));
-const eurosRond = (v) => (v === null || !Number.isFinite(v) ? '—' : fmtEuroRond.format(v));
+const euros = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : etat.masque ? '•••• €' : fmtEuro.format(v));
+const eurosRond = (v) => (v === null || !Number.isFinite(v) ? '—' : etat.masque ? '•••' : fmtEuroRond.format(v));
 const pct = (v) => (v === null || !Number.isFinite(v) ? '—' : fmtPct.format(v));
 const jours = (v) => (v === null || !Number.isFinite(v) ? '—' : `${fmtNb.format(v)} j`);
 const dateFr = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
@@ -59,30 +61,35 @@ function telecharger(nom, contenu, type) {
 
 // ---------- Thèmes ----------
 const THEMES = [
-  ['nuit', 'Nuit néon', '#a78bfa', '#22d3ee'],
-  ['soleil', 'Coucher de soleil', '#ff8a5c', '#ff4f8b'],
-  ['ocean', 'Océan', '#2dd4bf', '#38bdf8'],
-  ['foret', 'Forêt', '#a3e635', '#4ade80'],
-  ['bonbon', 'Bonbon (clair)', '#e0457b', '#7c5cff'],
-  ['clair', 'Sobre (clair)', '#0b7f6f', '#257de0'],
+  ['rose', 'Rose', '#ff2d78'],
+  ['violet', 'Violet', '#a855f7'],
+  ['vert', 'Vert', '#3ccf6e'],
+  ['bleu', 'Bleu', '#3b9eff'],
+  ['ambre', 'Ambre', '#e8961a'],
+  ['clair', 'Clair', '#ebe7f2'],
 ];
 const CLE_THEME = 'vinted-dashboard:theme';
+
+function themeActuel() {
+  const t = document.documentElement.dataset.theme;
+  return THEMES.some((x) => x[0] === t) ? t : 'rose';
+}
 
 function appliquerTheme(nom) {
   document.documentElement.dataset.theme = nom;
   try { localStorage.setItem(CLE_THEME, nom); } catch { /* préférence non retenue, sans gravité */ }
   document.querySelectorAll('.pastille-theme').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === nom)));
-  if (etat.vue === 'tableau') rendre(); // les graphiques relisent les couleurs
 }
 
 function rendreThemes() {
   const zone = $('#themes');
-  const actuel = document.documentElement.dataset.theme || 'nuit';
-  zone.innerHTML = THEMES.map(([cle, nom, a, b]) => `<button type="button" class="pastille-theme" data-theme="${cle}" style="--a:${a};--b:${b}" title="${nom}" aria-label="Thème ${nom}" aria-pressed="${cle === actuel}"></button>`).join('')
-    + '<button type="button" class="de" id="theme-surprise" title="Thème au hasard" aria-label="Thème au hasard">🎲</button>';
+  const actuel = themeActuel();
+  document.documentElement.dataset.theme = actuel;
+  zone.innerHTML = THEMES.map(([cle, nom, couleur]) => `<button type="button" class="pastille-theme" data-theme="${cle}" style="--p:${couleur}" title="${nom}" aria-label="Thème ${nom}" aria-pressed="${cle === actuel}"></button>`).join('')
+    + `<button type="button" class="de" id="theme-surprise" title="Thème au hasard" aria-label="Thème au hasard">${icone('de')}</button>`;
   zone.querySelectorAll('.pastille-theme').forEach((b) => b.addEventListener('click', () => appliquerTheme(b.dataset.theme)));
   $('#theme-surprise').addEventListener('click', () => {
-    const autres = THEMES.map((t) => t[0]).filter((t) => t !== document.documentElement.dataset.theme);
+    const autres = THEMES.map((t) => t[0]).filter((t) => t !== themeActuel());
     appliquerTheme(autres[Math.floor(Math.random() * autres.length)]);
   });
 }
@@ -123,18 +130,64 @@ function rendreListes() {
 
 // ---------- Tableau de bord ----------
 const PERIODES = [
-  ['mois', 'Ce mois-ci'],
-  ['mois_precedent', 'Mois dernier'],
-  ['3_mois', '3 derniers mois'],
+  ['tout', 'Tout'],
+  ['aujourdhui', 'Aujourd’hui'],
+  ['hier', 'Hier'],
+  ['7j', '7j'],
+  ['30j', '30j'],
+  ['90j', '90j'],
+  ['1an', '1 an'],
+  ['mois', 'Ce mois'],
   ['annee', 'Cette année'],
-  ['annee_precedente', 'Année dernière'],
-  ['tout', 'Depuis le début'],
-  ['perso', 'Personnalisée…'],
+  ['perso', 'Perso'],
 ];
 
-function tuile(libelle, valeur, aide = '', classe = '') {
-  return `<div class="tuile ${classe}"><div class="tuile-libelle">${libelle}</div><div class="tuile-valeur">${valeur}</div>${aide ? `<div class="tuile-aide">${aide}</div>` : ''}</div>`;
+const AIDES = {
+  ca: 'Somme des prix de vente des articles vendus sur la période.',
+  benefice: 'Prix de vente − prix d’achat − frais des articles vendus, moins les dépenses générales de la période. La marge est rapportée au chiffre d’affaires ; « ×2,9 » = prix de vente ÷ prix d’achat, en moyenne, sur les ventes dont le prix d’achat est connu.',
+  panier: 'Chiffre d’affaires ÷ nombre de ventes.',
+  delai: 'Jours entre la mise en ligne (à défaut l’achat) et la vente. La médiane est moins sensible aux articles restés très longtemps.',
+  taux: 'Ventes de la période ÷ (ventes de la période + articles encore en vente à la fin de la période).',
+  depenses: 'Dépenses générales saisies dans l’onglet Dépenses : emballages, mise en avant du dressing, matériel…',
+  achats: 'Somme des prix d’achat des articles achetés sur la période, vendus ou non.',
+  enLigne: 'Nombre d’articles mis en ligne sur la période.',
+  stock: 'Articles ni vendus ni retirés, classés par ancienneté depuis leur mise en ligne (à défaut leur achat).',
+  capital: 'Somme des prix d’achat du stock : l’argent « bloqué » dans les articles pas encore vendus.',
+};
+
+/** Carte d'indicateur. o : { cle, libelle, icone, valeur, sous, classe, extra, outils, negatif } */
+function kpi(o) {
+  return `<div class="kpi ${o.classe || ''}">
+    <div class="kpi-tete">
+      <span class="libelle">${o.libelle}${o.cle ? `<button type="button" class="aide" data-aide="${o.cle}" aria-expanded="false" aria-label="Explication : ${o.libelle}">?</button>` : ''}</span>
+      <span class="kpi-outils">${o.outils || ''}${o.icone ? `<span class="puce">${icone(o.icone)}</span>` : ''}</span>
+    </div>
+    <div class="kpi-valeur ${o.negatif ? 'negatif' : ''}">${o.valeur}</div>
+    ${o.sous ? `<div class="kpi-sous">${o.sous}</div>` : ''}
+    ${o.extra || ''}
+  </div>`;
 }
+
+// Compatibilité avec le bilan annuel.
+function tuile(libelle, valeur, aide = '', classe = '') {
+  return kpi({ libelle, valeur, sous: aide, negatif: classe.includes('negatif') });
+}
+
+function brancherAides(racine) {
+  racine.querySelectorAll('.aide').forEach((b) => b.addEventListener('click', () => {
+    const carte = b.closest('.kpi, .carte');
+    const ouverte = carte.querySelector('.bulle-aide');
+    if (ouverte) { ouverte.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    const bulle = document.createElement('div');
+    bulle.className = 'bulle-aide';
+    bulle.textContent = AIDES[b.dataset.aide];
+    carte.querySelector('.kpi-tete, .carte-tete').after(bulle);
+    b.setAttribute('aria-expanded', 'true');
+  }));
+}
+
+const jauge = (ratio) => `<div class="jauge"><span style="width:${Math.max(0, Math.min(1, ratio || 0)) * 100}%"></span></div>`;
+const fmtCoef = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function rendreTableau() {
   const vue = $('#vue-tableau');
@@ -144,7 +197,7 @@ function rendreTableau() {
         <h2>Bienvenue</h2>
         <p>Commence par ajouter tes articles un par un, ou importe un fichier CSV (un export Vinteo, ton tableur actuel…).</p>
         <div class="actions">
-          <button type="button" class="principal" id="acc-ajouter">Ajouter un article</button>
+          <button type="button" class="principal" id="acc-ajouter">${icone('plus')}Ajouter un article</button>
           <button type="button" class="secondaire" id="acc-importer">Importer un CSV</button>
           <button type="button" class="secondaire" id="acc-exemple">Voir avec des données d'exemple</button>
         </div>
@@ -162,6 +215,8 @@ function rendreTableau() {
   const periode = C.bornesPeriode(etat.periode, r, etat.perso);
   const k = C.indicateurs(donnees.articles, donnees.depenses, periode, r);
   const s = C.stock(donnees.articles, r);
+  const nbEnLigne = donnees.articles.filter((a) => C.dansPeriode(a.dateMiseEnLigne, periode)).length;
+  const nbAchetes = donnees.articles.filter((a) => C.dansPeriode(a.dateAchat, periode)).length;
 
   let mois = C.moisDePeriode(donnees.articles, donnees.depenses, periode, r);
   if (mois.length < 3) {
@@ -173,30 +228,52 @@ function rendreTableau() {
   }
   if (mois.length > 36) mois = mois.slice(-36);
   const serie = C.serieMensuelle(donnees.articles, donnees.depenses, mois);
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+  // Bénéfice : la grande carte.
+  const lignesBenef = [
+    `<div class="kpi-sous">Marge <span class="fort">${pct(k.tauxBeneficeNet)}</span></div>`,
+    jauge(k.tauxBeneficeNet),
+    k.coefficient !== null ? `<div class="kpi-sous"><span class="fort-neutre">×${fmtCoef.format(k.coefficient)}</span> en moyenne</div>` : '',
+    `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)} · dépenses ${euros(k.depenses)}</div>`,
+    k.nbVentes ? `<div class="kpi-sous discret">${k.nbAvecCout} / ${k.nbVentes} ventes avec prix d’achat${k.nbSansCout ? ` · <span class="fort">${k.nbSansCout} sans</span> (comptées à 0 €)` : ''}</div>` : '',
+    '<div class="kpi-sous discret pied">Après frais et dépenses · période sélectionnée</div>',
+  ].join('');
+
+  // Stock : segments par ancienneté, du plus récent (accent plein) au plus ancien (accent pâle).
+  const opacites = [100, 70, 45, 25];
+  const couleurSeg = (i) => `color-mix(in srgb, var(--accent) ${opacites[i]}%, var(--surface-2))`;
+  const totalSeg = s.tranches.reduce((t, x) => t + x.nb, 0) || 1;
 
   vue.innerHTML = `
     ${donnees.exemple ? `<div class="bandeau info">Ce sont des données d'exemple. <button type="button" class="lien" id="effacer-exemple">Les effacer et commencer</button></div>` : ''}
     <div class="barre-filtres">
-      <label>Période
-        <select id="periode">${PERIODES.map(([v, l]) => `<option value="${v}" ${v === etat.periode ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      </label>
+      <div class="pilules" role="group" aria-label="Période">
+        ${PERIODES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-periode="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}
+      </div>
       <span id="perso" ${etat.periode === 'perso' ? '' : 'hidden'}>
-        <label>du <input type="date" id="perso-debut" value="${esc(etat.perso.debut)}"></label>
-        <label>au <input type="date" id="perso-fin" value="${esc(etat.perso.fin)}"></label>
+        <input type="date" id="perso-debut" value="${esc(etat.perso.debut)}" aria-label="Début">
+        <input type="date" id="perso-fin" value="${esc(etat.perso.fin)}" aria-label="Fin">
       </span>
-      <span class="periode-texte">${periode.debut ? `${dateFr(periode.debut)} → ${dateFr(periode.fin)}` : 'Toutes les données'}</span>
-      <button type="button" class="principal pousse" id="ajouter-rapide">+ Article</button>
+      <span class="pousse">
+        <span class="periode-texte">${periode.debut ? (periode.debut === periode.fin ? dateFr(periode.debut) : `${dateFr(periode.debut)} → ${dateFr(periode.fin)}`) : 'Toutes les données'}</span>
+        <button type="button" class="principal" id="ajouter-rapide">${icone('plus')}Article</button>
+      </span>
     </div>
 
-    <div class="tuiles">
-      ${tuile('Chiffre d’affaires', euros(k.ca), `${k.nbVentes} vente${k.nbVentes > 1 ? 's' : ''}`, 'mise-en-avant')}
-      ${tuile('Bénéfice net', euros(k.beneficeNet), `${pct(k.tauxBeneficeNet)} du CA, après dépenses`, `mise-en-avant ${k.beneficeNet < 0 ? 'negatif' : ''}`)}
-      ${tuile('Marge sur ventes', euros(k.margeVentes), `${pct(k.tauxMarge)} · CA − achats − frais`)}
-      ${tuile('Dépenses générales', euros(k.depenses), 'emballages, boosts…')}
-      ${tuile('Panier moyen', euros(k.panierMoyen), `marge moyenne ${euros(k.margeMoyenne)}`)}
-      ${tuile('Délai de vente', jours(k.delaiMedian), `médiane · moyenne ${jours(k.delaiMoyen)}`)}
-      ${tuile('Taux de vente', pct(k.tauxVente), 'vendus ÷ (vendus + encore en vente)')}
-      ${tuile('Achats de la période', euros(k.achatsPeriode), 'prix d’achat des articles achetés')}
+    <div class="kpis">
+      ${kpi({
+        cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: 'grand',
+        valeur: euros(k.beneficeNet), negatif: k.beneficeNet < 0, extra: lignesBenef,
+        outils: `<button type="button" class="oeil" id="masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button>`,
+      })}
+      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), sous: `sur ${pluriel(k.nbVentes, 'vente')}` })}
+      ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), sous: `marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
+      ${kpi({ cle: 'delai', libelle: 'Délai de vente', icone: 'horloge', valeur: jours(k.delaiMedian), sous: `médiane · moyenne <span class="fort">${jours(k.delaiMoyen)}</span>` })}
+      ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), extra: jauge(k.tauxVente) })}
+      ${kpi({ cle: 'depenses', libelle: 'Dépenses', icone: 'recu', valeur: euros(k.depenses), sous: 'emballages, boosts…' })}
+      ${kpi({ cle: 'achats', libelle: 'Achats', icone: 'sac', valeur: euros(k.achatsPeriode), sous: `${pluriel(nbAchetes, 'article')} acheté${nbAchetes > 1 ? 's' : ''}` })}
+      ${kpi({ cle: 'enLigne', libelle: 'Mises en ligne', icone: 'mise', valeur: String(nbEnLigne), sous: 'nouvelles annonces', classe: 'large' })}
     </div>
 
     <div class="carte">
@@ -209,28 +286,35 @@ function rendreTableau() {
     </div>
 
     <h2 class="titre-section">Stock actuel</h2>
-    <div class="tuiles">
-      ${tuile('Articles en stock', String(s.nb), `${s.nbEnLigne} en ligne · ${s.nbPasEnLigne} pas encore en ligne`)}
-      ${tuile('Capital immobilisé', euros(s.capital), 'prix d’achat du stock', 'mise-en-avant')}
-      ${tuile('Valeur affichée', euros(s.valeurAffichee), 'somme des prix demandés')}
-      ${tuile('Marge potentielle', euros(s.margePotentielle), 'si tout part au prix affiché')}
-      ${tuile('Ancienneté moyenne', jours(s.ageMoyen), 'depuis la mise en ligne')}
+    <div class="carte">
+      <div class="carte-tete">
+        <h2 class="libelle" style="display:flex;gap:6px;align-items:center">Stock<button type="button" class="aide" data-aide="stock" aria-expanded="false" aria-label="Explication : stock">?</button></h2>
+        <span class="puce">${icone('boite')}</span>
+      </div>
+      <div class="stock">
+        <div>
+          <div class="stock-nombre"><span class="kpi-valeur">${s.nb}</span><span class="kpi-sous">article${s.nb > 1 ? 's' : ''} · ${s.nbEnLigne} en ligne${s.nbPasEnLigne ? ` · ${s.nbPasEnLigne} pas encore en ligne` : ''}</span></div>
+          <div class="segments">${s.tranches.filter((t) => t.nb).map((t) => `<span style="flex:${t.nb / totalSeg};background:${couleurSeg(s.tranches.indexOf(t))}" title="${t.libelle} : ${t.nb}"></span>`).join('') || '<span style="flex:1;background:var(--surface-2)"></span>'}</div>
+          <div class="legende-stock">
+            ${s.tranches.map((t, i) => `<span class="element"><span class="carre" style="background:${couleurSeg(i)}"></span>${t.libelle.replace(' jours', ' j').replace('Moins de', '&lt;').replace(' et plus', ' et +')} <span class="nb">${t.nb}</span></span>`).join('')}
+          </div>
+          <div class="kpi-sous discret" style="margin-top:14px">Valeur affichée ${euros(s.valeurAffichee)} · ancienneté moyenne ${jours(s.ageMoyen)}${s.sansDate ? ` · ${s.sansDate} sans date` : ''}</div>
+        </div>
+        <div class="encart">
+          <span class="libelle" style="display:flex;gap:6px;align-items:center">Capital immobilisé<button type="button" class="aide" data-aide="capital" aria-expanded="false" aria-label="Explication : capital immobilisé">?</button></span>
+          <span class="kpi-valeur">${euros(s.capital)}</span>
+          <span class="kpi-sous">Marge potentielle <span class="fort-neutre">${euros(s.margePotentielle)}</span><br><span class="discret">si tout part au prix affiché</span></span>
+        </div>
+      </div>
     </div>
-    <div class="deux-colonnes">
-      <div class="carte">
-        <h2>Capital immobilisé par ancienneté</h2>
-        <div id="graphe-anciennete"></div>
-        ${s.sansDate ? `<p class="note">${s.sansDate} article(s) sans date d’achat ni de mise en ligne ne sont pas classés.</p>` : ''}
-      </div>
-      <div class="carte">
-        <h2>Les plus anciens en stock</h2>
-        ${s.plusAnciens.length ? `<div class="defile"><table class="tableau compact"><thead><tr><th>Article</th><th class="num">Âge</th><th class="num">Achat</th><th class="num">Affiché</th></tr></thead><tbody>
-          ${s.plusAnciens.map((a) => `<tr><td>${esc(a.titre)}<div class="sous">${esc([a.marque, a.categorie].filter(Boolean).join(' · '))}</div></td><td class="num">${a.age} j</td><td class="num">${euros(a.prixAchat)}</td><td class="num">${euros(a.prixAffiche)}</td></tr>`).join('')}
-        </tbody></table></div>` : '<p class="vide">Aucun article en stock.</p>'}
-      </div>
+    <div class="carte">
+      <h2>Les plus anciens en stock</h2>
+      ${s.plusAnciens.length ? `<div class="defile"><table class="tableau compact"><thead><tr><th>Article</th><th class="num">Âge</th><th class="num">Achat</th><th class="num">Affiché</th></tr></thead><tbody>
+        ${s.plusAnciens.map((a) => `<tr><td>${esc(a.titre)}<div class="sous">${esc([a.marque, a.categorie].filter(Boolean).join(' · '))}</div></td><td class="num">${a.age} j</td><td class="num">${euros(a.prixAchat)}</td><td class="num">${euros(a.prixAffiche)}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="vide">Aucun article en stock.</p>'}
     </div>
 
-    <h2 class="titre-section">Ce qui se vend le mieux <small>(ventes de la période)</small></h2>
+    <h2 class="titre-section">Ce qui se vend le mieux <small>· ventes de la période</small></h2>
     <div class="deux-colonnes">
       <div class="carte"><h2>Par catégorie</h2>${tableauGroupe(C.parGroupe(donnees.articles, 'categorie', periode, r))}</div>
       <div class="carte"><h2>Par marque</h2>${tableauGroupe(C.parGroupe(donnees.articles, 'marque', periode, r))}</div>
@@ -244,18 +328,19 @@ function rendreTableau() {
       detail: `<strong>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</strong><br><i class="pastille serie-1"></i>CA ${euros(m.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(m.beneficeNet)}<br>${m.nbVentes} vente(s) · dépenses ${euros(m.depenses)}`,
     })),
     [{ nom: 'CA', classe: 'serie-1' }, { nom: 'Bénéfice net', classe: 'serie-2' }],
-    (v, court) => (court ? eurosRond(v) : euros(v)),
-  );
-  barresHorizontales(
-    $('#graphe-anciennete'),
-    s.tranches.map((t) => ({ etiquette: t.libelle, valeur: t.capital, texte: `${euros(t.capital)} · ${t.nb} art.` })),
-    'serie-1',
+    (v, court) => (etat.masque ? '•••' : court ? eurosRond(v) : euros(v)),
   );
 
-  $('#periode').addEventListener('change', (e) => { etat.periode = e.target.value; rendre(); });
+  brancherAides(vue);
+  vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.periode; rendre(); }));
   $('#perso-debut').addEventListener('change', (e) => { etat.perso.debut = e.target.value; rendre(); });
   $('#perso-fin').addEventListener('change', (e) => { etat.perso.fin = e.target.value; rendre(); });
   $('#ajouter-rapide').addEventListener('click', () => ouvrirArticle());
+  $('#masquer').addEventListener('click', () => {
+    etat.masque = !etat.masque;
+    try { localStorage.setItem('vinted-dashboard:masque', etat.masque ? '1' : ''); } catch { /* sans gravité */ }
+    rendre();
+  });
   const eff = $('#effacer-exemple');
   if (eff) eff.addEventListener('click', () => { donnees = donneesVides(); sauver(); });
 }
@@ -303,7 +388,7 @@ function rendreArticles() {
         </select>
       </label>
       <span class="periode-texte">${liste.length} article(s)</span>
-      <button type="button" class="principal pousse" id="ajouter-article">+ Ajouter un article</button>
+      <span class="pousse"><button type="button" class="principal" id="ajouter-article">${icone('plus')}Ajouter un article</button></span>
     </div>
     ${liste.length ? `<div class="defile"><table class="tableau articles"><thead><tr>
       <th>Article</th><th>Statut</th><th class="num">Achat</th><th class="num">Prix</th><th class="num">Marge</th><th>Dates</th><th></th></tr></thead><tbody>
@@ -484,7 +569,7 @@ function rendreBilan() {
     </div>
     <div class="impression">
       <h2 class="titre-section">Bilan ${b.annee}</h2>
-      <div class="tuiles">
+      <div class="kpis">
         ${tuile('Chiffre d’affaires', euros(t.ca), `${t.nbVentes} vente(s)`, 'mise-en-avant')}
         ${tuile('Marge sur ventes', euros(t.marge), 'CA − achats des articles vendus − frais')}
         ${tuile('Dépenses générales', euros(t.depenses))}

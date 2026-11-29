@@ -20,6 +20,9 @@ test('joursEntre et bornes de période', () => {
   assert.deepEqual(C.bornesPeriode('mois', '2026-02-15'), { debut: '2026-02-01', fin: '2026-02-28' });
   assert.deepEqual(C.bornesPeriode('mois_precedent', '2026-01-15'), { debut: '2025-12-01', fin: '2025-12-31' });
   assert.deepEqual(C.bornesPeriode('3_mois', '2026-02-15'), { debut: '2025-12-01', fin: '2026-02-28' });
+  assert.deepEqual(C.bornesPeriode('hier', '2026-03-01'), { debut: '2026-02-28', fin: '2026-02-28' });
+  assert.deepEqual(C.bornesPeriode('7j', '2026-03-03'), { debut: '2026-02-25', fin: '2026-03-03' });
+  assert.deepEqual(C.bornesPeriode('30j', '2026-01-10'), { debut: '2025-12-12', fin: '2026-01-10' });
 });
 
 test('indicateurs de janvier', () => {
@@ -40,6 +43,8 @@ test('indicateurs sur tout', () => {
   assert.equal(k.beneficeNet, 35 - 15 - 1 - 104);
   assert.equal(k.delaiMedian, 20);
   assert.equal(k.tauxVente, 2 / 3);
+  assert.equal(k.coefficient, 35 / 15);
+  assert.equal(k.nbSansCout, 0);
 });
 
 test('stock et ancienneté', () => {

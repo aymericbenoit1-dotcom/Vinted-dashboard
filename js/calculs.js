@@ -49,7 +49,23 @@ export function bornesPeriode(nom, ref, perso = {}) {
   const [a, m] = ref.split('-').map(Number);
   const pad = (n) => String(n).padStart(2, '0');
   const moisIso = (an, mo, j) => `${an}-${pad(mo)}-${pad(j)}`;
+  const recul = (jours) => {
+    const d = new Date(Date.UTC(a, m - 1, +ref.slice(8, 10) - jours));
+    return d.toISOString().slice(0, 10);
+  };
   switch (nom) {
+    case 'aujourdhui':
+      return { debut: ref, fin: ref };
+    case 'hier':
+      return { debut: recul(1), fin: recul(1) };
+    case '7j':
+      return { debut: recul(6), fin: ref };
+    case '30j':
+      return { debut: recul(29), fin: ref };
+    case '90j':
+      return { debut: recul(89), fin: ref };
+    case '1an':
+      return { debut: recul(364), fin: ref };
     case 'mois':
       return { debut: moisIso(a, m, 1), fin: moisIso(a, m, dernierJourDuMois(a, m)) };
     case 'mois_precedent': {
@@ -134,8 +150,17 @@ export function indicateurs(articles, depenses, periode, ref) {
   const encoreEnVente = articles.filter((a) => enVenteA(a, finEffective)).length;
   const denom = vendus.length + encoreEnVente;
 
+  // Coefficient multiplicateur moyen (prix de vente ÷ prix d'achat), calculé
+  // uniquement sur les ventes dont le prix d'achat est connu et non nul.
+  const avecCout = vendus.filter((a) => Number.isFinite(a.prixAchat) && a.prixAchat > 0);
+  const sansCout = vendus.length - avecCout.length;
+  const coefficient = avecCout.length ? somme(avecCout, (a) => a.prixVente) / somme(avecCout, (a) => a.prixAchat) : null;
+
   return {
     nbVentes: vendus.length,
+    nbAvecCout: avecCout.length,
+    nbSansCout: sansCout,
+    coefficient,
     ca,
     coutAchat,
     fraisArticles,
