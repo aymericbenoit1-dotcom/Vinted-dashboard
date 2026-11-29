@@ -1,4 +1,4 @@
-// Tests des calculs et de l'import CSV : node --test vinted-dashboard/tests/*.test.mjs
+// Tests des calculs et de l'import CSV : node --test tests/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../js/calculs.js';

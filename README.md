@@ -13,7 +13,7 @@ Aucune installation, aucune dépendance. Il faut juste servir le dossier
 (les modules JavaScript ne se chargent pas en `file://`) :
 
 ```sh
-cd vinted-dashboard
+
 python3 -m http.server 8000
 # puis ouvrir http://localhost:8000
 ```
@@ -105,5 +105,5 @@ js/icones.js        icônes au trait
 sw.js               service worker (hors ligne)
 manifest.webmanifest  installation comme application
 icones/             icône de l'application
-tests/              node --test vinted-dashboard/tests/*.test.mjs
+tests/              tests (node --test tests/*.test.mjs)
 ```
