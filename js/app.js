@@ -498,7 +498,7 @@ function carteArticle(a, r) {
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
         <span class="fleche">→</span>
-        <span><small>${vendu ? 'Vendu' : 'Affiché'}</small>${euros(vendu ? a.prixVente : a.prixAffiche)}</span>
+        <span><small>Prix de vente</small>${euros(vendu ? a.prixVente : a.prixAffiche)}</span>
         ${marge !== null ? `<span class="marge-ligne ${marge < 0 ? 'negatif' : ''}"><small>${vendu ? 'Marge' : 'Marge prévue'}</small>${marge >= 0 ? '+' : ''}${euros(marge)}</span>` : ''}
       </span>
     </button>
@@ -525,7 +525,7 @@ function rendreArticles() {
     const liste = enVente.filter(correspond).sort((a, b) => (b.dateMiseEnLigne || '').localeCompare(a.dateMiseEnLigne || ''));
     const affiche = enVente.reduce((s, a) => s + (a.prixAffiche || 0), 0);
     const investi = enVente.reduce((s, a) => s + (a.prixAchat || 0), 0);
-    contenu = `<p class="resume-liste">${enVente.length} article${enVente.length > 1 ? 's' : ''} en vente · ${euros(affiche)} affichés · ${euros(investi)} investis</p>`
+    contenu = `<p class="resume-liste">${enVente.length} article${enVente.length > 1 ? 's' : ''} en vente · ${euros(affiche)} en prix de vente · ${euros(investi)} investis</p>`
       + (liste.length ? `<div class="grille-articles">${liste.map((a) => carteArticle(a, r)).join('')}</div>`
         : `<div class="vide carte">${enVente.length ? 'Aucun article ne correspond.' : 'Rien en vente pour l’instant. Ajoute un article avec le bouton « Nouvel article » du tableau de bord.'}
            ${enVente.length ? '' : '<div class="actions"><button type="button" class="secondaire" id="aller-tableau">Aller au tableau de bord</button></div>'}</div>`);
@@ -749,7 +749,7 @@ function ouvrirVente(art) {
   f.reset();
   f.id.value = art.id;
   $('#vente-titre').textContent = art.titre;
-  $('#vente-rappel').textContent = [Number.isFinite(art.prixAffiche) ? `Affiché ${euros(art.prixAffiche)}` : '', art.origine !== 'perso' && Number.isFinite(art.prixAchat) ? `acheté ${euros(art.prixAchat)}` : ''].filter(Boolean).join(' · ');
+  $('#vente-rappel').textContent = [Number.isFinite(art.prixAffiche) ? `Prix de vente ${euros(art.prixAffiche)}` : '', art.origine !== 'perso' && Number.isFinite(art.prixAchat) ? `acheté ${euros(art.prixAchat)}` : ''].filter(Boolean).join(' · ');
   f.prixVente.value = art.prixAffiche ?? '';
   f.dateVente.value = ref();
   f.frais.value = art.frais ?? '';
