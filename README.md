@@ -1,4 +1,4 @@
-# Mon business Vinted — tableau de bord
+# Vinted Pro — tableau de bord d'achat-revente
 
 Application web personnelle pour suivre une activité de revente sur Vinted :
 chiffre d'affaires, bénéfice, stock, délais de vente, bilan annuel.
@@ -61,6 +61,14 @@ installée à la prochaine ouverture avec connexion. Augmenter `VERSION` dans
 Aucune dépendance externe, aucun serveur, aucun compte : l'application ne
 dépend de rien d'autre que d'un hébergement de fichiers statiques.
 
+## Synchronisation téléphone ↔ ordinateur
+
+Onglet « Synchro & données ». Les données passent par un **Gist privé** sur le
+compte GitHub de l'utilisateur (fichier `vinted-pro.json`), avec un jeton
+GitHub limité au droit `gist`, collé sur chaque appareil. Pas de serveur, rien à
+payer. Fusion par enregistrement : la modification la plus récente gagne, les
+suppressions se propagent (`js/sync.js`).
+
 ## Où sont les données ?
 
 Dans le `localStorage` du navigateur, **sur l'appareil uniquement** : le
@@ -111,6 +119,8 @@ styles.css          thème clair / sombre, mobile
 js/app.js           interface (onglets, formulaires, import)
 js/calculs.js       tous les calculs, fonctions pures
 js/achats.js        achats, lots, répartition du coût
+js/sync.js          synchronisation (Gist GitHub)
+js/animations.js    animations (transform/opacity, coupées si « réduire les animations »)
 js/csv.js           lecture / écriture CSV (format Excel français)
 js/stockage.js      localStorage + sauvegarde JSON
 js/graphiques.js    graphiques SVG

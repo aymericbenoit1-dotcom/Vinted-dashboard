@@ -1,7 +1,7 @@
 // Service worker : met l'application en cache pour qu'elle s'ouvre et fonctionne
 // sans connexion. Les données, elles, restent dans le navigateur (localStorage).
 // À chaque modification des fichiers, augmenter VERSION pour forcer la mise à jour.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `vinted-dashboard-${VERSION}`;
 const FICHIERS = [
   './',
@@ -10,6 +10,8 @@ const FICHIERS = [
   'manifest.webmanifest',
   'js/app.js',
   'js/achats.js',
+  'js/sync.js',
+  'js/animations.js',
   'js/calculs.js',
   'js/csv.js',
   'js/exemple.js',
@@ -43,8 +45,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // L'API GitHub (synchro) ne passe jamais par le cache.
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((rep) => {
         if (rep.ok) {
           const copie = rep.clone();

@@ -1,0 +1,144 @@
+// Synchronisation entre appareils via un Gist privé sur le compte GitHub de
+// l'utilisateur. Pas de serveur à nous : chaque appareil lit et écrit le même
+// fichier JSON avec un jeton GitHub limité aux Gists.
+//
+// Fusion : chaque enregistrement (article, achat, frais) porte `maj`, la date de
+// sa dernière modification ; le plus récent gagne. Les suppressions laissent une
+// trace dans `supprimes` ({ id: date }) pour se propager aux autres appareils.
+
+export const TYPES = ['articles', 'achats', 'depenses'];
+export const FICHIER_GIST = 'vinted-pro.json';
+
+const empreinte = (rec) => {
+  const { maj, ...reste } = rec;
+  return JSON.stringify(reste);
+};
+
+/** Photo des enregistrements, pour savoir ensuite ce qui a changé. */
+export function instantane(donnees) {
+  const m = new Map();
+  for (const t of TYPES) for (const r of donnees[t] || []) m.set(r.id, empreinte(r));
+  return m;
+}
+
+/** Date les enregistrements modifiés depuis `avant` et note les suppressions. */
+export function horodater(avant, donnees, maintenant) {
+  donnees.supprimes = donnees.supprimes || {};
+  const presents = new Set();
+  for (const t of TYPES) {
+    for (const r of donnees[t] || []) {
+      presents.add(r.id);
+      if (!avant.has(r.id) || avant.get(r.id) !== empreinte(r)) r.maj = maintenant;
+      delete donnees.supprimes[r.id];
+    }
+  }
+  for (const id of avant.keys()) if (!presents.has(id)) donnees.supprimes[id] = maintenant;
+  return donnees;
+}
+
+const plusRecent = (a, b) => ((a || '') >= (b || '') ? a : b);
+
+/**
+ * Fusionne les données locales et distantes.
+ * Retourne { donnees, changeLocal, changeDistant }.
+ */
+export function fusionner(local, distant) {
+  const supprimes = { ...(distant.supprimes || {}) };
+  for (const [id, d] of Object.entries(local.supprimes || {})) supprimes[id] = plusRecent(d, supprimes[id]);
+
+  const res = { ...local, supprimes };
+  for (const t of TYPES) {
+    const parId = new Map();
+    for (const r of distant[t] || []) parId.set(r.id, r);
+    for (const r of local[t] || []) {
+      const autre = parId.get(r.id);
+      if (!autre || (r.maj || '') >= (autre.maj || '')) parId.set(r.id, r); // égalité : on garde le local
+    }
+    res[t] = [...parId.values()].filter((r) => !(supprimes[r.id] && supprimes[r.id] >= (r.maj || '')));
+  }
+  // Les suppressions finissent par être vues partout : on oublie celles de plus de 90 jours.
+  const limite = new Date(Date.now() - 90 * 86400000).toISOString();
+  for (const [id, d] of Object.entries(res.supprimes)) if (d < limite) delete res.supprimes[id];
+
+  const cats = [...new Set([...(local.reglages?.categories || []), ...(distant.reglages?.categories || [])])];
+  res.reglages = { ...(local.reglages || {}), categories: cats };
+
+  const signature = (d) => JSON.stringify([
+    ...TYPES.map((t) => (d[t] || []).map((r) => `${r.id}@${r.maj || ''}`).sort()),
+    [...(d.reglages?.categories || [])].sort(),
+  ]);
+  const sRes = signature(res);
+  return { donnees: res, changeLocal: sRes !== signature(local), changeDistant: sRes !== signature(distant) };
+}
+
+/** Ce qui part dans le Gist (sans le mode exemple ni les préférences d'appareil). */
+export function versGist(donnees) {
+  return JSON.stringify({
+    format: 'vinted-pro', version: 1,
+    articles: donnees.articles, achats: donnees.achats, depenses: donnees.depenses,
+    reglages: { categories: donnees.reglages?.categories || [] },
+    supprimes: donnees.supprimes || {},
+  });
+}
+
+// ---------- Accès à l'API GitHub ----------
+export class ErreurSync extends Error {
+  constructor(message, code) { super(message); this.code = code; }
+}
+
+async function api(jeton, chemin, options = {}) {
+  let rep;
+  try {
+    rep = await fetch(`https://api.github.com${chemin}`, {
+      ...options,
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${jeton}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+    });
+  } catch {
+    throw new ErreurSync('Pas de connexion.', 'reseau');
+  }
+  if (rep.status === 401) throw new ErreurSync('Jeton GitHub refusé ou expiré.', 'jeton');
+  if (rep.status === 403 || rep.status === 404) throw new ErreurSync('Le jeton n’a pas le droit « gist ».', 'droits');
+  if (!rep.ok) throw new ErreurSync(`GitHub a répondu ${rep.status}.`, 'serveur');
+  return rep.json();
+}
+
+/** Retrouve le Gist de l'application sur le compte, ou le crée. */
+export async function trouverOuCreerGist(jeton, contenuInitial) {
+  for (let page = 1; page <= 5; page++) {
+    const liste = await api(jeton, `/gists?per_page=100&page=${page}`);
+    const trouve = liste.find((g) => g.files && g.files[FICHIER_GIST]);
+    if (trouve) return trouve.id;
+    if (liste.length < 100) break;
+  }
+  const cree = await api(jeton, '/gists', {
+    method: 'POST',
+    body: JSON.stringify({
+      description: 'Vinted Pro — données synchronisées (ne pas modifier à la main)',
+      public: false,
+      files: { [FICHIER_GIST]: { content: contenuInitial } },
+    }),
+  });
+  return cree.id;
+}
+
+export async function lireGist(jeton, id) {
+  const g = await api(jeton, `/gists/${id}`);
+  const f = g.files && g.files[FICHIER_GIST];
+  if (!f) throw new ErreurSync('Fichier de synchronisation introuvable.', 'introuvable');
+  let texte = f.content;
+  if (f.truncated) {
+    const rep = await fetch(f.raw_url, { cache: 'no-store' });
+    texte = await rep.text();
+  }
+  return JSON.parse(texte || '{}');
+}
+
+export async function ecrireGist(jeton, id, contenu) {
+  await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_GIST]: { content: contenu } } }) });
+}

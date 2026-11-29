@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#0f0a0c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Vinted Pro">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icones/favicon-32.png">
   <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
-  <title>Mon business Vinted</title>
+  <title>Vinted Pro</title>
   <meta name="description" content="Tableau de bord personnel pour suivre ventes, marges et stock sur Vinted.">
   <script>
     // Applique le thème choisi avant l'affichage, pour éviter un flash de couleurs.
@@ -22,25 +22,32 @@
 <body>
   <header class="entete">
     <div class="entete-haut">
-      <h1>Mon business Vinted</h1>
+      <h1><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect class="logo-fond" width="512" height="512" rx="120"/><rect class="logo-b1" x="128" y="300" width="64" height="96" rx="18"/><rect class="logo-b2" x="224" y="224" width="64" height="172" rx="18"/><rect class="logo-b3" x="320" y="128" width="64" height="268" rx="18"/></svg>Vinted Pro</h1>
+      <button type="button" class="etat-sync" id="etat-sync" hidden></button>
       <div class="themes" id="themes" role="group" aria-label="Thème"></div>
     </div>
     <nav class="onglets" aria-label="Sections">
       <button type="button" data-vue="tableau" class="actif">Tableau de bord</button>
       <button type="button" data-vue="articles">Articles</button>
       <button type="button" data-vue="achats">Achats</button>
-      <button type="button" data-vue="depenses">Dépenses</button>
-      <button type="button" data-vue="bilan">Bilan annuel</button>
-      <button type="button" data-vue="donnees">Import / export</button>
+      <button type="button" data-vue="ventes">Ventes</button>
+      <button type="button" data-vue="depenses">Frais</button>
+      <button type="button" data-vue="bilan">Bilan</button>
+      <button type="button" data-vue="donnees">Synchro &amp; données</button>
     </nav>
   </header>
 
   <div id="bandeau" class="bandeau" hidden></div>
+  <div id="bandeau-exemple" class="mode-exemple" hidden>
+    <div><strong>Mode exemple</strong><span>Ces chiffres sont fictifs, pour découvrir l’application.</span></div>
+    <button type="button" class="principal" id="quitter-exemple">Quitter l’exemple</button>
+  </div>
 
   <main>
     <section id="vue-tableau" class="vue"></section>
     <section id="vue-articles" class="vue" hidden></section>
     <section id="vue-achats" class="vue" hidden></section>
+    <section id="vue-ventes" class="vue" hidden></section>
     <section id="vue-depenses" class="vue" hidden></section>
     <section id="vue-bilan" class="vue" hidden></section>
     <section id="vue-donnees" class="vue" hidden></section>
@@ -104,9 +111,10 @@
             <small>Boost de l'annonce, port à ta charge…</small></label>
           <label>Notes<textarea name="notes" rows="2" placeholder="Défaut, fournisseur, lot…"></textarea></label>
         </details>
+        <button type="button" class="danger" id="supprimer-article">Supprimer cet article</button>
       </div>
       <footer class="feuille-pied">
-        <button type="button" class="danger" id="supprimer-article">Supprimer cet article</button>
+        <button type="submit" class="principal">Enregistrer</button>
       </footer>
     </form>
   </dialog>
@@ -121,13 +129,14 @@
       <div class="feuille-corps">
         <input type="hidden" name="id">
         <div class="vente-article"><strong id="vente-titre"></strong><span id="vente-rappel"></span></div>
-        <label class="prix-geant">Prix de vente final<span class="champ-euro"><input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" required placeholder="0,00"></span></label>
+        <label class="prix-geant">Prix de vente final<span class="champ-euro"><input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" required placeholder="0,00" enterkeyhint="done"></span></label>
         <div class="puces-choix" id="vente-suggestions"></div>
         <div class="duo">
           <label>Vendu le<input name="dateVente" type="date" required></label>
           <label>Frais<span class="champ-euro"><input name="frais" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
         </div>
         <div class="apercu-marge" id="vente-marge"></div>
+        <button type="submit" class="principal gros" id="valider-vente">Valider la vente</button>
       </div>
     </form>
   </dialog>
@@ -175,6 +184,9 @@
         <label>Notes<textarea name="notes" rows="2"></textarea></label>
         <button type="button" class="danger" id="supprimer-achat" hidden>Supprimer cet achat et ses articles</button>
       </div>
+      <footer class="feuille-pied">
+        <button type="submit" class="principal">Enregistrer l’achat</button>
+      </footer>
     </form>
   </dialog>
 

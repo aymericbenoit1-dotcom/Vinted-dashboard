@@ -92,7 +92,7 @@ export function barresGroupees(conteneur, donnees, series, formatValeur) {
       const chemin = v >= 0
         ? `M${x},${haut + h} V${haut + r} Q${x},${haut} ${x + r},${haut} H${x + lBarre - r} Q${x + lBarre},${haut} ${x + lBarre},${haut + r} V${haut + h} Z`
         : `M${x},${haut} V${haut + h - r} Q${x},${haut + h} ${x + r},${haut + h} H${x + lBarre - r} Q${x + lBarre},${haut + h} ${x + lBarre},${haut + h - r} V${haut} Z`;
-      el('path', { d: chemin, class: `barre ${series[s].classe}` }, svg);
+      el('path', { d: chemin, class: `barre ${series[s].classe} ${v < 0 ? 'neg' : ''}`, style: `--i:${i}` }, svg);
     });
     if (i % pasEtiquette === 0) {
       const txt = el('text', { x: marge.gauche + i * bande + bande / 2, y: H - 8, 'text-anchor': 'middle', class: 'axe' }, svg);

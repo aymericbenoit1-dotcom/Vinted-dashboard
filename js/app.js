@@ -3,11 +3,21 @@ import * as C from './calculs.js';
 import { lireCSV, devinerCorrespondance, lignesEnArticles, ecrireCSV, CHAMPS_IMPORT } from './csv.js';
 import { charger, enregistrer, normaliser, donneesVides, demanderPersistance, nouvelId } from './stockage.js';
 import { barresGroupees, barresHorizontales } from './graphiques.js';
-import { donneesExemple } from './exemple.js';
+import { donneesExemple, TITRES_EXEMPLE, LIBELLES_EXEMPLE } from './exemple.js';
 import { icone } from './icones.js';
 import { totalAchat, repartir, statsAchat, syntheseAchats, SOURCES, assurerAchats } from './achats.js';
+import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist } from './sync.js';
+import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
 
 let donnees = charger();
+// D'anciennes versions perdaient l'indicateur « exemple » à la fermeture :
+// on reconnaît ces données d'exemple à leurs titres et libellés.
+if (!donnees.exemple && donnees.articles.length >= 20
+  && donnees.articles.every((a) => TITRES_EXEMPLE.has(a.titre))
+  && donnees.depenses.every((d) => LIBELLES_EXEMPLE.has(d.libelle))) {
+  donnees.exemple = true;
+}
+let photo = instantane(donnees); // état au dernier enregistrement, pour dater les changements
 const etat = {
   vue: 'tableau',
   periode: '30j',
@@ -42,6 +52,9 @@ const $ = (sel, racine = document) => racine.querySelector(sel);
 
 // ---------- Persistance ----------
 function sauver() {
+  horodater(photo, donnees, new Date().toISOString());
+  photo = instantane(donnees);
+  planifierSync();
   if (!enregistrer(donnees)) {
     alert("Impossible d'enregistrer dans ce navigateur (stockage plein ou bloqué). Exporte une sauvegarde JSON tout de suite.");
   }
@@ -106,14 +119,25 @@ function rendre() {
   document.querySelectorAll('.vue').forEach((v) => { v.hidden = v.id !== `vue-${etat.vue}`; });
   rendreBandeau();
   rendreListes();
-  ({ tableau: rendreTableau, articles: rendreArticles, achats: rendreAchats, depenses: rendreDepenses, bilan: rendreBilan, donnees: rendreDonnees })[etat.vue]();
+  rendreEtatSync();
+  ({ tableau: rendreTableau, articles: rendreArticles, achats: rendreAchats, ventes: rendreVentes, depenses: rendreDepenses, bilan: rendreBilan, donnees: rendreDonnees })[etat.vue]();
+  // Animations d'arrivée seulement quand on change d'onglet ou de période,
+  // pas à chaque frappe dans une recherche.
+  const vue = $(`#vue-${etat.vue}`);
+  const cle = `${etat.vue}|${etat.periode}|${etat.filtreStatut}`;
+  if (cle !== rendre.derniere) {
+    animerEntree(vue);
+    compterValeurs(vue);
+    rendre.derniere = cle;
+  }
 }
 
 function rendreBandeau() {
+  $('#bandeau-exemple').hidden = !donnees.exemple;
   const b = $('#bandeau');
   const derniere = donnees.reglages.derniereSauvegarde;
   const vieille = !derniere || C.joursEntre(derniere, ref()) > 30;
-  if (donnees.articles.length >= 5 && vieille && !donnees.exemple) {
+  if (donnees.articles.length >= 5 && vieille && !donnees.exemple && !configSync().jeton) {
     b.hidden = false;
     b.innerHTML = `Tes données ne sont enregistrées que dans ce navigateur. ${derniere ? `Dernière sauvegarde le ${dateFr(derniere)}.` : 'Aucune sauvegarde exportée pour l’instant.'}
       <button type="button" class="lien" id="bandeau-sauver">Exporter une sauvegarde</button>`;
@@ -146,11 +170,11 @@ const PERIODES = [
 
 const AIDES = {
   ca: 'Somme des prix de vente des articles vendus sur la période.',
-  benefice: 'Prix de vente − prix d’achat − frais des articles vendus, moins les dépenses générales de la période. La marge est rapportée au chiffre d’affaires ; « ×2,9 » = prix de vente ÷ prix d’achat, en moyenne, sur les ventes dont le prix d’achat est connu.',
+  benefice: 'Prix de vente − prix d’achat − frais des articles vendus, moins les frais généraux de la période. La marge est rapportée au chiffre d’affaires ; « ×2,9 » = prix de vente ÷ prix d’achat, en moyenne, sur les ventes dont le prix d’achat est connu.',
   panier: 'Chiffre d’affaires ÷ nombre de ventes.',
   delai: 'Jours entre la mise en ligne (à défaut l’achat) et la vente. La médiane est moins sensible aux articles restés très longtemps.',
   taux: 'Ventes de la période ÷ (ventes de la période + articles encore en vente à la fin de la période).',
-  depenses: 'Dépenses générales saisies dans l’onglet Dépenses : emballages, mise en avant du dressing, matériel…',
+  depenses: 'Frais généraux saisis dans l’onglet Frais : emballages, mise en avant du dressing, matériel…',
   achats: 'Somme des prix d’achat des articles achetés sur la période, vendus ou non.',
   enLigne: 'Nombre d’articles mis en ligne sur la période.',
   stock: 'Articles ni vendus ni retirés, classés par ancienneté depuis leur mise en ligne (à défaut leur achat).',
@@ -164,7 +188,7 @@ function kpi(o) {
       <span class="libelle">${o.libelle}${o.cle ? `<button type="button" class="aide" data-aide="${o.cle}" aria-expanded="false" aria-label="Explication : ${o.libelle}">?</button>` : ''}</span>
       <span class="kpi-outils">${o.outils || ''}${o.icone ? `<span class="puce">${icone(o.icone)}</span>` : ''}</span>
     </div>
-    <div class="kpi-valeur ${o.negatif ? 'negatif' : ''}">${o.valeur}</div>
+    <div class="kpi-valeur ${o.negatif ? 'negatif' : ''}"${o.anim && Number.isFinite(o.anim.v) ? ` data-anim="${o.anim.v}" data-format="${o.anim.f}"` : ''}>${o.valeur}</div>
     ${o.sous ? `<div class="kpi-sous">${o.sous}</div>` : ''}
     ${o.extra || ''}
   </div>`;
@@ -208,6 +232,7 @@ function rendreTableau() {
     $('#acc-importer').addEventListener('click', () => { etat.vue = 'donnees'; rendre(); });
     $('#acc-exemple').addEventListener('click', () => {
       donnees = assurerAchats({ ...donneesVides(), ...donneesExemple(ref(), nouvelId), exemple: true }, nouvelId);
+      photo = instantane(donnees); // les exemples ne sont pas des modifications à synchroniser
       sauver();
     });
     return;
@@ -237,9 +262,9 @@ function rendreTableau() {
     `<div class="kpi-sous">Marge <span class="fort">${pct(k.tauxBeneficeNet)}</span></div>`,
     jauge(k.tauxBeneficeNet),
     k.coefficient !== null ? `<div class="kpi-sous"><span class="fort-neutre">×${fmtCoef.format(k.coefficient)}</span> en moyenne</div>` : '',
-    `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)} · dépenses ${euros(k.depenses)}</div>`,
+    `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)} · frais ${euros(k.depenses)}</div>`,
     k.nbVentes ? `<div class="kpi-sous discret">${k.nbAvecCout} / ${k.nbVentes} ventes avec prix d’achat${k.nbSansCout ? ` · <span class="fort">${k.nbSansCout} sans</span> (comptées à 0 €)` : ''}</div>` : '',
-    '<div class="kpi-sous discret pied">Après frais et dépenses · période sélectionnée</div>',
+    '<div class="kpi-sous discret pied">Après tous les frais · période sélectionnée</div>',
   ].join('');
 
   // Stock : segments par ancienneté, du plus récent (accent plein) au plus ancien (accent pâle).
@@ -248,7 +273,6 @@ function rendreTableau() {
   const totalSeg = s.tranches.reduce((t, x) => t + x.nb, 0) || 1;
 
   vue.innerHTML = `
-    ${donnees.exemple ? `<div class="mode-exemple"><div><strong>Mode exemple</strong><span>Ces chiffres sont fictifs, pour découvrir l’application.</span></div><button type="button" class="principal" id="effacer-exemple">Quitter l’exemple</button></div>` : ''}
     <div class="barre-filtres">
       <div class="pilules" role="group" aria-label="Période">
         ${PERIODES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-periode="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}
@@ -266,16 +290,16 @@ function rendreTableau() {
     <div class="kpis">
       ${kpi({
         cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: 'grand',
-        valeur: euros(k.beneficeNet), negatif: k.beneficeNet < 0, extra: lignesBenef,
+        valeur: euros(k.beneficeNet), anim: { v: k.beneficeNet, f: 'euro' }, negatif: k.beneficeNet < 0, extra: lignesBenef,
         outils: `<button type="button" class="oeil" id="masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button>`,
       })}
-      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), sous: `sur ${pluriel(k.nbVentes, 'vente')}` })}
-      ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), sous: `marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
+      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), anim: { v: k.ca, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')}` })}
+      ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), anim: { v: k.panierMoyen, f: 'euro' }, sous: `marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
       ${kpi({ cle: 'delai', libelle: 'Délai de vente', icone: 'horloge', valeur: jours(k.delaiMedian), sous: `médiane · moyenne <span class="fort">${jours(k.delaiMoyen)}</span>` })}
-      ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), extra: jauge(k.tauxVente) })}
-      ${kpi({ cle: 'depenses', libelle: 'Dépenses', icone: 'recu', valeur: euros(k.depenses), sous: 'emballages, boosts…' })}
-      ${kpi({ cle: 'achats', libelle: 'Achats', icone: 'sac', valeur: euros(k.achatsPeriode), sous: `${pluriel(nbAchetes, 'article')} acheté${nbAchetes > 1 ? 's' : ''}` })}
-      ${kpi({ cle: 'enLigne', libelle: 'Mises en ligne', icone: 'mise', valeur: String(nbEnLigne), sous: 'nouvelles annonces', classe: 'large' })}
+      ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), anim: { v: k.tauxVente, f: 'pct' }, extra: jauge(k.tauxVente) })}
+      ${kpi({ cle: 'depenses', libelle: 'Frais généraux', icone: 'recu', valeur: euros(k.depenses), anim: { v: k.depenses, f: 'euro' }, sous: 'emballages, boosts…' })}
+      ${kpi({ cle: 'achats', libelle: 'Achats', icone: 'sac', valeur: euros(k.achatsPeriode), anim: { v: k.achatsPeriode, f: 'euro' }, sous: `${pluriel(nbAchetes, 'article')} acheté${nbAchetes > 1 ? 's' : ''}` })}
+      ${kpi({ cle: 'enLigne', libelle: 'Mises en ligne', icone: 'mise', valeur: String(nbEnLigne), anim: { v: nbEnLigne, f: 'nb' }, sous: 'nouvelles annonces', classe: 'large' })}
     </div>
 
     <div class="carte">
@@ -327,7 +351,7 @@ function rendreTableau() {
     serie.map((m) => ({
       etiquette: moisCourt(m.mois),
       valeurs: [m.ca, m.beneficeNet],
-      detail: `<strong>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</strong><br><i class="pastille serie-1"></i>CA ${euros(m.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(m.beneficeNet)}<br>${m.nbVentes} vente(s) · dépenses ${euros(m.depenses)}`,
+      detail: `<strong>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</strong><br><i class="pastille serie-1"></i>CA ${euros(m.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(m.beneficeNet)}<br>${m.nbVentes} vente(s) · frais ${euros(m.depenses)}`,
     })),
     [{ nom: 'CA', classe: 'serie-1' }, { nom: 'Bénéfice net', classe: 'serie-2' }],
     (v, court) => (etat.masque ? '•••' : court ? eurosRond(v) : euros(v)),
@@ -343,8 +367,6 @@ function rendreTableau() {
     try { localStorage.setItem('vinted-dashboard:masque', etat.masque ? '1' : ''); } catch { /* sans gravité */ }
     rendre();
   });
-  const eff = $('#effacer-exemple');
-  if (eff) eff.addEventListener('click', () => { donnees = donneesVides(); sauver(); toast('Données d’exemple effacées'); });
 }
 
 function tableauGroupe(lignes) {
@@ -356,7 +378,7 @@ function tableauGroupe(lignes) {
 }
 
 function tableauMensuel(serie, avecTotal, total) {
-  return `<div class="defile"><table class="tableau"><thead><tr><th>Mois</th><th class="num">Ventes</th><th class="num">CA</th><th class="num">Marge sur ventes</th><th class="num">Dépenses</th><th class="num">Bénéfice net</th><th class="num">Achats</th></tr></thead><tbody>
+  return `<div class="defile"><table class="tableau"><thead><tr><th>Mois</th><th class="num">Ventes</th><th class="num">CA</th><th class="num">Marge sur ventes</th><th class="num">Frais</th><th class="num">Bénéfice net</th><th class="num">Achats</th></tr></thead><tbody>
     ${serie.map((m) => `<tr><td>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</td><td class="num">${m.nbVentes}</td><td class="num">${euros(m.ca)}</td><td class="num">${euros(m.marge)}</td><td class="num">${euros(m.depenses)}</td><td class="num ${m.beneficeNet < 0 ? 'negatif' : ''}">${euros(m.beneficeNet)}</td><td class="num">${euros(m.achats)}</td></tr>`).join('')}
     </tbody>${avecTotal ? `<tfoot><tr><th>Total</th><th class="num">${total.nbVentes}</th><th class="num">${euros(total.ca)}</th><th class="num">${euros(total.marge)}</th><th class="num">${euros(total.depenses)}</th><th class="num">${euros(total.beneficeNet)}</th><th class="num">${euros(total.achats)}</th></tr></tfoot>` : ''}</table></div>`;
 }
@@ -574,7 +596,7 @@ $('#form-article').addEventListener('submit', (e) => {
   if (art.statut !== 'vendu') { art.prixVente = null; art.dateVente = null; }
   if (art.statut === 'en_stock') art.dateMiseEnLigne = null;
   sauver();
-  $('#dialogue-article').close();
+  fermerDialogue($('#dialogue-article'));
   toast(art.statut === 'en_vente' && $('#titre-dialogue-article').textContent === 'Mettre en ligne' ? 'En ligne !' : 'Article modifié');
 });
 
@@ -586,7 +608,7 @@ $('#supprimer-article').addEventListener('click', () => {
   // Un achat sans article n'a plus de raison d'être.
   donnees.achats = donnees.achats.filter((x) => donnees.articles.some((a) => a.achatId === x.id));
   sauver();
-  $('#dialogue-article').close();
+  fermerDialogue($('#dialogue-article'));
   toast('Article supprimé');
 });
 
@@ -634,8 +656,9 @@ $('#form-vente').addEventListener('submit', (e) => {
   art.dateVente = f.dateVente.value;
   art.frais = f.frais.value === '' ? null : Number(f.frais.value);
   sauver();
-  $('#dialogue-vente').close();
+  fermerDialogue($('#dialogue-vente'));
   toast(`Vendu ${fmtEuro.format(art.prixVente)} · marge ${fmtEuro.format(C.margeArticle(art))}`);
+  feuDArtifice();
 });
 
 // ---------- Achats ----------
@@ -794,7 +817,7 @@ $('#form-achat').addEventListener('submit', (e) => {
     }
   }
   sauver();
-  $('#dialogue-achat').close();
+  fermerDialogue($('#dialogue-achat'));
   toast(nouveau ? `Achat enregistré · ${lignesAchat.length} article${lignesAchat.length > 1 ? 's' : ''}` : 'Achat modifié');
 });
 
@@ -805,7 +828,7 @@ $('#supprimer-achat').addEventListener('click', () => {
   donnees.articles = donnees.articles.filter((a) => a.achatId !== id);
   donnees.achats = donnees.achats.filter((a) => a.id !== id);
   sauver();
-  $('#dialogue-achat').close();
+  fermerDialogue($('#dialogue-achat'));
   toast('Achat supprimé');
 });
 
@@ -820,8 +843,8 @@ function rendreAchats() {
       <span class="pousse"><button type="button" class="principal" id="nouvel-achat">${icone('plus')}Nouvel achat</button></span>
     </div>
     <div class="kpis">
-      ${kpi({ libelle: 'Investi', icone: 'sac', valeur: euros(synth.investi), sous: 'articles + port + protection' })}
-      ${kpi({ libelle: 'Récupéré', icone: 'tendance', valeur: euros(synth.recupere), sous: 'ventes des articles achetés' })}
+      ${kpi({ libelle: 'Investi', icone: 'sac', valeur: euros(synth.investi), anim: { v: synth.investi, f: 'euro' }, sous: 'articles + port + protection' })}
+      ${kpi({ libelle: 'Récupéré', icone: 'tendance', valeur: euros(synth.recupere), anim: { v: synth.recupere, f: 'euro' }, sous: 'ventes des articles achetés' })}
       ${kpi({ libelle: 'Résultat', icone: 'euro', valeur: `${synth.resultat >= 0 ? '+' : ''}${euros(synth.resultat)}`, negatif: synth.resultat < 0, sous: 'ventes − achats − frais' })}
       ${kpi({ libelle: 'Achats remboursés', icone: 'pourcent', valeur: `${synth.nbRembourses} / ${synth.nbAchats}`, sous: `${synth.nbArticlesEnStock} article(s) encore à vendre` })}
     </div>
@@ -849,10 +872,21 @@ function toast(texte) {
   toast.minuteur = setTimeout(() => { t.hidden = true; }, 2600);
 }
 
+/** Retire les données d'exemple en gardant ce que l'utilisateur a saisi lui-même. */
+function quitterExemple() {
+  const estExemple = (a) => a.exemple || (TITRES_EXEMPLE.has(a.titre) && !a.maj);
+  donnees.articles = donnees.articles.filter((a) => !estExemple(a));
+  donnees.depenses = donnees.depenses.filter((d) => !(d.exemple || (LIBELLES_EXEMPLE.has(d.libelle) && !d.maj)));
+  assurerAchats(donnees, nouvelId);
+  delete donnees.exemple;
+  photo = instantane(donnees); // les exemples ne laissent pas de trace de suppression
+  sauver();
+}
+
 /** En mode exemple, la première vraie saisie propose d'effacer les exemples. */
 function quitterExempleSiBesoin() {
   if (donnees.exemple && confirm('Tu es en mode exemple. Effacer les données d’exemple pour commencer avec tes vraies données ?')) {
-    donnees = donneesVides();
+    quitterExemple();
   }
 }
 
@@ -864,7 +898,7 @@ function rendreDepenses() {
   const totalAnnee = liste.filter((d) => (d.date || '').startsWith(annee)).reduce((s, d) => s + (d.montant || 0), 0);
   vue.innerHTML = `
     <div class="carte">
-      <h2>Ajouter une dépense</h2>
+      <h2>Ajouter des frais</h2>
       <p class="note">Ce qui ne se rattache pas à un article précis : emballages, boosts de dressing, matériel, déplacements… Les frais d’un article (boost de l’annonce, port à ta charge) se saisissent sur l’article.</p>
       <form id="form-depense" class="formulaire en-ligne">
         <label>Date<input type="date" name="date" required value="${ref()}"></label>
@@ -875,10 +909,10 @@ function rendreDepenses() {
       </form>
     </div>
     <div class="carte">
-      <div class="carte-tete"><h2>Dépenses</h2><span class="periode-texte">Total ${annee} : ${euros(totalAnnee)}</span></div>
+      <div class="carte-tete"><h2>Frais généraux</h2><span class="periode-texte">Total ${annee} : ${euros(totalAnnee)}</span></div>
       ${liste.length ? `<div class="defile"><table class="tableau"><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th class="num">Montant</th><th></th></tr></thead><tbody>
         ${liste.map((d) => `<tr data-id="${esc(d.id)}"><td>${dateFr(d.date)}</td><td>${esc(d.libelle)}</td><td>${esc(d.categorie)}</td><td class="num">${euros(d.montant)}</td><td class="actions-ligne"><button type="button" class="petit danger" data-supprimer aria-label="Supprimer">✕</button></td></tr>`).join('')}
-      </tbody></table></div>` : '<p class="vide">Aucune dépense enregistrée.</p>'}
+      </tbody></table></div>` : '<p class="vide">Aucun frais enregistré.</p>'}
     </div>`;
 
   $('#form-depense').addEventListener('submit', (e) => {
@@ -896,7 +930,7 @@ function rendreDepenses() {
   });
   vue.querySelectorAll('[data-supprimer]').forEach((b) => b.addEventListener('click', () => {
     const id = b.closest('tr').dataset.id;
-    if (confirm('Supprimer cette dépense ?')) {
+    if (confirm('Supprimer ces frais ?')) {
       donnees.depenses = donnees.depenses.filter((d) => d.id !== id);
       sauver();
     }
@@ -917,21 +951,21 @@ function rendreBilan() {
       <label>Année<select id="annee-bilan">${annees.map((a) => `<option ${a === etat.anneeBilan ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
       <button type="button" class="secondaire" id="imprimer">Imprimer / enregistrer en PDF</button>
       <button type="button" class="secondaire" id="csv-ventes-annee">Ventes ${etat.anneeBilan} (CSV)</button>
-      <button type="button" class="secondaire" id="csv-depenses-annee">Dépenses ${etat.anneeBilan} (CSV)</button>
+      <button type="button" class="secondaire" id="csv-depenses-annee">Frais ${etat.anneeBilan} (CSV)</button>
     </div>
     <div class="impression">
       <h2 class="titre-section">Bilan ${b.annee}</h2>
       <div class="kpis">
         ${tuile('Chiffre d’affaires', euros(t.ca), `${t.nbVentes} vente(s)`, 'mise-en-avant')}
         ${tuile('Marge sur ventes', euros(t.marge), 'CA − achats des articles vendus − frais')}
-        ${tuile('Dépenses générales', euros(t.depenses))}
+        ${tuile('Frais généraux', euros(t.depenses))}
         ${tuile('Bénéfice net', euros(t.beneficeNet), '', `mise-en-avant ${t.beneficeNet < 0 ? 'negatif' : ''}`)}
         ${tuile('Achats de l’année', euros(t.achats), 'stock acheté, vendu ou non')}
       </div>
       <div class="carte"><h2>Détail par mois</h2>${tableauMensuel(b.serie, true, t)}</div>
       <div class="deux-colonnes">
-        <div class="carte"><h2>Dépenses par catégorie</h2>
-          ${cats.length ? `<table class="tableau compact"><tbody>${cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${euros(v)}</td></tr>`).join('')}</tbody></table>` : '<p class="vide">Aucune dépense.</p>'}
+        <div class="carte"><h2>Frais par catégorie</h2>
+          ${cats.length ? `<table class="tableau compact"><tbody>${cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${euros(v)}</td></tr>`).join('')}</tbody></table>` : '<p class="vide">Aucun frais.</p>'}
         </div>
         <div class="carte"><h2>Déclaration par la plateforme (DAC7)</h2>
           <p>Depuis 2023, les plateformes comme Vinted transmettent à l’administration fiscale les informations des vendeurs ayant réalisé, dans l’année, <strong>au moins 30 ventes ou au moins 2 000 €</strong> de ventes (directive européenne 2021/514).</p>
@@ -990,6 +1024,7 @@ function exporterSauvegarde() {
 function rendreDonnees() {
   const vue = $('#vue-donnees');
   vue.innerHTML = `
+    <div class="carte" id="carte-sync"></div>
     <div class="carte">
       <h2>Importer des articles (CSV)</h2>
       <p>Un export Vinteo, ton tableur Excel ou Google Sheets enregistré en CSV… Les colonnes sont reconnues automatiquement, et tu peux corriger la correspondance avant d’importer. Les articles sont <strong>ajoutés</strong> à ceux déjà présents.</p>
@@ -1003,14 +1038,14 @@ function rendreDonnees() {
       <h2>Exporter</h2>
       <div class="actions">
         <button type="button" class="secondaire" id="export-articles">Tous les articles (CSV)</button>
-        <button type="button" class="secondaire" id="export-depenses">Toutes les dépenses (CSV)</button>
+        <button type="button" class="secondaire" id="export-depenses">Tous les frais (CSV)</button>
       </div>
       <p class="note">Format compatible Excel en français (séparateur « ; », virgule décimale).</p>
     </div>
     <div class="carte">
       <h2>Sauvegarde</h2>
       <p>Tes données sont stockées <strong>uniquement dans ce navigateur, sur cet appareil</strong>. Vider les données du navigateur les efface. Exporte une sauvegarde régulièrement, et restaure-la pour passer sur un autre appareil.</p>
-      <p class="note">${donnees.articles.length} article(s), ${donnees.depenses.length} dépense(s). Dernière sauvegarde : ${donnees.reglages.derniereSauvegarde ? dateFr(donnees.reglages.derniereSauvegarde) : 'jamais'}.</p>
+      <p class="note">${donnees.articles.length} article(s), ${donnees.depenses.length} frais. Dernière sauvegarde : ${donnees.reglages.derniereSauvegarde ? dateFr(donnees.reglages.derniereSauvegarde) : 'jamais'}.</p>
       <div class="actions">
         <button type="button" class="principal" id="sauvegarder">Exporter une sauvegarde (JSON)</button>
         <label class="bouton secondaire">Restaurer une sauvegarde<input type="file" id="fichier-json" accept=".json,application/json" hidden></label>
@@ -1018,6 +1053,7 @@ function rendreDonnees() {
       </div>
     </div>`;
 
+  rendreCarteSync();
   if (etat.import) rendreApercuImport();
 
   $('#fichier-csv').addEventListener('change', async (e) => {
@@ -1047,7 +1083,7 @@ function rendreDonnees() {
     if (!fichier) return;
     try {
       const nouvelles = normaliser(JSON.parse(await fichier.text()));
-      if (confirm(`Remplacer les données actuelles par cette sauvegarde (${nouvelles.articles.length} articles, ${nouvelles.depenses.length} dépenses) ?`)) {
+      if (confirm(`Remplacer les données actuelles par cette sauvegarde (${nouvelles.articles.length} articles, ${nouvelles.depenses.length} frais) ?`)) {
         donnees = nouvelles;
         sauver();
       }
@@ -1056,7 +1092,7 @@ function rendreDonnees() {
     }
   });
   $('#tout-effacer').addEventListener('click', () => {
-    if (confirm('Effacer définitivement tous les articles et dépenses de ce navigateur ?') && confirm('Vraiment ? Pense à exporter une sauvegarde avant.')) {
+    if (confirm(configSync().jeton ? 'Effacer définitivement toutes les données ? La synchronisation les effacera aussi sur tes autres appareils.' : 'Effacer définitivement toutes les données de cet appareil ?') && confirm('Vraiment ? Pense à exporter une sauvegarde avant.')) {
       donnees = donneesVides();
       etat.import = null;
       sauver();
@@ -1090,7 +1126,7 @@ function rendreApercuImport() {
     rendreApercuImport();
   }));
   $('#valider-import').addEventListener('click', () => {
-    if (donnees.exemple && confirm("Effacer les données d'exemple avant d'importer ?")) donnees = donneesVides();
+    if (donnees.exemple && confirm("Effacer les données d'exemple avant d'importer ?")) quitterExemple();
     donnees.articles.push(...articles);
     assurerAchats(donnees, nouvelId);
     etat.import = null;
@@ -1101,6 +1137,197 @@ function rendreApercuImport() {
   $('#annuler-import').addEventListener('click', () => { etat.import = null; rendreApercuImport.vide(); });
 }
 rendreApercuImport.vide = () => { $('#apercu-import').innerHTML = ''; };
+
+// ---------- Ventes ----------
+function rendreVentes() {
+  const vue = $('#vue-ventes');
+  const ventes = donnees.articles.filter((a) => a.statut === 'vendu' && a.dateVente)
+    .sort((a, b) => b.dateVente.localeCompare(a.dateVente));
+  const r = ref();
+  const periode30 = C.bornesPeriode('30j', r);
+  const k30 = C.indicateurs(donnees.articles, donnees.depenses, periode30, r);
+  const kTout = C.indicateurs(donnees.articles, donnees.depenses, C.bornesPeriode('tout', r), r);
+  const parMois = new Map();
+  for (const v of ventes) {
+    const m = v.dateVente.slice(0, 7);
+    if (!parMois.has(m)) parMois.set(m, []);
+    parMois.get(m).push(v);
+  }
+  vue.innerHTML = `
+    <div class="kpis">
+      ${kpi({ libelle: 'Ventes · 30 jours', icone: 'etiquette', valeur: String(k30.nbVentes), anim: { v: k30.nbVentes, f: 'nb' }, sous: `CA <span class="fort">${euros(k30.ca)}</span>` })}
+      ${kpi({ libelle: 'Marge · 30 jours', icone: 'tendance', valeur: euros(k30.margeVentes), anim: { v: k30.margeVentes, f: 'euro' }, sous: `panier moyen ${euros(k30.panierMoyen)}` })}
+      ${kpi({ libelle: 'Ventes · depuis le début', icone: 'sac', valeur: String(kTout.nbVentes), anim: { v: kTout.nbVentes, f: 'nb' }, sous: `CA ${euros(kTout.ca)}` })}
+      ${kpi({ libelle: 'Délai de vente', icone: 'horloge', valeur: jours(kTout.delaiMedian), sous: 'médiane, depuis le début' })}
+    </div>
+    ${ventes.length ? [...parMois.entries()].map(([m, liste]) => {
+      const ca = liste.reduce((s, a) => s + (a.prixVente || 0), 0);
+      const marge = liste.reduce((s, a) => s + C.margeArticle(a), 0);
+      return `<h2 class="titre-section">${moisLong(m)} ${m.slice(0, 4)} <small>· ${liste.length} vente${liste.length > 1 ? 's' : ''} · ${euros(ca)} · marge ${euros(marge)}</small></h2>
+        <div class="grille-articles">${liste.map((a) => carteArticle(a, r)).join('')}</div>`;
+    }).join('') : '<p class="vide carte">Pas encore de vente. Quand un article part, touche « Vendu » sur sa carte dans l’onglet Articles.</p>'}`;
+  vue.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => {
+    ouvrirArticle(donnees.articles.find((a) => a.id === b.closest('[data-id]').dataset.id));
+  }));
+}
+
+// ---------- Fenêtres : fermeture animée ----------
+function fermerDialogue(dlg) {
+  if (!dlg.open || dlg.classList.contains('fermeture')) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { dlg.close(); return; }
+  dlg.classList.add('fermeture');
+  setTimeout(() => { dlg.classList.remove('fermeture'); dlg.close(); }, 180);
+}
+document.querySelectorAll('[data-fermer]').forEach((b) => b.addEventListener('click', () => fermerDialogue(b.closest('dialog'))));
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('cancel', (e) => { e.preventDefault(); fermerDialogue(d); }));
+$('#quitter-exemple').addEventListener('click', () => { quitterExemple(); toast('Données d’exemple effacées'); });
+
+// ---------- Synchronisation téléphone ↔ ordinateur ----------
+const CLE_SYNC = 'vinted-dashboard:sync';
+const etatSync = { statut: 'inactif', message: '', enCours: false, encore: false };
+
+function configSync() {
+  try { return JSON.parse(localStorage.getItem(CLE_SYNC)) || {}; } catch { return {}; }
+}
+function ecrireConfigSync(c) {
+  try { localStorage.setItem(CLE_SYNC, JSON.stringify(c)); } catch { /* sans gravité */ }
+}
+
+function planifierSync() {
+  clearTimeout(planifierSync.minuteur);
+  planifierSync.minuteur = setTimeout(synchroniser, 1500);
+}
+
+async function synchroniser({ manuel = false } = {}) {
+  const config = configSync();
+  if (!config.jeton) return;
+  if (donnees.exemple) {
+    etatSync.statut = 'pause';
+    etatSync.message = 'En pause pendant le mode exemple';
+    rendreEtatSync();
+    return;
+  }
+  if (etatSync.enCours) { etatSync.encore = true; return; }
+  etatSync.enCours = true;
+  etatSync.statut = 'encours';
+  rendreEtatSync();
+  try {
+    if (!config.gistId) {
+      config.gistId = await trouverOuCreerGist(config.jeton, versGist(donnees));
+      ecrireConfigSync(config);
+    }
+    const distant = await lireGist(config.jeton, config.gistId);
+    const { donnees: fusion, changeLocal, changeDistant } = fusionner(donnees, distant);
+    if (changeLocal) {
+      Object.assign(donnees, fusion);
+      assurerAchats(donnees, nouvelId);
+      photo = instantane(donnees);
+      enregistrer(donnees);
+      rendre();
+      if (!manuel) toast('Données mises à jour depuis ton autre appareil');
+    }
+    if (changeDistant) await ecrireGist(config.jeton, config.gistId, versGist(fusion));
+    config.derniere = new Date().toISOString();
+    ecrireConfigSync(config);
+    etatSync.statut = 'ok';
+    etatSync.message = '';
+    if (manuel) toast('Synchronisé');
+  } catch (e) {
+    etatSync.statut = e.code === 'reseau' ? 'horsligne' : 'erreur';
+    etatSync.message = e.message || 'Erreur de synchronisation';
+    if (manuel) toast(etatSync.message);
+  } finally {
+    etatSync.enCours = false;
+    rendreEtatSync();
+    if (etat.vue === 'donnees') rendreCarteSync();
+    if (etatSync.encore) { etatSync.encore = false; planifierSync(); }
+  }
+}
+
+function depuis(iso) {
+  if (!iso) return 'jamais';
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'à l’instant';
+  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+  return `le ${dateFr(iso.slice(0, 10))}`;
+}
+
+/** Petit indicateur dans l'en-tête. */
+function rendreEtatSync() {
+  const b = $('#etat-sync');
+  const config = configSync();
+  if (!config.jeton) { b.hidden = true; return; }
+  b.hidden = false;
+  const libelles = { encours: 'Synchro…', ok: 'Synchronisé', horsligne: 'Hors ligne', erreur: 'Erreur synchro', pause: 'Synchro en pause', inactif: 'Synchro' };
+  b.className = `etat-sync ${etatSync.statut}`;
+  b.innerHTML = `<span class="point"></span>${libelles[etatSync.statut] || 'Synchro'}`;
+  b.title = etatSync.message || `Dernière synchronisation ${depuis(config.derniere)}`;
+  b.onclick = () => { etat.vue = 'donnees'; rendre(); };
+}
+
+function rendreCarteSync() {
+  const zone = $('#carte-sync');
+  if (!zone) return;
+  const config = configSync();
+  if (!config.jeton) {
+    zone.innerHTML = `
+      <h2>Synchroniser téléphone et ordinateur</h2>
+      <p>Tes données passent par un fichier privé (un « Gist ») sur <strong>ton</strong> compte GitHub. Aucun autre service, rien à payer, et ça marche sans Claude.</p>
+      <ol class="etapes">
+        <li>Ouvre <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Vinted%20Pro" target="_blank" rel="noopener">cette page GitHub</a> (connecte-toi si besoin). Le nom « Vinted Pro » et la case <strong>gist</strong> sont déjà remplis.</li>
+        <li>Dans « Expiration », choisis <strong>No expiration</strong>, puis <strong>Generate token</strong> tout en bas.</li>
+        <li>Copie le code qui commence par <code>ghp_</code> et colle-le ici.</li>
+        <li>Fais la même chose sur ton autre appareil avec <strong>le même code</strong>.</li>
+      </ol>
+      <form id="form-sync" class="ligne-sync">
+        <input name="jeton" type="password" autocomplete="off" placeholder="ghp_…" required aria-label="Jeton GitHub">
+        <button type="submit" class="principal">Activer</button>
+      </form>
+      <p class="note">Le code ne donne accès qu’à tes Gists, et il reste sur cet appareil. Ne le partage avec personne.</p>`;
+    $('#form-sync').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const jeton = e.target.jeton.value.trim();
+      if (!jeton) return;
+      ecrireConfigSync({ jeton });
+      if (donnees.exemple && confirm('Quitter le mode exemple pour synchroniser tes vraies données ?')) quitterExemple();
+      await synchroniser({ manuel: true });
+      if (etatSync.statut === 'erreur') {
+        const msg = etatSync.message;
+        ecrireConfigSync({});
+        etatSync.statut = 'inactif';
+        rendreEtatSync();
+        rendreCarteSync();
+        alert(`Synchronisation impossible : ${msg}`);
+        return;
+      }
+      rendreCarteSync();
+    });
+    return;
+  }
+  const statuts = { encours: 'Synchronisation en cours…', ok: 'Tout est à jour', horsligne: 'Hors ligne : la synchro reprendra au retour du réseau', erreur: etatSync.message, pause: etatSync.message, inactif: 'Prête' };
+  zone.innerHTML = `
+    <div class="carte-tete"><h2>Synchronisation</h2><span class="etat-sync ${etatSync.statut}"><span class="point"></span>${esc(statuts[etatSync.statut] || '')}</span></div>
+    <p>Activée sur cet appareil. Dernière synchronisation : <strong>${depuis(config.derniere)}</strong>.</p>
+    <p class="note">Elle se fait toute seule : à l’ouverture, après chaque modification et régulièrement. Pour ajouter un appareil, colle le même code GitHub dans son onglet « Synchro &amp; données ».</p>
+    <div class="actions">
+      <button type="button" class="principal" id="sync-maintenant">Synchroniser maintenant</button>
+      <button type="button" class="secondaire" id="sync-arreter">Arrêter sur cet appareil</button>
+    </div>`;
+  $('#sync-maintenant').addEventListener('click', () => synchroniser({ manuel: true }));
+  $('#sync-arreter').addEventListener('click', () => {
+    if (!confirm('Arrêter la synchronisation sur cet appareil ? Tes données restent ici et dans GitHub.')) return;
+    ecrireConfigSync({});
+    etatSync.statut = 'inactif';
+    rendreEtatSync();
+    rendreCarteSync();
+  });
+}
+
+// Synchronise à l'ouverture, au retour sur l'application, au retour du réseau, et toutes les 2 minutes.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') synchroniser(); });
+window.addEventListener('online', () => synchroniser());
+setInterval(() => { if (document.visibilityState === 'visible') synchroniser(); }, 120000);
 
 // ---------- Démarrage ----------
 demanderPersistance();
@@ -1115,6 +1342,7 @@ function majCouleurBarre() {
 }
 rendreThemes();
 majCouleurBarre();
+synchroniser();
 rendre();
 let largeur = window.innerWidth;
 window.addEventListener('resize', () => {

@@ -79,13 +79,32 @@ svg.icone { width: 18px; height: 18px; flex: none; fill: none; stroke: currentCo
 /* ---------- En-tête ---------- */
 .entete {
   position: sticky; top: 0; z-index: 5;
-  background: color-mix(in srgb, var(--fond) 92%, transparent);
+  background: var(--fond);
   border-bottom: 1px solid var(--bordure);
   padding: calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
 }
 .entete-haut { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; max-width: 1200px; margin: 0 auto; }
-h1 { font-family: var(--police-chiffres); font-size: 1.05rem; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
-h1::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-doux); }
+h1 { font-family: var(--police-chiffres); font-size: 1.15rem; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.logo { width: 30px; height: 30px; flex: none; }
+.logo .logo-fond { fill: var(--surface-2); }
+.logo .logo-b1 { fill: var(--serie-1); }
+.logo .logo-b2 { fill: var(--accent-moyen); }
+.logo .logo-b3 { fill: var(--accent); }
+.logo rect:not(.logo-fond) { transform-box: fill-box; transform-origin: 50% 100%; animation: pousser .7s cubic-bezier(.2,.9,.3,1.2) both; }
+.logo .logo-b2 { animation-delay: .08s; }
+.logo .logo-b3 { animation-delay: .16s; }
+h1:hover .logo rect:not(.logo-fond) { animation: rebond .6s cubic-bezier(.3,1.6,.5,1) both; }
+h1:hover .logo .logo-b2 { animation-delay: .06s; }
+h1:hover .logo .logo-b3 { animation-delay: .12s; }
+.etat-sync {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; border-radius: 99px;
+  background: var(--surface); border: 1px solid var(--bordure); color: var(--texte-2); font-size: .74rem; font-weight: 700;
+}
+.etat-sync .point { width: 7px; height: 7px; border-radius: 50%; background: var(--texte-3); }
+.etat-sync.ok .point { background: #3ccf6e; }
+.etat-sync.encours .point { background: var(--accent); animation: battre 1s ease-in-out infinite; }
+.etat-sync.erreur .point { background: var(--negatif); }
+.etat-sync.horsligne .point, .etat-sync.pause .point { background: var(--attention); }
 .themes { display: flex; gap: 8px; align-items: center; }
 .pastille-theme {
   width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%;
@@ -101,6 +120,9 @@ h1::before { content: ""; width: 10px; height: 10px; border-radius: 50%; backgro
 .onglets button:hover { color: var(--texte); }
 .onglets button.actif { color: var(--texte); border-bottom-color: var(--accent); }
 
+#bandeau-exemple { max-width: calc(1200px - 32px); margin: 16px auto 0; }
+#bandeau-exemple[hidden] { display: none; }
+@media (max-width: 1232px) { #bandeau-exemple { margin: 14px 16px 0; } }
 main { max-width: 1200px; margin: 0 auto; padding: 20px calc(16px + env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
 .bandeau { background: color-mix(in srgb, var(--attention) 12%, var(--fond)); color: var(--attention); padding: 10px 16px; font-size: .88rem; text-align: center; }
 .bandeau.info { border: 1px solid var(--bordure); border-radius: var(--rayon-petit); margin-bottom: 16px; background: var(--surface); color: var(--texte-2); text-align: left; }
@@ -446,4 +468,59 @@ dialog::backdrop { background: rgb(0 0 0 / 60%); }
   }
   .carte, .kpi { break-inside: avoid; }
   .defile { overflow: visible; }
+}
+
+/* ---------- Synchro ---------- */
+.etapes { margin: 12px 0; padding-left: 1.3em; color: var(--texte-2); display: grid; gap: 6px; }
+.etapes a { color: var(--accent); font-weight: 700; }
+.etapes code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
+.ligne-sync { display: flex; gap: 8px; margin-top: 8px; }
+.ligne-sync input { font-size: 16px; }
+.principal.gros { width: 100%; min-height: 54px; font-size: 1.05rem; margin-top: 4px; }
+
+/* ---------- Animations ----------
+   Uniquement transform et opacity ; tout est désactivé si le système le demande. */
+@keyframes monter { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes pousser { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes rebond { 0% { transform: scaleY(1); } 40% { transform: scaleY(.55); } 100% { transform: scaleY(1); } }
+@keyframes remplir { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes battre { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+@keyframes feuilleMonte { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+@keyframes feuilleDescend { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(40px); } }
+@keyframes fondApparait { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fondDisparait { from { opacity: 1; } to { opacity: 0; } }
+@keyframes toastArrive { from { opacity: 0; transform: translate(-50%, 16px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+.entree .barre-filtres, .entree .kpi, .entree .carte, .entree .titre-section,
+.entree .carte-article, .entree .carte-achat, .entree .mode-exemple {
+  animation: monter .5s cubic-bezier(.2,.8,.2,1) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.entree .jauge > span, .entree .segments span { transform-origin: left center; animation: remplir .9s cubic-bezier(.2,.8,.2,1) both; animation-delay: .25s; }
+.entree .graphique .barre { transform-box: fill-box; transform-origin: 50% 100%; animation: pousser .7s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(.15s + var(--i, 0) * 30ms); }
+.entree .graphique .barre.neg { transform-origin: 50% 0%; }
+
+dialog[open] { animation: feuilleMonte .32s cubic-bezier(.2,.8,.2,1); }
+dialog[open]::backdrop { animation: fondApparait .25s ease-out; }
+dialog.fermeture { animation: feuilleDescend .18s ease-in forwards; }
+dialog.fermeture::backdrop { animation: fondDisparait .18s ease-in forwards; }
+.toast:not([hidden]) { animation: toastArrive .35s cubic-bezier(.2,.9,.3,1.3); }
+
+button, .bouton, .pilule, .puce-choix, .carte-article, .carte-achat, .kpi {
+  transition: transform .15s ease, background-color .25s ease, border-color .25s ease, color .25s ease, opacity .2s ease;
+}
+button:active:not(:disabled), .bouton:active, .carte-achat:active, .carte-article-corps:active { transform: scale(.97); }
+.puce-choix.actif, .pilule.active, .choix-statut button.actif { animation: pop .3s ease-out; }
+@media (hover: hover) {
+  .carte-article:hover, .carte-achat:hover, .kpi:hover { transform: translateY(-2px); border-color: var(--bordure-forte); }
+  .principal:hover { transform: translateY(-1px); }
+}
+body, .entete, .carte, .kpi, .carte-article, .carte-achat, dialog, input, select, textarea { transition: background-color .35s ease, border-color .35s ease, color .35s ease; }
+
+.confettis { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.confettis i { position: absolute; display: block; will-change: transform, opacity; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

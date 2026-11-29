@@ -28,6 +28,10 @@ const MODELES = [
   ['T-shirt vintage', 'Sans marque', 'T-shirts', 1, 8],
 ];
 
+/** Titres et libellés des exemples, pour reconnaître d'anciennes données d'exemple. */
+export const TITRES_EXEMPLE = new Set(MODELES.map((m) => m[0]));
+export const LIBELLES_EXEMPLE = new Set(['Enveloppes et papier bulle', 'Mise en avant du dressing']);
+
 export function donneesExemple(ref, creerId) {
   const alea = generateur(20261129);
   const articles = [];
@@ -43,7 +47,7 @@ export function donneesExemple(ref, creerId) {
     const art = {
       id: creerId(), titre, marque, categorie, taille: ['S', 'M', 'L', '38', '40', '42'][Math.floor(alea() * 6)],
       prixAchat, dateAchat, dateMiseEnLigne, prixAffiche, statut: 'en_vente', prixVente: null, dateVente: null,
-      frais: alea() < 0.2 ? 1.5 : null, notes: '',
+      frais: alea() < 0.2 ? 1.5 : null, notes: '', exemple: true,
     };
     if (vendu) {
       art.statut = 'vendu';
@@ -55,8 +59,8 @@ export function donneesExemple(ref, creerId) {
   const depenses = [];
   for (let m = 0; m < 11; m++) {
     const date = decaler(ref, -m * 30 - 5);
-    depenses.push({ id: creerId(), date, libelle: 'Enveloppes et papier bulle', categorie: 'Emballages', montant: 6 + Math.round(alea() * 6) });
-    if (alea() < 0.5) depenses.push({ id: creerId(), date: decaler(date, 3), libelle: 'Mise en avant du dressing', categorie: 'Boosts / mise en avant', montant: 7 });
+    depenses.push({ id: creerId(), date, libelle: 'Enveloppes et papier bulle', categorie: 'Emballages', montant: 6 + Math.round(alea() * 6), exemple: true });
+    if (alea() < 0.5) depenses.push({ id: creerId(), date: decaler(date, 3), libelle: 'Mise en avant du dressing', categorie: 'Boosts / mise en avant', montant: 7, exemple: true });
   }
   return { articles, depenses };
 }

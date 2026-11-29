@@ -125,3 +125,37 @@ test('achats : migration des anciens articles et bilan d’un lot', () => {
   assert.equal(statsAchat(lot, arts).rembourse, true);
   assert.equal(syntheseAchats([lot], arts).resultat, 4);
 });
+
+import { instantane, horodater, fusionner } from '../js/sync.js';
+
+test('synchro : horodatage des modifications et suppressions', () => {
+  const d = { articles: [{ id: 'a', titre: 'A' }, { id: 'b', titre: 'B' }], achats: [], depenses: [] };
+  const photo = instantane(d);
+  d.articles[0].titre = 'A2';
+  d.articles.pop();
+  d.depenses.push({ id: 'd', montant: 3 });
+  horodater(photo, d, 'T1');
+  assert.equal(d.articles[0].maj, 'T1');
+  assert.equal(d.depenses[0].maj, 'T1');
+  assert.deepEqual(d.supprimes, { b: 'T1' });
+});
+
+test('synchro : fusion entre deux appareils', () => {
+  const tel = {
+    articles: [{ id: 'a', titre: 'vendu sur le téléphone', maj: '2026-11-29T10:00' }, { id: 't', titre: 'nouveau tel', maj: '2026-11-29T09:00' }],
+    achats: [], depenses: [], supprimes: { x: '2026-11-29T11:00' }, reglages: { categories: ['Vintage'] },
+  };
+  const pc = {
+    articles: [{ id: 'a', titre: 'ancien', maj: '2026-11-28T10:00' }, { id: 'x', titre: 'supprimé ailleurs', maj: '2026-11-29T08:00' }, { id: 'p', titre: 'nouveau pc', maj: '2026-11-29T09:30' }],
+    achats: [], depenses: [], supprimes: {}, reglages: { categories: ['Sneakers'] },
+  };
+  const { donnees, changeLocal, changeDistant } = fusionner(pc, tel);
+  const titres = donnees.articles.map((a) => a.titre).sort();
+  assert.deepEqual(titres, ['nouveau pc', 'nouveau tel', 'vendu sur le téléphone']);
+  assert.deepEqual(donnees.reglages.categories.sort(), ['Sneakers', 'Vintage']);
+  assert.equal(changeLocal, true);
+  assert.equal(changeDistant, true);
+  // Deuxième passage : plus rien à échanger.
+  const encore = fusionner(donnees, donnees);
+  assert.equal(encore.changeLocal || encore.changeDistant, false);
+});
