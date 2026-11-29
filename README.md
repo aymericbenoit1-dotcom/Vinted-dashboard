@@ -51,6 +51,16 @@ européenne DAC7 (UE 2021/514) : la plateforme déclare à l'administration les
 vendeurs ayant réalisé au moins 30 ventes ou 2 000 € de ventes dans l'année.
 Ce n'est pas un avis fiscal.
 
+## Thèmes
+
+Style sombre et sobre, une seule couleur d'accent : Rose (par défaut), Violet,
+Vert, Bleu, Ambre, plus un thème Clair. Pastilles dans l'en-tête, et un dé
+pour en tirer un au hasard ; le choix est retenu par le navigateur. L'œil de la
+carte Bénéfice masque tous les montants (pratique pour montrer l'écran).
+
+Polices embarquées dans `polices/` (Unbounded pour les chiffres, Manrope pour
+le texte, licence SIL OFL) : l'application ne charge rien depuis Internet.
+
 ## Structure
 
 ```
@@ -62,5 +72,6 @@ js/csv.js           lecture / écriture CSV (format Excel français)
 js/stockage.js      localStorage + sauvegarde JSON
 js/graphiques.js    graphiques SVG
 js/exemple.js       données d'exemple fictives
+js/icones.js        icônes au trait
 tests/              node --test vinted-dashboard/tests/*.test.mjs
 ```
