@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon business Vinted</title>
+  <meta name="description" content="Tableau de bord personnel pour suivre ventes, marges et stock sur Vinted.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="entete">
+    <h1>Mon business Vinted</h1>
+    <nav class="onglets" aria-label="Sections">
+      <button type="button" data-vue="tableau" class="actif">Tableau de bord</button>
+      <button type="button" data-vue="articles">Articles</button>
+      <button type="button" data-vue="depenses">Dépenses</button>
+      <button type="button" data-vue="bilan">Bilan annuel</button>
+      <button type="button" data-vue="donnees">Import / export</button>
+    </nav>
+  </header>
+
+  <div id="bandeau" class="bandeau" hidden></div>
+
+  <main>
+    <section id="vue-tableau" class="vue"></section>
+    <section id="vue-articles" class="vue" hidden></section>
+    <section id="vue-depenses" class="vue" hidden></section>
+    <section id="vue-bilan" class="vue" hidden></section>
+    <section id="vue-donnees" class="vue" hidden></section>
+  </main>
+
+  <dialog id="dialogue-article">
+    <form method="dialog" id="form-article" class="formulaire">
+      <h2 id="titre-dialogue-article">Ajouter un article</h2>
+      <input type="hidden" name="id">
+      <label class="large">Titre *<input name="titre" required autocomplete="off"></label>
+      <label>Marque<input name="marque" list="liste-marques" autocomplete="off"></label>
+      <label>Catégorie<input name="categorie" list="liste-categories" autocomplete="off"></label>
+      <label>Taille<input name="taille" autocomplete="off"></label>
+      <label>Statut
+        <select name="statut">
+          <option value="en_vente">En vente</option>
+          <option value="en_stock">En stock (pas en ligne)</option>
+          <option value="vendu">Vendu</option>
+          <option value="retire">Retiré</option>
+        </select>
+      </label>
+      <label>Prix d'achat (€)<input name="prixAchat" type="number" step="0.01" min="0" inputmode="decimal"></label>
+      <label>Date d'achat<input name="dateAchat" type="date"></label>
+      <label>Prix affiché (€)<input name="prixAffiche" type="number" step="0.01" min="0" inputmode="decimal"></label>
+      <label>Mise en ligne<input name="dateMiseEnLigne" type="date"></label>
+      <fieldset class="champs-vente large">
+        <legend>Vente</legend>
+        <label>Prix de vente (€)<input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal"></label>
+        <label>Date de vente<input name="dateVente" type="date"></label>
+      </fieldset>
+      <label>Frais sur cet article (€)<input name="frais" type="number" step="0.01" min="0" inputmode="decimal">
+        <small>Boost, port à ta charge, etc.</small></label>
+      <label class="large">Notes<textarea name="notes" rows="2"></textarea></label>
+      <div class="actions large">
+        <button type="button" class="secondaire" data-fermer>Annuler</button>
+        <button type="submit" value="ok" class="principal">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogue-vente">
+    <form method="dialog" id="form-vente" class="formulaire">
+      <h2>Marquer comme vendu</h2>
+      <p id="vente-titre" class="large"></p>
+      <input type="hidden" name="id">
+      <label>Prix de vente (€)<input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" required></label>
+      <label>Date de vente<input name="dateVente" type="date" required></label>
+      <label class="large">Frais sur cet article (€)<input name="frais" type="number" step="0.01" min="0" inputmode="decimal"></label>
+      <div class="actions large">
+        <button type="button" class="secondaire" data-fermer>Annuler</button>
+        <button type="submit" value="ok" class="principal">Valider la vente</button>
+      </div>
+    </form>
+  </dialog>
+
+  <datalist id="liste-marques"></datalist>
+  <datalist id="liste-categories"></datalist>
+  <datalist id="liste-categories-depenses"></datalist>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+// Tests des calculs et de l'import CSV : node --test vinted-dashboard/tests/*.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from '../js/calculs.js';
+import { lireCSV, lireNombre, lireDate, devinerCorrespondance, lignesEnArticles, ecrireCSV } from '../js/csv.js';
+
+const art = (o) => ({ id: Math.random().toString(36), titre: 'x', statut: 'en_vente', prixAchat: null, prixAffiche: null, prixVente: null, frais: null, dateAchat: null, dateMiseEnLigne: null, dateVente: null, ...o });
+
+const articles = [
+  art({ statut: 'vendu', prixAchat: 5, prixVente: 20, frais: 1, dateMiseEnLigne: '2026-01-01', dateVente: '2026-01-11', categorie: 'Jeans' }),
+  art({ statut: 'vendu', prixAchat: 10, prixVente: 15, dateMiseEnLigne: '2026-01-05', dateVente: '2026-02-04', categorie: 'Jeans' }),
+  art({ statut: 'en_vente', prixAchat: 8, prixAffiche: 25, dateMiseEnLigne: '2026-01-10', categorie: 'Pulls' }),
+  art({ statut: 'retire', prixAchat: 3, dateMiseEnLigne: '2026-01-10' }),
+];
+const depenses = [{ id: 'd1', date: '2026-01-20', montant: 4 }, { id: 'd2', date: '2025-12-20', montant: 100 }];
+
+test('joursEntre et bornes de période', () => {
+  assert.equal(C.joursEntre('2026-02-28', '2026-03-01'), 1);
+  assert.equal(C.joursEntre('2024-02-28', '2024-03-01'), 2);
+  assert.deepEqual(C.bornesPeriode('mois', '2026-02-15'), { debut: '2026-02-01', fin: '2026-02-28' });
+  assert.deepEqual(C.bornesPeriode('mois_precedent', '2026-01-15'), { debut: '2025-12-01', fin: '2025-12-31' });
+  assert.deepEqual(C.bornesPeriode('3_mois', '2026-02-15'), { debut: '2025-12-01', fin: '2026-02-28' });
+});
+
+test('indicateurs de janvier', () => {
+  const k = C.indicateurs(articles, depenses, { debut: '2026-01-01', fin: '2026-01-31' }, '2026-03-01');
+  assert.equal(k.nbVentes, 1);
+  assert.equal(k.ca, 20);
+  assert.equal(k.margeVentes, 14);
+  assert.equal(k.depenses, 4);
+  assert.equal(k.beneficeNet, 10);
+  assert.equal(k.delaiMoyen, 10);
+  // Fin janvier : encore en vente = article 2 (vendu en février) + article 3. Le retiré ne compte pas.
+  assert.equal(k.tauxVente, 1 / 3);
+});
+
+test('indicateurs sur tout', () => {
+  const k = C.indicateurs(articles, depenses, C.bornesPeriode('tout', '2026-03-01'), '2026-03-01');
+  assert.equal(k.ca, 35);
+  assert.equal(k.beneficeNet, 35 - 15 - 1 - 104);
+  assert.equal(k.delaiMedian, 20);
+  assert.equal(k.tauxVente, 2 / 3);
+});
+
+test('stock et ancienneté', () => {
+  const s = C.stock(articles, '2026-03-01');
+  assert.equal(s.nb, 1);
+  assert.equal(s.capital, 8);
+  assert.equal(s.margePotentielle, 17);
+  assert.equal(s.tranches.find((t) => t.cle === '30a89').nb, 1);
+});
+
+test('groupes et bilan annuel', () => {
+  const g = C.parGroupe(articles, 'categorie', C.bornesPeriode('tout', '2026-03-01'), '2026-03-01');
+  const jeans = g.find((x) => x.cle === 'Jeans');
+  assert.equal(jeans.nbVendus, 2);
+  assert.equal(jeans.marge, 19);
+  const b = C.bilanAnnuel(articles, depenses, '2026');
+  assert.equal(b.serie.length, 12);
+  assert.equal(b.total.ca, 35);
+  assert.equal(b.dac7.atteint, false);
+});
+
+test('lecture CSV : séparateurs, guillemets, nombres, dates', () => {
+  assert.deepEqual(lireCSV('a;b\n"x;y";"il dit ""oui"""\n'), [['a', 'b'], ['x;y', 'il dit "oui"']]);
+  assert.deepEqual(lireCSV('a,b\r\n1,2'), [['a', 'b'], ['1', '2']]);
+  assert.equal(lireNombre('1 234,50 €'), 1234.5);
+  assert.equal(lireNombre('1,234.50'), 1234.5);
+  assert.equal(lireNombre(''), null);
+  assert.equal(lireDate('03/11/2026'), '2026-11-03');
+  assert.equal(lireDate('2026-11-03'), '2026-11-03');
+  assert.equal(lireDate('31/02/2026'), null);
+});
+
+test('import : correspondance et statut déduit', () => {
+  const lignes = lireCSV("Titre;Marque;Prix d'achat;Date de vente;Prix de vente\nJean;Levi's;8;10/11/2026;22\nPull;Zara;4;;\n");
+  const corr = devinerCorrespondance(lignes[0]);
+  assert.deepEqual(corr, ['titre', 'marque', 'prixAchat', 'dateVente', 'prixVente']);
+  let k = 0;
+  const { articles: a, erreurs } = lignesEnArticles(lignes.slice(1), corr, () => `i${k++}`);
+  assert.equal(erreurs.length, 0);
+  assert.equal(a[0].statut, 'vendu');
+  assert.equal(a[0].dateVente, '2026-11-10');
+  assert.equal(a[1].statut, 'en_vente');
+});
+
+test('écriture CSV au format Excel français', () => {
+  const s = ecrireCSV([{ t: 'a;b', v: 12.5 }], [{ titre: 'T', valeur: (l) => l.t }, { titre: 'V', valeur: (l) => l.v }]);
+  assert.equal(s, '﻿T;V\r\n"a;b";12,5\r\n');
+});
