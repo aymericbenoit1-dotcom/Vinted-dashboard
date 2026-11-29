@@ -112,7 +112,7 @@ function rendreBandeau() {
   const b = $('#bandeau');
   const derniere = donnees.reglages.derniereSauvegarde;
   const vieille = !derniere || C.joursEntre(derniere, ref()) > 30;
-  if (donnees.articles.length >= 5 && vieille) {
+  if (donnees.articles.length >= 5 && vieille && !donnees.exemple) {
     b.hidden = false;
     b.innerHTML = `Tes données ne sont enregistrées que dans ce navigateur. ${derniere ? `Dernière sauvegarde le ${dateFr(derniere)}.` : 'Aucune sauvegarde exportée pour l’instant.'}
       <button type="button" class="lien" id="bandeau-sauver">Exporter une sauvegarde</button>`;
@@ -247,7 +247,7 @@ function rendreTableau() {
   const totalSeg = s.tranches.reduce((t, x) => t + x.nb, 0) || 1;
 
   vue.innerHTML = `
-    ${donnees.exemple ? `<div class="bandeau info">Ce sont des données d'exemple. <button type="button" class="lien" id="effacer-exemple">Les effacer et commencer</button></div>` : ''}
+    ${donnees.exemple ? `<div class="mode-exemple"><div><strong>Mode exemple</strong><span>Ces chiffres sont fictifs, pour découvrir l’application.</span></div><button type="button" class="principal" id="effacer-exemple">Quitter l’exemple</button></div>` : ''}
     <div class="barre-filtres">
       <div class="pilules" role="group" aria-label="Période">
         ${PERIODES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-periode="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}
@@ -343,7 +343,7 @@ function rendreTableau() {
     rendre();
   });
   const eff = $('#effacer-exemple');
-  if (eff) eff.addEventListener('click', () => { donnees = donneesVides(); sauver(); });
+  if (eff) eff.addEventListener('click', () => { donnees = donneesVides(); sauver(); toast('Données d’exemple effacées'); });
 }
 
 function tableauGroupe(lignes) {
@@ -442,7 +442,7 @@ function ouvrirArticle(art = null) {
   const dlg = $('#dialogue-article');
   const f = $('#form-article');
   f.reset();
-  $('#titre-dialogue-article').textContent = art ? 'Modifier l’article' : 'Ajouter un article';
+  $('#titre-dialogue-article').textContent = art ? 'Modifier l’article' : 'Nouvel article';
   f.id.value = art ? art.id : '';
   for (const c of CHAMPS_TEXTE) f[c].value = art ? art[c] ?? '' : '';
   for (const c of CHAMPS_NOMBRE) f[c].value = art && art[c] !== null && art[c] !== undefined ? art[c] : '';
@@ -451,34 +451,109 @@ function ouvrirArticle(art = null) {
     f.dateAchat.value = ref();
     f.dateMiseEnLigne.value = ref();
   }
-  majChampsVente();
-  dlg.showModal();
+  $('[data-statut="retire"]', f).hidden = !art;
+  $('#pied-article').hidden = !!art;
+  $('.plus', f).open = !!(art && (art.frais || art.notes));
+  rendreChoixCategories();
+  majFormulaireArticle();
+  if (!dlg.open) dlg.showModal();
+  $('.feuille-corps', f).scrollTop = 0;
+  if (!art && !matchMedia('(pointer: coarse)').matches) f.titre.focus();
 }
 
-function majChampsVente() {
+/** Raccourcis : les catégories les plus utilisées, en un toucher. */
+function rendreChoixCategories() {
+  const compte = new Map();
+  for (const a of donnees.articles) if (a.categorie) compte.set(a.categorie, (compte.get(a.categorie) || 0) + 1);
+  const top = [...compte.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([c]) => c);
+  const zone = $('#choix-categories');
+  zone.innerHTML = top.map((c) => `<button type="button" class="puce-choix" data-categorie="${esc(c)}">${esc(c)}</button>`).join('');
+  zone.hidden = !top.length;
+  zone.querySelectorAll('[data-categorie]').forEach((b) => b.addEventListener('click', () => {
+    $('#form-article').categorie.value = b.dataset.categorie;
+    majFormulaireArticle();
+  }));
+}
+
+function majFormulaireArticle() {
   const f = $('#form-article');
-  const vendu = f.statut.value === 'vendu';
+  const statut = f.statut.value;
+  const vendu = statut === 'vendu';
+  f.querySelectorAll('[data-statut]').forEach((b) => {
+    const actif = b.dataset.statut === statut;
+    b.classList.toggle('actif', actif);
+    b.setAttribute('aria-checked', String(actif));
+  });
   $('.champs-vente', f).hidden = !vendu;
   f.prixVente.required = vendu;
   f.dateVente.required = vendu;
   if (vendu && !f.dateVente.value) f.dateVente.value = ref();
   if (vendu && !f.prixVente.value && f.prixAffiche.value) f.prixVente.value = f.prixAffiche.value;
+  $('.champ-mise-en-ligne', f).hidden = statut === 'en_stock';
+  if (statut !== 'en_stock' && !f.dateMiseEnLigne.value) f.dateMiseEnLigne.value = ref();
+  f.querySelectorAll('.puce-choix').forEach((b) => b.classList.toggle('actif', b.dataset.categorie === f.categorie.value));
+
+  // Aperçu de la marge, pour voir tout de suite si l'achat vaut le coup.
+  const achat = f.prixAchat.value === '' ? null : Number(f.prixAchat.value);
+  const prix = vendu ? f.prixVente.value : f.prixAffiche.value;
+  const vente = prix === '' ? null : Number(prix);
+  const frais = f.frais.value === '' ? 0 : Number(f.frais.value);
+  const apercu = $('#apercu-marge');
+  if (achat !== null && vente !== null) {
+    const marge = vente - achat - frais;
+    apercu.hidden = false;
+    apercu.classList.toggle('negatif', marge < 0);
+    apercu.innerHTML = `${vendu ? 'Marge' : 'Marge prévue'} <strong>${fmtEuro.format(marge)}</strong>${achat > 0 ? ` · ×${fmtCoef.format(vente / achat)}` : ''}${frais ? ' · après frais' : ''}`;
+  } else apercu.hidden = true;
 }
 
-$('#form-article').statut.addEventListener('change', majChampsVente);
+$('#form-article').querySelectorAll('[data-statut]').forEach((b) => b.addEventListener('click', () => {
+  $('#form-article').statut.value = b.dataset.statut;
+  majFormulaireArticle();
+}));
+$('#form-article').addEventListener('input', majFormulaireArticle);
+
+function toast(texte) {
+  const t = $('#toast');
+  t.textContent = texte;
+  t.hidden = false;
+  clearTimeout(toast.minuteur);
+  toast.minuteur = setTimeout(() => { t.hidden = true; }, 2200);
+}
+
+/** En mode exemple, la première vraie saisie propose d'effacer les exemples. */
+function quitterExempleSiBesoin() {
+  if (donnees.exemple && confirm('Tu es en mode exemple. Effacer les données d’exemple pour commencer avec tes vraies données ?')) {
+    donnees = donneesVides();
+  }
+}
 
 $('#form-article').addEventListener('submit', (e) => {
-  if (e.submitter && e.submitter.value !== 'ok') return;
+  e.preventDefault();
   const f = e.target;
+  const encore = e.submitter && e.submitter.value === 'nouveau';
   const art = { id: f.id.value || nouvelId() };
   for (const c of CHAMPS_TEXTE) art[c] = f[c].value.trim();
   for (const c of CHAMPS_NOMBRE) art[c] = f[c].value === '' ? null : Number(f[c].value);
   for (const c of ['dateAchat', 'dateMiseEnLigne', 'dateVente']) art[c] = art[c] || null;
   if (art.statut !== 'vendu') { art.prixVente = null; art.dateVente = null; }
+  if (art.statut === 'en_stock') art.dateMiseEnLigne = null;
+  if (!f.id.value) quitterExempleSiBesoin();
   const i = donnees.articles.findIndex((a) => a.id === art.id);
   if (i >= 0) donnees.articles[i] = { ...donnees.articles[i], ...art };
   else donnees.articles.push(art);
   sauver();
+  if (encore) {
+    // On garde les dates et le statut : pratique pour saisir un lot.
+    const garder = { statut: f.statut.value, dateAchat: f.dateAchat.value, dateMiseEnLigne: f.dateMiseEnLigne.value };
+    ouvrirArticle();
+    for (const [c, v] of Object.entries(garder)) f[c].value = v;
+    majFormulaireArticle();
+    toast(`« ${art.titre} » ajouté`);
+  } else {
+    $('#dialogue-article').close();
+    toast(i >= 0 ? 'Article modifié' : `« ${art.titre} » ajouté`);
+  }
 });
 
 function ouvrirVente(art) {
@@ -534,6 +609,7 @@ function rendreDepenses() {
   $('#form-depense').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target;
+    quitterExempleSiBesoin();
     donnees.depenses.push({
       id: nouvelId(),
       date: f.date.value,

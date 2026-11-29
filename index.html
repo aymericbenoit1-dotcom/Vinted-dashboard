@@ -44,38 +44,69 @@
     <section id="vue-donnees" class="vue" hidden></section>
   </main>
 
-  <dialog id="dialogue-article">
-    <form method="dialog" id="form-article" class="formulaire">
-      <h2 id="titre-dialogue-article">Ajouter un article</h2>
-      <input type="hidden" name="id">
-      <label class="large">Titre *<input name="titre" required autocomplete="off"></label>
-      <label>Marque<input name="marque" list="liste-marques" autocomplete="off"></label>
-      <label>Catégorie<input name="categorie" list="liste-categories" autocomplete="off"></label>
-      <label>Taille<input name="taille" autocomplete="off"></label>
-      <label>Statut
-        <select name="statut">
-          <option value="en_vente">En vente</option>
-          <option value="en_stock">En stock (pas en ligne)</option>
-          <option value="vendu">Vendu</option>
-          <option value="retire">Retiré</option>
-        </select>
-      </label>
-      <label>Prix d'achat (€)<input name="prixAchat" type="number" step="0.01" min="0" inputmode="decimal"></label>
-      <label>Date d'achat<input name="dateAchat" type="date"></label>
-      <label>Prix affiché (€)<input name="prixAffiche" type="number" step="0.01" min="0" inputmode="decimal"></label>
-      <label>Mise en ligne<input name="dateMiseEnLigne" type="date"></label>
-      <fieldset class="champs-vente large">
-        <legend>Vente</legend>
-        <label>Prix de vente (€)<input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal"></label>
-        <label>Date de vente<input name="dateVente" type="date"></label>
-      </fieldset>
-      <label>Frais sur cet article (€)<input name="frais" type="number" step="0.01" min="0" inputmode="decimal">
-        <small>Boost, port à ta charge, etc.</small></label>
-      <label class="large">Notes<textarea name="notes" rows="2"></textarea></label>
-      <div class="actions large">
-        <button type="button" class="secondaire" data-fermer>Annuler</button>
-        <button type="submit" value="ok" class="principal">Enregistrer</button>
+  <dialog id="dialogue-article" class="feuille">
+    <form id="form-article" class="feuille-form">
+      <header class="feuille-tete">
+        <button type="button" class="bouton-texte" data-fermer>Annuler</button>
+        <h2 id="titre-dialogue-article">Nouvel article</h2>
+        <button type="submit" value="ok" class="principal petit">Enregistrer</button>
+      </header>
+      <div class="feuille-corps">
+        <input type="hidden" name="id">
+        <input type="hidden" name="statut" value="en_vente">
+        <div class="choix-statut" role="radiogroup" aria-label="Statut">
+          <button type="button" role="radio" data-statut="en_vente">En vente</button>
+          <button type="button" role="radio" data-statut="vendu">Vendu</button>
+          <button type="button" role="radio" data-statut="en_stock">Pas en ligne</button>
+          <button type="button" role="radio" data-statut="retire" hidden>Retiré</button>
+        </div>
+
+        <section class="bloc">
+          <label>Titre<input name="titre" required autocomplete="off" placeholder="ex. Jean Levi's 501" enterkeyhint="next"></label>
+          <div class="duo">
+            <label>Marque<input name="marque" list="liste-marques" autocomplete="off" placeholder="Levi's" enterkeyhint="next"></label>
+            <label>Taille<input name="taille" autocomplete="off" placeholder="M, 38, W30…" enterkeyhint="next"></label>
+          </div>
+          <label>Catégorie<input name="categorie" list="liste-categories" autocomplete="off" placeholder="Jeans" enterkeyhint="next"></label>
+          <div class="puces-choix" id="choix-categories"></div>
+        </section>
+
+        <section class="bloc">
+          <h3>Achat</h3>
+          <div class="duo">
+            <label>Prix payé<span class="champ-euro"><input name="prixAchat" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Le<input name="dateAchat" type="date"></label>
+          </div>
+        </section>
+
+        <section class="bloc champs-vente" hidden>
+          <h3>Vente</h3>
+          <div class="duo">
+            <label>Vendu à<span class="champ-euro"><input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Le<input name="dateVente" type="date"></label>
+          </div>
+        </section>
+
+        <section class="bloc">
+          <h3>Annonce</h3>
+          <div class="duo">
+            <label>Prix affiché<span class="champ-euro"><input name="prixAffiche" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label class="champ-mise-en-ligne">Mise en ligne<input name="dateMiseEnLigne" type="date"></label>
+          </div>
+        </section>
+
+        <div class="apercu-marge" id="apercu-marge" hidden></div>
+
+        <details class="bloc plus">
+          <summary>Frais et notes</summary>
+          <label>Frais sur cet article<span class="champ-euro"><input name="frais" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span>
+            <small>Boost de l'annonce, port à ta charge…</small></label>
+          <label>Notes<textarea name="notes" rows="2" placeholder="Défaut, fournisseur, lot…"></textarea></label>
+        </details>
       </div>
+      <footer class="feuille-pied" id="pied-article">
+        <button type="submit" value="nouveau" class="secondaire">Enregistrer et en ajouter un autre</button>
+      </footer>
     </form>
   </dialog>
 
@@ -94,6 +125,7 @@
     </form>
   </dialog>
 
+  <div id="toast" class="toast" role="status" hidden></div>
   <datalist id="liste-marques"></datalist>
   <datalist id="liste-categories"></datalist>
   <datalist id="liste-categories-depenses"></datalist>
