@@ -8,6 +8,7 @@
 
 export const TYPES = ['articles', 'achats', 'depenses'];
 export const FICHIER_GIST = 'vinted-pro.json';
+const REGLAGES_DATES = ['objectif', 'phraseFin'];
 
 const empreinte = (rec) => {
   const { maj, ...reste } = rec;
@@ -62,16 +63,19 @@ export function fusionner(local, distant) {
 
   const cats = [...new Set([...(local.reglages?.categories || []), ...(distant.reglages?.categories || [])])];
   res.reglages = { ...(local.reglages || {}), categories: cats };
-  // L'objectif du mois : le plus récemment modifié gagne.
-  const oL = local.reglages?.objectif || null;
-  const oD = distant.reglages?.objectif || null;
-  const objectif = !oL ? oD : !oD ? oL : (oD.maj || '') > (oL.maj || '') ? oD : oL;
-  if (objectif) res.reglages.objectif = objectif;
+  // Réglages partagés (objectif du mois, phrase de fin des annonces) : le plus
+  // récemment modifié gagne.
+  for (const cle of REGLAGES_DATES) {
+    const vL = local.reglages?.[cle] || null;
+    const vD = distant.reglages?.[cle] || null;
+    const v = !vL ? vD : !vD ? vL : (vD.maj || '') > (vL.maj || '') ? vD : vL;
+    if (v) res.reglages[cle] = v;
+  }
 
   const signature = (d) => JSON.stringify([
     ...TYPES.map((t) => (d[t] || []).map((r) => `${r.id}@${r.maj || ''}`).sort()),
     [...(d.reglages?.categories || [])].sort(),
-    d.reglages?.objectif ? `${d.reglages.objectif.maj || ''}` : '',
+    ...REGLAGES_DATES.map((cle) => (d.reglages?.[cle] ? `${cle}@${d.reglages[cle].maj || ''}` : '')),
   ]);
   const sRes = signature(res);
   return { donnees: res, changeLocal: sRes !== signature(local), changeDistant: sRes !== signature(distant) };
@@ -82,7 +86,7 @@ export function versGist(donnees) {
   return JSON.stringify({
     format: 'vinted-pro', version: 1,
     articles: donnees.articles, achats: donnees.achats, depenses: donnees.depenses,
-    reglages: { categories: donnees.reglages?.categories || [], ...(donnees.reglages?.objectif ? { objectif: donnees.reglages.objectif } : {}) },
+    reglages: { categories: donnees.reglages?.categories || [], ...Object.fromEntries(REGLAGES_DATES.filter((c) => donnees.reglages?.[c]).map((c) => [c, donnees.reglages[c]])) },
     supprimes: donnees.supprimes || {},
   });
 }

@@ -578,3 +578,53 @@ form.objectif { cursor: default; gap: 12px; }
 .age-relancer { color: var(--negatif); border-color: color-mix(in srgb, var(--negatif) 45%, transparent); background: color-mix(in srgb, var(--negatif) 12%, var(--surface)); }
 .tri-vente { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .resume-age { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- Objectif : jauge compacte ---------- */
+.objectif-compact, .objectif-vide {
+  display: flex; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; text-align: left;
+  background: var(--surface); border: 1px solid var(--bordure); border-radius: 20px; padding: 10px 16px; margin-bottom: 14px;
+  color: var(--texte); font: inherit; font-weight: 500; min-height: 0;
+}
+.objectif-compact.atteint { border-color: color-mix(in srgb, var(--accent) 55%, var(--bordure)); background: linear-gradient(135deg, var(--accent-doux), var(--surface) 75%); }
+.demi-jauge { width: 92px; height: 52px; flex: none; overflow: visible; }
+.demi-jauge path { fill: none; stroke-width: 9; stroke-linecap: round; }
+.demi-jauge .jauge-fond { stroke: var(--surface-2); }
+.demi-jauge .jauge-plein { stroke: var(--accent); }
+.demi-jauge text { fill: var(--texte); font-family: var(--police-chiffres); font-weight: 700; font-size: 17px; }
+.objectif-texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.objectif-texte .libelle { font-size: .68rem; }
+.objectif-valeurs { color: var(--texte-2); font-size: .9rem; }
+.objectif-valeurs strong { font-family: var(--police-chiffres); color: var(--texte); font-size: 1.15rem; letter-spacing: -.02em; }
+.objectif-texte small, .objectif-vide small { color: var(--texte-3); font-size: .8rem; }
+.objectif-compact.atteint .objectif-texte small { color: var(--accent); font-weight: 700; }
+.objectif-vide { border-style: dashed; }
+.objectif-vide .demi-jauge { width: 64px; height: 36px; opacity: .6; }
+.objectif-vide span { display: flex; flex-direction: column; gap: 2px; }
+
+/* ---------- Tes chiffres ---------- */
+.chiffres-temps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.case-temps { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--bordure); border-radius: 14px; background: var(--surface-2); min-width: 0; }
+.case-temps .libelle { font-size: .66rem; }
+.case-temps strong { font-family: var(--police-chiffres); font-size: 1.15rem; letter-spacing: -.02em; white-space: nowrap; }
+.case-temps small { color: var(--texte-3); font-size: .76rem; }
+.onglets-graphe { margin-bottom: 8px; }
+.graphique .courbe { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.graphique .courbe.serie-1 { stroke: var(--serie-1); fill: none; }
+.graphique .courbe.serie-2 { stroke: var(--serie-2); fill: none; }
+.graphique .aire.serie-1 { fill: var(--serie-1); opacity: .12; }
+.graphique .aire.serie-2 { fill: var(--serie-2); opacity: .16; }
+.graphique .point { stroke: var(--surface); stroke-width: 2; }
+.graphique .repere { stroke: var(--texte-3); stroke-dasharray: 3 3; }
+@media (max-width: 640px) {
+  .chiffres-temps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
+
+/* ---------- Générateur d'annonce ---------- */
+.mesures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mesures label { font-size: .72rem; }
+@media (max-width: 640px) { .mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.apercu-annonce { border: 1px dashed var(--bordure-forte); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.apercu-tete { display: flex; justify-content: space-between; align-items: center; }
+.apercu-tete .etiquette-champ { margin: 0; }
+#annonce-titre { margin: 0 0 6px; font-weight: 700; }
+#annonce-description { margin: 0; white-space: pre-wrap; color: var(--texte-2); font-size: .9rem; line-height: 1.5; }

@@ -194,3 +194,42 @@ test('synchro : l’objectif le plus récent gagne', () => {
   assert.equal(r.changeLocal, true);
   assert.equal(r.changeDistant, false);
 });
+
+test('chiffres par jour, semaine, mois, total', () => {
+  const arts = [
+    { id: '1', statut: 'vendu', prixAchat: 5, prixVente: 20, dateVente: '2026-11-30' },
+    { id: '2', statut: 'vendu', prixAchat: 4, prixVente: 10, dateVente: '2026-11-25' },
+    { id: '3', statut: 'vendu', prixAchat: 2, prixVente: 12, dateVente: '2026-10-03' },
+  ];
+  assert.equal(C.lundiDe('2026-11-30'), '2026-11-30');
+  assert.equal(C.lundiDe('2026-11-29'), '2026-11-23');
+  const r = C.resumeTemporel(arts, [], '2026-11-30');
+  assert.equal(r.jour.ca, 20);
+  assert.equal(r.semaine.nbVentes, 1);
+  assert.equal(r.mois.ca, 30);
+  assert.equal(r.total.beneficeNet, 31);
+  const j = C.serieJours(arts, [], '2026-11-30', 7);
+  assert.equal(j.length, 7);
+  assert.equal(j[6].cle, '2026-11-30');
+  assert.equal(j[1].ca, 10);
+  const s = C.serieSemaines(arts, [], '2026-11-30', 3);
+  assert.deepEqual(s.map((x) => x.cle), ['2026-11-16', '2026-11-23', '2026-11-30']);
+  assert.equal(s[1].ca, 10);
+  const c = C.serieCumulee(arts, [], '2026-11-30');
+  assert.deepEqual(c.map((x) => x.beneficeNet), [10, 31]);
+});
+
+import { titreAnnonce, descriptionAnnonce } from '../js/annonce.js';
+
+test('annonce : titre sans tiret ni répétition, description naturelle', () => {
+  const a = { titre: 'Veste en velours - vintage', marque: 'Kaporal', taille: 'M', couleur: 'Bleu marine', matiere: 'Coton', etat: 'tres_bon', mesures: { longueur: 68, largeur: 52.5 } };
+  assert.equal(titreAnnonce(a), 'Veste en velours vintage Kaporal taille M bleu marine');
+  assert.equal(titreAnnonce({ titre: 'Jean Levi’s 501', marque: 'Levi’s', taille: 'W30' }), 'Jean Levi’s 501 taille W30');
+  const d = descriptionAnnonce(a, { phraseFin: 'Envoi rapide.' });
+  assert.equal(d, 'Veste en velours vintage Kaporal, taille M.\nCouleur bleu marine, en coton.\nTrès bon état, aucun défaut.\nMesures à plat : longueur 68 cm, largeur 52,5 cm.\n\nEnvoi rapide.');
+  const d2 = descriptionAnnonce({ titre: 'Pull', etat: 'bon', defauts: 'Une petite tache sur la manche.' }, { phraseFin: '' });
+  assert.equal(d2, 'Pull.\nBon état, quelques légères traces d’usure. Petit défaut à signaler : une petite tache sur la manche (visible sur les photos).');
+  for (const t of [titreAnnonce(a), d, d2]) {
+    assert.ok(!/undefined|null|NaN|  /.test(t), t);
+  }
+});

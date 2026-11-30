@@ -271,7 +271,7 @@ function widgetPetit(k, info) {
   w.addSpacer();
   const o = k.objectif;
   const valeur = o ? o.valeur : k.ceMois.benefice;
-  texte(w, o ? `OBJECTIF · ${k.nomMois.toUpperCase()}` : `BÉNÉFICE · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
+  texte(w, o ? (o.ratio >= 1 ? 'OBJECTIF ATTEINT 🎉' : `OBJECTIF · ${k.nomMois.toUpperCase()}`) : `BÉNÉFICE · ${k.nomMois.toUpperCase()}`, 9, 'gras', o && o.ratio >= 1 ? C_ACCENT : C_TEXTE3);
   w.addSpacer(2);
   texte(w, euros(valeur), 28, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
   w.addSpacer(4);
@@ -312,7 +312,7 @@ function widgetMoyen(k, info) {
   const sous = g.addStack();
   const evo = o ? null : evolutionTexte(k);
   if (o) {
-    texte(sous, `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 10, 'moyen', C_ACCENT);
+    texte(sous, o.ratio >= 1 ? `Objectif atteint 🎉 ${Math.round(o.ratio * 100)} %` : `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 10, 'moyen', C_ACCENT);
     texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
   } else if (evo) {
     texte(sous, evo, 10, 'moyen', k.evolution >= 0 ? C_ACCENT : C_NEGATIF);

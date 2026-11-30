@@ -2,12 +2,13 @@
 import * as C from './calculs.js';
 import { lireCSV, devinerCorrespondance, lignesEnArticles, ecrireCSV, CHAMPS_IMPORT } from './csv.js';
 import { charger, enregistrer, normaliser, donneesVides, demanderPersistance, nouvelId } from './stockage.js';
-import { barresGroupees, barresHorizontales } from './graphiques.js';
+import { barresGroupees, barresHorizontales, courbes } from './graphiques.js';
 import { donneesExemple, TITRES_EXEMPLE, LIBELLES_EXEMPLE } from './exemple.js';
 import { icone } from './icones.js';
 import { totalAchat, repartir, statsAchat, syntheseAchats, SOURCES, assurerAchats } from './achats.js';
 import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist } from './sync.js';
 import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
+import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce } from './annonce.js';
 
 let donnees = charger();
 // D'anciennes versions perdaient l'indicateur « exemple » à la fermeture :
@@ -121,6 +122,7 @@ function rendre() {
   rendreBandeau();
   rendreListes();
   rendreEtatSync();
+  verifierObjectif();
   ({ tableau: rendreTableau, articles: rendreArticles, achats: rendreAchats, bilan: rendreBilan, donnees: rendreDonnees })[etat.vue]();
   // Animations d'arrivée seulement quand on change d'onglet ou de période,
   // pas à chaque frappe dans une recherche.
@@ -257,70 +259,126 @@ function brancherAides(racine) {
 // ---------- Objectif du mois ----------
 const MOIS_NOMS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
+/** Demi-cercle de jauge en SVG (0 à 100 %, au-delà la jauge reste pleine). */
+function demiJauge(ratio) {
+  const r = Math.max(0, Math.min(1, ratio || 0));
+  const angle = Math.PI * (1 - r);
+  const x = 50 + 40 * Math.cos(angle);
+  const y = 50 - 40 * Math.sin(angle);
+  const arc = r > 0 ? `<path class="jauge-plein" d="M10 50 A40 40 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}" />` : '';
+  return `<svg class="demi-jauge" viewBox="0 0 100 56" aria-hidden="true">
+    <path class="jauge-fond" d="M10 50 A40 40 0 0 1 90 50" />${arc}
+    <text x="50" y="49" text-anchor="middle">${Math.round((ratio || 0) * 100)}%</text>
+  </svg>`;
+}
+
 function carteObjectif(r) {
   const objectif = donnees.reglages.objectif;
   const o = C.objectifDuMois(donnees.articles, donnees.depenses, objectif, r);
   const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
   if (etat.editionObjectif || !o) {
+    if (!o && !etat.editionObjectif) {
+      return `<button type="button" class="objectif-vide" id="ouvrir-objectif">${demiJauge(0)}<span><strong>Fixe-toi un objectif pour ${nomMois}</strong><small>Une jauge suit ta progression ici et sur le widget.</small></span></button>`;
+    }
     const type = (objectif && objectif.type) || 'benefice';
+    const notif = typeof Notification !== 'undefined';
+    const notifActive = notif && Notification.permission === 'granted' && lireLocal(CLE_NOTIF) === 'oui';
     return `<form class="objectif carte" id="form-objectif">
-      <div class="objectif-tete"><span class="libelle">Objectif de ${nomMois}</span></div>
-      ${!o && !etat.editionObjectif ? '<p class="note">Fixe-toi un montant à atteindre chaque mois : une jauge suit ta progression ici et sur le widget.</p>' : ''}
+      <span class="libelle">Objectif de ${nomMois}</span>
       <div class="choix-statut" role="radiogroup">
         ${Object.entries(C.TYPES_OBJECTIF).map(([v, l]) => `<button type="button" data-type-objectif="${v}" class="${v === type ? 'actif' : ''}">${l}</button>`).join('')}
       </div>
       <input type="hidden" name="type" value="${type}">
       <div class="ligne-sync">
         <span class="champ-euro" style="flex:1"><input name="montant" type="number" min="1" step="1" inputmode="numeric" placeholder="ex. 300" value="${objectif && objectif.montant ? objectif.montant : ''}" aria-label="Montant de l’objectif"></span>
-        <button type="submit" class="principal">${o ? 'Enregistrer' : 'Fixer'}</button>
+        <button type="submit" class="principal">Enregistrer</button>
       </div>
-      ${o ? '<div class="actions"><button type="button" class="bouton-texte" id="annuler-objectif">Annuler</button><button type="button" class="bouton-texte danger-texte" id="retirer-objectif">Retirer l’objectif</button></div>' : ''}
+      ${notif ? `<button type="button" class="secondaire" id="notif-objectif" ${notifActive ? 'disabled' : ''}>${notifActive ? '🔔 Notification activée' : '🔔 Me prévenir par notification'}</button>` : ''}
+      <div class="actions">
+        <button type="button" class="bouton-texte" id="annuler-objectif">Annuler</button>
+        ${o ? '<button type="button" class="bouton-texte danger-texte" id="retirer-objectif">Retirer l’objectif</button>' : ''}
+      </div>
     </form>`;
   }
-  const pct = Math.round(o.ratio * 100);
   const detail = o.atteint
-    ? `Objectif atteint${o.valeur > o.cible ? ` · ${euros(o.valeur - o.cible)} au-dessus` : ''} 🎉`
-    : `Encore ${euros(o.reste)} · ${o.joursRestants === 0 ? 'dernier jour du mois' : `${o.joursRestants} jour${o.joursRestants > 1 ? 's' : ''} restant${o.joursRestants > 1 ? 's' : ''}`}`;
-  return `<button type="button" class="objectif carte ${o.atteint ? 'atteint' : ''}" id="ouvrir-objectif" aria-label="Modifier l’objectif">
-    <span class="objectif-tete"><span class="libelle">Objectif de ${nomMois} · ${o.libelle.toLowerCase()}</span><span class="objectif-pct">${pct} %</span></span>
-    <span class="objectif-chiffres"><span class="kpi-valeur" data-anim="${o.valeur}" data-format="euro">${euros(o.valeur)}</span><span class="objectif-cible">/ ${euros(o.cible)}</span></span>
-    <span class="jauge grosse"><span style="width:${Math.min(1, o.ratio) * 100}%"></span></span>
-    <span class="kpi-sous">${detail}</span>
+    ? `Atteint 🎉${o.valeur > o.cible ? ` · +${euros(o.valeur - o.cible)}` : ''}`
+    : `Encore ${euros(o.reste)} · ${o.joursRestants === 0 ? 'dernier jour' : `${o.joursRestants} j restant${o.joursRestants > 1 ? 's' : ''}`}`;
+  return `<button type="button" class="objectif-compact ${o.atteint ? 'atteint' : ''}" id="ouvrir-objectif" aria-label="Objectif de ${nomMois} : ${Math.round(o.ratio * 100)} %, modifier">
+    ${demiJauge(o.ratio)}
+    <span class="objectif-texte">
+      <span class="libelle">Objectif ${nomMois} · ${o.type === 'ca' ? 'CA' : 'bénéfice'}</span>
+      <span class="objectif-valeurs"><strong>${euros(o.valeur)}</strong> sur ${euros(o.cible)}</span>
+      <small>${detail}</small>
+    </span>
   </button>`;
 }
 
-function brancherObjectif(vue, r) {
+const CLE_NOTIF = 'vinted-dashboard:notif-objectif';
+const CLE_FETE = 'vinted-dashboard:objectif-fete';
+
+function brancherObjectif(vue) {
   const ouvrir = $('#ouvrir-objectif', vue);
   if (ouvrir) ouvrir.addEventListener('click', () => { etat.editionObjectif = true; rendre(); });
   const f = $('#form-objectif', vue);
-  if (f) {
-    f.querySelectorAll('[data-type-objectif]').forEach((b) => b.addEventListener('click', () => {
-      f.type.value = b.dataset.typeObjectif;
-      f.querySelectorAll('[data-type-objectif]').forEach((x) => x.classList.toggle('actif', x === b));
-    }));
-    f.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const montant = Number(f.montant.value);
-      if (!(montant > 0)) { f.montant.focus(); return; }
-      donnees.reglages.objectif = { type: f.type.value, montant, maj: new Date().toISOString() };
-      etat.editionObjectif = false;
-      sauver();
-      toast('Objectif enregistré');
-    });
-    const annuler = $('#annuler-objectif', vue);
-    if (annuler) annuler.addEventListener('click', () => { etat.editionObjectif = false; rendre(); });
-    const retirer = $('#retirer-objectif', vue);
-    if (retirer) retirer.addEventListener('click', () => {
-      donnees.reglages.objectif = { type: 'benefice', montant: 0, maj: new Date().toISOString() };
-      etat.editionObjectif = false;
-      sauver();
-    });
-  }
-  // Une fête, une seule fois par mois, quand l'objectif est atteint.
-  const o = C.objectifDuMois(donnees.articles, donnees.depenses, donnees.reglages.objectif, r);
-  if (o && o.atteint && !donnees.exemple && lireLocal('vinted-dashboard:objectif-fete') !== o.mois) {
-    ecrireLocal('vinted-dashboard:objectif-fete', o.mois);
-    setTimeout(() => { feuDArtifice(); toast(`Objectif de ${MOIS_NOMS[Number(o.mois.slice(5)) - 1]} atteint !`); }, 700);
+  if (!f) return;
+  f.querySelectorAll('[data-type-objectif]').forEach((b) => b.addEventListener('click', () => {
+    f.type.value = b.dataset.typeObjectif;
+    f.querySelectorAll('[data-type-objectif]').forEach((x) => x.classList.toggle('actif', x === b));
+  }));
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const montant = Number(f.montant.value);
+    if (!(montant > 0)) { f.montant.focus(); return; }
+    donnees.reglages.objectif = { type: f.type.value, montant, maj: new Date().toISOString() };
+    etat.editionObjectif = false;
+    sauver();
+    toast('Objectif enregistré');
+  });
+  $('#annuler-objectif', vue).addEventListener('click', () => { etat.editionObjectif = false; rendre(); });
+  const retirer = $('#retirer-objectif', vue);
+  if (retirer) retirer.addEventListener('click', () => {
+    donnees.reglages.objectif = { type: 'benefice', montant: 0, maj: new Date().toISOString() };
+    etat.editionObjectif = false;
+    sauver();
+  });
+  const notif = $('#notif-objectif', vue);
+  if (notif) notif.addEventListener('click', async () => {
+    try {
+      const reponse = await Notification.requestPermission();
+      if (reponse === 'granted') {
+        ecrireLocal(CLE_NOTIF, 'oui');
+        toast('Tu seras prévenu quand l’objectif sera atteint');
+      } else {
+        toast('Notifications refusées : réglages de l’iPhone › Notifications › Vinted Pro');
+      }
+    } catch {
+      toast('Notifications indisponibles ici');
+    }
+    rendre();
+  });
+}
+
+/**
+ * Objectif atteint ? Une fête et une notification, une seule fois par mois.
+ * Appelée à chaque affichage : couvre aussi l'objectif atteint depuis l'autre
+ * appareil (la fête arrive à l'ouverture, après la synchro).
+ */
+function verifierObjectif() {
+  if (donnees.exemple) return;
+  const o = C.objectifDuMois(donnees.articles, donnees.depenses, donnees.reglages.objectif, ref());
+  if (!o || !o.atteint || lireLocal(CLE_FETE) === o.mois) return;
+  ecrireLocal(CLE_FETE, o.mois);
+  const mois = MOIS_NOMS[Number(o.mois.slice(5)) - 1];
+  setTimeout(() => {
+    feuDArtifice();
+    toast(`Objectif de ${mois} atteint ! ${euros(o.valeur)} sur ${euros(o.cible)}`);
+  }, 600);
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && lireLocal(CLE_NOTIF) === 'oui') {
+    const titre = 'Objectif atteint 🎉';
+    const corps = `${o.libelle} de ${mois} : ${fmtEuro.format(o.valeur)} sur ${fmtEuro.format(o.cible)}.`;
+    navigator.serviceWorker && navigator.serviceWorker.ready
+      .then((reg) => reg.showNotification(titre, { body: corps, icon: 'icones/icone-192.png', badge: 'icones/icone-192.png', tag: `objectif-${o.mois}` }))
+      .catch(() => { try { new Notification(titre, { body: corps }); } catch { /* sans gravité */ } });
   }
 }
 
@@ -368,6 +426,8 @@ function rendreTableau() {
   if (mois.length > 36) mois = mois.slice(-36);
   const serie = C.serieMensuelle(donnees.articles, donnees.depenses, mois);
   const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  const temps = C.resumeTemporel(donnees.articles, donnees.depenses, r);
+  const vueChiffres = etat.vueChiffres || 'mois';
 
   // Bénéfice : la grande carte.
   const lignesBenef = [
@@ -417,11 +477,20 @@ function rendreTableau() {
 
     <div class="carte">
       <div class="carte-tete">
-        <h2>Chiffre d’affaires et bénéfice net par mois</h2>
+        <h2>Tes chiffres</h2>
         <div class="legende"><span><i class="pastille serie-1"></i>Chiffre d’affaires</span><span><i class="pastille serie-2"></i>Bénéfice net</span></div>
       </div>
+      <div class="chiffres-temps">
+        ${[['jour', 'Aujourd’hui'], ['semaine', 'Cette semaine'], ['mois', 'Ce mois'], ['total', 'Depuis le début']].map(([cle, nom]) => {
+          const b = temps[cle];
+          return `<div class="case-temps"><span class="libelle">${nom}</span><strong class="${b.beneficeNet < 0 ? 'negatif' : ''}">${euros(b.beneficeNet)}</strong><small>CA ${euros(b.ca)} · ${b.nbVentes} vente${b.nbVentes > 1 ? 's' : ''}</small></div>`;
+        }).join('')}
+      </div>
+      <div class="pilules onglets-graphe" role="group" aria-label="Graphique">
+        ${[['jours', 'Par jour'], ['semaines', 'Par semaine'], ['mois', 'Par mois'], ['total', 'Cumul total']].map(([v, l]) => `<button type="button" class="pilule ${v === vueChiffres ? 'active' : ''}" data-chiffres="${v}">${l}</button>`).join('')}
+      </div>
       <div id="graphe-mois"></div>
-      <details><summary>Voir le tableau</summary>${tableauMensuel(serie, false)}</details>
+      <details id="tableau-chiffres" ${vueChiffres === 'mois' ? '' : 'hidden'}><summary>Voir le tableau</summary>${tableauMensuel(serie, false)}</details>
     </div>
 
     <h2 class="titre-section">Stock actuel</h2>
@@ -459,19 +528,17 @@ function rendreTableau() {
       <div class="carte"><h2>Par marque</h2>${tableauGroupe(C.parGroupe(donnees.articles, 'marque', periode, r))}</div>
     </div>`;
 
-  barresGroupees(
-    $('#graphe-mois'),
-    serie.map((m) => ({
-      etiquette: moisCourt(m.mois),
-      valeurs: [m.ca, m.beneficeNet],
-      detail: `<strong>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</strong><br><i class="pastille serie-1"></i>CA ${euros(m.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(m.beneficeNet)}<br>${m.nbVentes} vente(s) · frais ${euros(m.depenses)}`,
-    })),
-    [{ nom: 'CA', classe: 'serie-1' }, { nom: 'Bénéfice net', classe: 'serie-2' }],
-    (v, court) => (etat.masque ? '•••' : court ? eurosRond(v) : euros(v)),
-  );
+  dessinerChiffres(vueChiffres, serie, r);
+  vue.querySelectorAll('[data-chiffres]').forEach((b) => b.addEventListener('click', () => {
+    etat.vueChiffres = b.dataset.chiffres;
+    vue.querySelectorAll('[data-chiffres]').forEach((x) => x.classList.toggle('active', x === b));
+    $('#tableau-chiffres').hidden = etat.vueChiffres !== 'mois';
+    dessinerChiffres(etat.vueChiffres, serie, r);
+  }));
+
 
   brancherAides(vue);
-  brancherObjectif(vue, r);
+  brancherObjectif(vue);
   vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.periode; rendre(); }));
   $('#perso-debut').addEventListener('change', (e) => { etat.perso.debut = e.target.value; rendre(); });
   $('#perso-fin').addEventListener('change', (e) => { etat.perso.fin = e.target.value; rendre(); });
@@ -481,6 +548,44 @@ function rendreTableau() {
     try { localStorage.setItem('vinted-dashboard:masque', etat.masque ? '1' : ''); } catch { /* sans gravité */ }
     rendre();
   });
+}
+
+const JOURS_COURTS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
+const formatAxe = (v, court) => (etat.masque ? '•••' : court ? eurosRond(v) : euros(v));
+const SERIES_CHIFFRES = [{ nom: 'CA', classe: 'serie-1' }, { nom: 'Bénéfice net', classe: 'serie-2' }];
+const detailBilan = (titre, x) => `<strong>${titre}</strong><br><i class="pastille serie-1"></i>CA ${euros(x.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(x.beneficeNet)}<br>${x.nbVentes} vente${x.nbVentes > 1 ? 's' : ''}`;
+
+/** Le graphique de « Tes chiffres » selon l'onglet choisi. */
+function dessinerChiffres(vueChiffres, serieMois, r) {
+  const zone = $('#graphe-mois');
+  if (!zone) return;
+  if (vueChiffres === 'jours') {
+    const jours = C.serieJours(donnees.articles, donnees.depenses, r, 14);
+    barresGroupees(zone, jours.map((j) => {
+      const d = new Date(`${j.cle}T12:00:00`);
+      return { etiquette: `${JOURS_COURTS[d.getDay()]} ${d.getDate()}`, valeurs: [j.ca, j.beneficeNet], detail: detailBilan(`${JOURS_COURTS[d.getDay()]} ${dateFr(j.cle)}`, j) };
+    }), SERIES_CHIFFRES, formatAxe);
+  } else if (vueChiffres === 'semaines') {
+    const sem = C.serieSemaines(donnees.articles, donnees.depenses, r, 12);
+    barresGroupees(zone, sem.map((w) => ({
+      etiquette: `${Number(w.cle.slice(8))}/${Number(w.cle.slice(5, 7))}`,
+      valeurs: [w.ca, w.beneficeNet],
+      detail: detailBilan(`Semaine du ${dateFr(w.cle)}`, w),
+    })), SERIES_CHIFFRES, formatAxe);
+  } else if (vueChiffres === 'total') {
+    const cumul = C.serieCumulee(donnees.articles, donnees.depenses, r);
+    courbes(zone, cumul.map((m) => ({
+      etiquette: moisCourt(m.cle),
+      valeurs: [m.ca, m.beneficeNet],
+      detail: detailBilan(`Fin ${moisLong(m.cle)} ${m.cle.slice(0, 4)} (cumul)`, m),
+    })), SERIES_CHIFFRES, formatAxe);
+  } else {
+    barresGroupees(zone, serieMois.map((m) => ({
+      etiquette: moisCourt(m.mois),
+      valeurs: [m.ca, m.beneficeNet],
+      detail: `<strong>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</strong><br><i class="pastille serie-1"></i>CA ${euros(m.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(m.beneficeNet)}<br>${m.nbVentes} vente(s) · frais ${euros(m.depenses)}`,
+    })), SERIES_CHIFFRES, formatAxe);
+  }
 }
 
 function tableauGroupe(lignes) {
@@ -704,6 +809,18 @@ function ouvrirArticle(art = null) {
   $('#libelle-prix-paye').textContent = lot ? 'Sa part du lot' : 'Prix payé';
   $('#supprimer-article').hidden = !art;
   $('.plus', f).open = !!(art && (art.frais || art.notes));
+  // L'annonce : état, couleur, matière, mesures, défauts.
+  f.etat.value = (art && art.etat) || '';
+  f.couleur.value = (art && art.couleur) || '';
+  f.matiere.value = (art && art.matiere) || '';
+  const mes = (art && art.mesures) || {};
+  f.mLongueur.value = mes.longueur ?? '';
+  f.mLargeur.value = mes.largeur ?? '';
+  f.mManche.value = mes.manche ?? '';
+  f.mEntrejambe.value = mes.entrejambe ?? '';
+  f.defauts.value = (art && art.defauts) || '';
+  f.phraseFin.value = donnees.reglages.phraseFin ? donnees.reglages.phraseFin.texte : PHRASE_FIN_DEFAUT;
+  $('#bloc-annonce').open = false;
   choixCategorie($('.choix-categorie', f), f.categorie);
   majFormulaireArticle();
   if (!dlg.open) dlg.showModal();
@@ -741,12 +858,54 @@ function majFormulaireArticle() {
   });
   $('#bloc-achat').hidden = perso;
   dessinerSources();
+  majAnnonce();
   const cout = coutFormulaire();
   $('#total-achat').innerHTML = `Coût total <strong>${fmtEuro.format(cout)}</strong>`;
   const vendu = !$('.champs-vente', f).hidden;
   const prix = vendu ? f.prixVente.value : f.prixAffiche.value;
   apercuMarge($('#apercu-marge'), perso ? 0 : cout, prix === '' ? null : Number(prix), f.frais.value === '' ? 0 : Number(f.frais.value), vendu);
 }
+
+function articleDuFormulaire() {
+  const f = $('#form-article');
+  const num = (c) => (f[c].value === '' ? null : Number(f[c].value));
+  return {
+    titre: f.titre.value, marque: f.marque.value, taille: f.taille.value,
+    etat: f.etat.value, couleur: f.couleur.value.trim(), matiere: f.matiere.value.trim(), defauts: f.defauts.value.trim(),
+    mesures: { longueur: num('mLongueur'), largeur: num('mLargeur'), manche: num('mManche'), entrejambe: num('mEntrejambe') },
+  };
+}
+
+function majAnnonce() {
+  const f = $('#form-article');
+  const zone = $('#choix-etat');
+  zone.innerHTML = Object.entries(ETATS).map(([cle, e]) => `<button type="button" class="puce-choix ${cle === f.etat.value ? 'actif' : ''}" data-etat-article="${cle}">${e.libelle}</button>`).join('');
+  zone.querySelectorAll('[data-etat-article]').forEach((b) => b.addEventListener('click', () => {
+    f.etat.value = f.etat.value === b.dataset.etatArticle ? '' : b.dataset.etatArticle;
+    majAnnonce();
+  }));
+  const a = articleDuFormulaire();
+  $('#annonce-titre').textContent = a.titre.trim() ? titreAnnonce(a) : 'Ajoute un titre à l’article.';
+  $('#annonce-description').textContent = a.titre.trim() ? descriptionAnnonce(a, { phraseFin: f.phraseFin.value }) : '';
+}
+
+async function copier(texte, quoi) {
+  try {
+    await navigator.clipboard.writeText(texte);
+    toast(`${quoi} copié`);
+  } catch {
+    // Sans presse-papiers : on sélectionne le texte pour un copier manuel.
+    const zone = document.createElement('textarea');
+    zone.value = texte;
+    document.body.appendChild(zone);
+    zone.select();
+    const ok = document.execCommand && document.execCommand('copy');
+    zone.remove();
+    toast(ok ? `${quoi} copié` : 'Copie impossible ici : sélectionne le texte à la main');
+  }
+}
+$('#copier-titre').addEventListener('click', () => copier($('#annonce-titre').textContent, 'Titre'));
+$('#copier-description').addEventListener('click', () => copier($('#annonce-description').textContent, 'Description'));
 
 function apercuMarge(zone, achat, vente, frais, vendu) {
   if (vente === null || !Number.isFinite(vente)) { zone.hidden = true; return; }
@@ -797,7 +956,16 @@ $('#form-article').addEventListener('submit', (e) => {
     frais: nombre('frais'),
     notes: f.notes.value.trim(),
     origine: f.origine.value,
+    etat: f.etat.value || null,
+    couleur: f.couleur.value.trim(),
+    matiere: f.matiere.value.trim(),
+    defauts: f.defauts.value.trim(),
+    mesures: articleDuFormulaire().mesures,
   });
+  // La phrase de fin vaut pour toutes les annonces (et se synchronise).
+  const phrase = f.phraseFin.value.trim();
+  const actuelle = donnees.reglages.phraseFin ? donnees.reglages.phraseFin.texte : PHRASE_FIN_DEFAUT;
+  if (phrase !== actuelle) donnees.reglages.phraseFin = { texte: phrase, maj: new Date().toISOString() };
   if (art.statut === 'vendu') {
     art.prixVente = nombre('prixVente');
     art.dateVente = f.dateVente.value || art.dateVente;

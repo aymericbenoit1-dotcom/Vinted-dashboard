@@ -115,6 +115,31 @@
             <small>Boost de l’annonce, port à ta charge…</small></label>
           <label>Notes<textarea name="notes" rows="2" placeholder="Défaut, idée de prix…"></textarea></label>
         </details>
+        <details class="bloc plus annonce" id="bloc-annonce">
+          <summary>Rédiger l’annonce Vinted</summary>
+          <input type="hidden" name="etat">
+          <div><span class="etiquette-champ">État</span><div class="puces-choix" id="choix-etat"></div></div>
+          <div class="duo">
+            <label>Couleur<input name="couleur" autocomplete="off" placeholder="ex. bleu marine"></label>
+            <label>Matière<input name="matiere" autocomplete="off" placeholder="ex. coton"></label>
+          </div>
+          <div><span class="etiquette-champ">Mesures à plat (cm)</span>
+            <div class="mesures">
+              <label>Longueur<input name="mLongueur" type="number" min="0" step="0.5" inputmode="decimal"></label>
+              <label>Largeur<input name="mLargeur" type="number" min="0" step="0.5" inputmode="decimal"></label>
+              <label>Manche<input name="mManche" type="number" min="0" step="0.5" inputmode="decimal"></label>
+              <label>Entrejambe<input name="mEntrejambe" type="number" min="0" step="0.5" inputmode="decimal"></label>
+            </div>
+          </div>
+          <label>Défauts à signaler<input name="defauts" autocomplete="off" placeholder="ex. une petite tache sur la manche"></label>
+          <div class="apercu-annonce">
+            <div class="apercu-tete"><span class="etiquette-champ">Titre</span><button type="button" class="secondaire petit" id="copier-titre">Copier</button></div>
+            <p id="annonce-titre"></p>
+            <div class="apercu-tete"><span class="etiquette-champ">Description</span><button type="button" class="secondaire petit" id="copier-description">Copier</button></div>
+            <p id="annonce-description"></p>
+          </div>
+          <label>Ta phrase de fin (pour toutes tes annonces)<textarea name="phraseFin" rows="2"></textarea></label>
+        </details>
         <button type="button" class="danger" id="supprimer-article" hidden>Supprimer cet article</button>
       </div>
       <footer class="feuille-pied">

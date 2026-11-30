@@ -377,3 +377,68 @@ export function objectifDuMois(articles, depenses, objectif, ref) {
     nbVentes: k.nbVentes,
   };
 }
+
+// ---------- Chiffres par jour, semaine, mois et au total ----------
+function ajouterJoursIso(iso, n) {
+  const [a, m, j] = iso.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, j + n)).toISOString().slice(0, 10);
+}
+
+/** Lundi de la semaine d'une date ISO. */
+export function lundiDe(iso) {
+  const [a, m, j] = iso.split('-').map(Number);
+  const jour = (new Date(Date.UTC(a, m - 1, j)).getUTCDay() + 6) % 7;
+  return ajouterJoursIso(iso, -jour);
+}
+
+/** Bilan d'une période : ventes, CA, marge, frais, bénéfice net. */
+export function bilanPeriode(articles, depenses, debut, fin) {
+  const p = { debut, fin };
+  const vendus = articles.filter((a) => a.statut === 'vendu' && dansPeriode(a.dateVente, p));
+  const ca = somme(vendus, (a) => a.prixVente);
+  const marge = somme(vendus, margeArticle);
+  const dep = somme(depenses.filter((d) => dansPeriode(d.date, p)), (d) => d.montant);
+  return { nbVentes: vendus.length, ca, marge, depenses: dep, beneficeNet: marge - dep };
+}
+
+/** Aujourd'hui, cette semaine (depuis lundi), ce mois, et depuis le début. */
+export function resumeTemporel(articles, depenses, ref) {
+  return {
+    jour: bilanPeriode(articles, depenses, ref, ref),
+    semaine: bilanPeriode(articles, depenses, lundiDe(ref), ref),
+    mois: bilanPeriode(articles, depenses, `${ref.slice(0, 7)}-01`, ref),
+    total: bilanPeriode(articles, depenses, null, ref),
+  };
+}
+
+/** Les `n` derniers jours, jusqu'à `ref` inclus. */
+export function serieJours(articles, depenses, ref, n = 14) {
+  return Array.from({ length: n }, (_, i) => {
+    const jour = ajouterJoursIso(ref, i - n + 1);
+    return { cle: jour, ...bilanPeriode(articles, depenses, jour, jour) };
+  });
+}
+
+/** Les `n` dernières semaines (du lundi au dimanche), la semaine en cours comprise. */
+export function serieSemaines(articles, depenses, ref, n = 12) {
+  const lundi = lundiDe(ref);
+  return Array.from({ length: n }, (_, i) => {
+    const debut = ajouterJoursIso(lundi, (i - n + 1) * 7);
+    return { cle: debut, ...bilanPeriode(articles, depenses, debut, ajouterJoursIso(debut, 6)) };
+  });
+}
+
+/** Cumul mois par mois depuis la première vente ou dépense. */
+export function serieCumulee(articles, depenses, ref) {
+  const dates = [...articles.filter((a) => a.statut === 'vendu').map((a) => a.dateVente), ...depenses.map((d) => d.date)].filter(Boolean).sort();
+  if (!dates.length) return [];
+  let ca = 0;
+  let benefice = 0;
+  let nb = 0;
+  return serieMensuelle(articles, depenses, moisEntre(dates[0], ref)).map((m) => {
+    ca += m.ca;
+    benefice += m.beneficeNet;
+    nb += m.nbVentes;
+    return { cle: m.mois, ca, beneficeNet: benefice, nbVentes: nb };
+  });
+}

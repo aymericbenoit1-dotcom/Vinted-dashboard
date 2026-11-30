@@ -128,3 +128,68 @@ export function barresHorizontales(conteneur, donnees, classe) {
     conteneur.appendChild(ligne);
   }
 }
+
+/**
+ * Courbes (cumul depuis le début). Mêmes données que `barresGroupees` :
+ * [{ etiquette, valeurs: [v1, v2…], detail }], series : [{ nom, classe }].
+ */
+export function courbes(conteneur, donnees, series, formatValeur) {
+  conteneur.innerHTML = '';
+  conteneur.classList.add('graphique');
+  if (donnees.length < 2) {
+    conteneur.innerHTML = '<p class="vide">Il faut au moins deux mois d’activité pour tracer le cumul.</p>';
+    return;
+  }
+  const L = Math.max(320, conteneur.clientWidth || 640);
+  const H = 240;
+  const marge = { haut: 14, droite: 12, bas: 28, gauche: 56 };
+  const toutes = donnees.flatMap((d) => d.valeurs);
+  const ticks = graduations(Math.min(0, ...toutes), Math.max(0, ...toutes));
+  const vMin = ticks[0];
+  const vMax = ticks[ticks.length - 1];
+  const hUtile = H - marge.haut - marge.bas;
+  const lUtile = L - marge.gauche - marge.droite;
+  const x = (i) => marge.gauche + (i / (donnees.length - 1)) * lUtile;
+  const y = (v) => marge.haut + ((vMax - v) / (vMax - vMin)) * hUtile;
+
+  const svg = el('svg', { viewBox: `0 0 ${L} ${H}`, width: '100%', height: H, role: 'img' }, conteneur);
+  const gGrille = el('g', { class: 'grille' }, svg);
+  for (const t of ticks) {
+    el('line', { x1: marge.gauche, x2: L - marge.droite, y1: y(t), y2: y(t), class: t === 0 ? 'zero' : '' }, gGrille);
+    const txt = el('text', { x: marge.gauche - 6, y: y(t) + 4, 'text-anchor': 'end', class: 'axe' }, gGrille);
+    txt.textContent = formatValeur(t, true);
+  }
+  series.forEach((serie, s) => {
+    const points = donnees.map((d, i) => `${x(i)},${y(d.valeurs[s])}`);
+    el('path', { d: `M${points.join(' L')} L${x(donnees.length - 1)},${y(0)} L${x(0)},${y(0)} Z`, class: `aire ${serie.classe}` }, svg);
+    el('path', { d: `M${points.join(' L')}`, class: `courbe ${serie.classe}` }, svg);
+    const dernier = donnees[donnees.length - 1];
+    el('circle', { cx: x(donnees.length - 1), cy: y(dernier.valeurs[s]), r: 4.5, class: `point ${serie.classe}` }, svg);
+  });
+  const pas = Math.ceil(donnees.length / Math.floor(lUtile / 50));
+  donnees.forEach((d, i) => {
+    if (i % pas === 0 || i === donnees.length - 1) {
+      const t = el('text', { x: x(i), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === donnees.length - 1 ? 'end' : 'middle', class: 'axe' }, svg);
+      t.textContent = d.etiquette;
+    }
+  });
+  // Survol : une bande par point.
+  const tip = infobulle(conteneur);
+  const ligne = el('line', { y1: marge.haut, y2: marge.haut + hUtile, class: 'repere', style: 'display:none' }, svg);
+  const largeurBande = lUtile / Math.max(1, donnees.length - 1);
+  donnees.forEach((d, i) => {
+    const zone = el('rect', { x: x(i) - largeurBande / 2, y: marge.haut, width: largeurBande, height: hUtile, class: 'zone-survol', tabindex: 0 }, svg);
+    const montrer = () => {
+      ligne.setAttribute('x1', x(i));
+      ligne.setAttribute('x2', x(i));
+      ligne.style.display = '';
+      const echelle = conteneur.clientWidth / L;
+      tip.montrer(d.detail, x(i) * echelle, y(Math.max(...d.valeurs)) * echelle);
+    };
+    const cacher = () => { tip.cacher(); ligne.style.display = 'none'; };
+    zone.addEventListener('pointerenter', montrer);
+    zone.addEventListener('pointerleave', cacher);
+    zone.addEventListener('focus', montrer);
+    zone.addEventListener('blur', cacher);
+  });
+}
