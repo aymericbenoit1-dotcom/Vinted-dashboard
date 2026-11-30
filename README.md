@@ -30,6 +30,10 @@ le même code GitHub. Installation : coller `widgets/installer-scriptable.js`
 dans un nouveau script Scriptable et l'exécuter (relancer pour mettre à jour).
 Paramètre du widget : `rose`, `violet`, `vert`, `bleu` ou `ambre`.
 
+`widgets/shadow-widget.js` : le widget de l'application Shadow (dépôt Muscu),
+qui lit le résumé `shadow-widget.json` que Shadow dépose quand on active son
+widget (Profil › Moi › Widget). Même code GitHub possible.
+
 ## Lancer
 
 Aucune installation, aucune dépendance. Il faut juste servir le dossier
