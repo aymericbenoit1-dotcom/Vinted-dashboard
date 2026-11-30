@@ -254,3 +254,31 @@ test('objectifs mois par mois : migration, reprise, historique, synchro', () => 
   assert.equal(r.donnees.reglages.objectifs['2026-11'].montant, 50);
   assert.equal(r.donnees.reglages.objectifs['2026-10'].montant, 20);
 });
+
+import { aEnvoyer } from '../js/notifications.js';
+
+test('notifications : premier passage silencieux, puis seulement le nouveau', () => {
+  const now = new Date(2026, 10, 30, 14, 0); // lundi 30 novembre 2026
+  const d = {
+    articles: [
+      { id: 'a', titre: 'Veste', statut: 'en_vente', dateMiseEnLigne: '2026-09-20' },
+      { id: 'b', titre: 'Jean', statut: 'vendu', prixAchat: 8, prixVente: 30, dateVente: '2026-11-30' },
+    ],
+    depenses: [],
+    reglages: { objectifs: { '2026-11': { type: 'benefice', montant: 40 } } },
+  };
+  const p1 = aEnvoyer(d, null, {}, now);
+  assert.equal(p1.notifications.length, 0);
+  d.articles.push({ id: 'c', titre: 'Robe', statut: 'vendu', prixAchat: 5, prixVente: 25, dateVente: '2026-11-30' });
+  d.articles.push({ id: 'e', titre: 'Sac', statut: 'en_vente', dateMiseEnLigne: '2026-09-25' });
+  const p2 = aEnvoyer(d, p1.memoire, {}, now);
+  const titres = p2.notifications.map((x) => x.titre);
+  assert.ok(titres.includes('🎯 : Objectif de novembre atteint'), titres.join(' | '));
+  const relance = p2.notifications.find((x) => x.type === 'annonces');
+  assert.equal(relance.titre, '🔴 : Annonce à relancer');
+  assert.ok(relance.corps.startsWith('« Sac »'));
+  assert.equal(aEnvoyer(d, p2.memoire, {}, now).notifications.length, 0);
+  // Types coupés : rien.
+  const d2 = { ...d, articles: [...d.articles, { id: 'f', titre: 'Pull', statut: 'en_vente', dateMiseEnLigne: '2026-09-01' }] };
+  assert.equal(aEnvoyer(d2, p2.memoire, { annonces: true }, now).notifications.length, 0);
+});

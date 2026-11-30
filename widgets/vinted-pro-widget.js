@@ -88,7 +88,11 @@ async function chargerDonnees() {
     if (f.truncated) texte = await new Request(f.raw_url).loadString();
     const donnees = JSON.parse(texte);
     fm.writeString(chemin, JSON.stringify({ le: new Date().toISOString(), donnees }));
-    return { donnees, le: new Date() };
+    // Si les notifications de l'application sont activées (au nom de Vinted Pro),
+    // le widget n'envoie plus les siennes : pas de doublon.
+    const push = gist.files['vinted-pro-push.json'];
+    const pushActif = !!(push && /"endpoint"/.test(push.content || ''));
+    return { donnees, le: new Date(), pushActif };
   } catch (e) {
     if (fm.fileExists(chemin)) {
       const c = JSON.parse(fm.readString(chemin));
@@ -560,7 +564,7 @@ async function construire(taille) {
   else {
     const k = calculer(r.donnees);
     // Les notifications ne partent qu'avec des données fraîches.
-    if (!r.horsLigne) {
+    if (!r.horsLigne && !r.pushActif) {
       try { await notifier(r.donnees); } catch (e) { /* une notification ratée ne casse pas le widget */ }
     }
     const h = `${pad(r.le.getHours())}:${pad(r.le.getMinutes())}`;

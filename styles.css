@@ -655,3 +655,14 @@ form.objectif { cursor: default; gap: 12px; }
 .mois-objectif .jauge { margin: 0; height: 6px; }
 .mois-objectif-texte { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .mois-total { border-bottom: 0; border-top: 1px solid var(--bordure-forte); margin-top: 2px; }
+
+/* ---------- Notifications ---------- */
+.etape-tache { border: 1px dashed var(--bordure-forte); border-radius: 14px; padding: 12px; margin: 12px 0; display: flex; flex-direction: column; gap: 4px; }
+.etape-tache.faite { border-style: solid; border-color: color-mix(in srgb, #3ccf6e 45%, var(--bordure)); }
+.types-notifs { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ligne-interrupteur { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; background: var(--surface-2); border: 1px solid var(--bordure); border-radius: 12px; padding: 10px 12px; color: var(--texte); font-weight: 600; text-align: left; }
+.interrupteur { width: 42px; height: 24px; border-radius: 99px; background: var(--bordure-forte); position: relative; flex: none; transition: background-color .2s; }
+.interrupteur::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.ligne-interrupteur[aria-pressed="true"] .interrupteur { background: var(--accent); }
+.ligne-interrupteur[aria-pressed="true"] .interrupteur::after { transform: translateX(18px); }
+.etat-ligne { margin: 6px 0; }

@@ -1,7 +1,7 @@
 // Service worker : met l'application en cache pour qu'elle s'ouvre et fonctionne
 // sans connexion. Les données, elles, restent dans le navigateur (localStorage).
 // À chaque modification des fichiers, augmenter VERSION pour forcer la mise à jour.
-const VERSION = 'v12';
+const VERSION = 'v13';
 const CACHE = `vinted-dashboard-${VERSION}`;
 const FICHIERS = [
   './',
@@ -13,6 +13,7 @@ const FICHIERS = [
   'js/sync.js',
   'js/animations.js',
   'js/annonce.js',
+  'js/notifications.js',
   'js/calculs.js',
   'js/csv.js',
   'js/exemple.js',
@@ -58,4 +59,26 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))),
   );
+});
+
+// Notifications envoyées par la tâche GitHub (notifications/envoyer.mjs).
+self.addEventListener('push', (e) => {
+  let donnees = {};
+  try { donnees = e.data ? e.data.json() : {}; } catch { donnees = { corps: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(donnees.titre || 'Vinted Pro', {
+    body: donnees.corps || '',
+    icon: 'icones/icone-192.png',
+    badge: 'icones/icone-192.png',
+    data: { url: './' },
+  }));
+});
+
+// Un toucher sur la notification ouvre l'application (ou la ramène devant).
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const fenetres = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (fenetres.length) return fenetres[0].focus();
+    return self.clients.openWindow('./');
+  })());
 });

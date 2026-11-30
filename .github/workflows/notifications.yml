@@ -1,0 +1,49 @@
+# Notifications de Vinted Pro : toutes les 15 minutes, on regarde s'il y a
+# du nouveau (objectif, annonces qui dorment, bilans…) et on prévient le
+# téléphone. Ne fait rien tant que le secret GIST_TOKEN n'existe pas.
+# Lancement à la main (Actions › Notifications › Run workflow) : envoie une
+# notification de test.
+name: Notifications
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: notifications
+  cancel-in-progress: false
+
+jobs:
+  envoyer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TZ: Europe/Paris
+      GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            js/notifications.js
+            notifications
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer web-push
+        if: env.GIST_TOKEN != ''
+        run: npm install --no-save --no-audit --no-fund web-push@3.6.7
+      - name: Envoyer
+        if: env.GIST_TOKEN != ''
+        run: node notifications/envoyer.mjs ${{ github.event_name == 'workflow_dispatch' && '--test' || '' }}
+      # GitHub met en pause les tâches planifiées d'un dépôt public resté
+      # 60 jours sans modification : on la réactive à chaque passage.
+      - name: Rester active
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/notifications.yml/enable" || true

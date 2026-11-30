@@ -22,6 +22,19 @@ a été acheté pour revendre, et ce que c'est devenu) · Bilan · Synchro & don
 Une erreur ? Corbeille sur la carte, ou « Supprimer » / « Annuler la vente »
 dans la fiche de l'article.
 
+## Notifications (au nom de Vinted Pro)
+
+- L'application s'abonne aux notifications (Web Push, iOS 16.4+, application
+  installée sur l'écran d'accueil) et range l'abonnement dans le Gist privé
+  (`vinted-pro-push.json`), avec les clés d'envoi qu'elle crée elle-même.
+- La tâche `.github/workflows/notifications.yml` tourne toutes les 15 minutes
+  sur GitHub Actions : `notifications/envoyer.mjs` lit le Gist avec le secret
+  **GIST_TOKEN**, décide quoi envoyer (`js/notifications.js`, pur et testé) et
+  mémorise ce qui est parti (`vinted-pro-notifs-etat.json`). Sans ce secret,
+  elle ne fait rien. Lancée à la main, elle envoie une notification de test.
+- Une copie de l'application (fork) a sa propre tâche : chacun met son propre
+  secret, ses notifications ne concernent que ses données.
+
 ## Widget iPhone (Scriptable)
 
 `widgets/vinted-pro-widget.js` : widget pour l'application gratuite
@@ -30,8 +43,8 @@ le même code GitHub. Installation : coller `widgets/installer-scriptable.js`
 dans un nouveau script Scriptable et l'exécuter (relancer pour mettre à jour).
 Paramètre du widget : `rose`, `violet`, `vert`, `bleu` ou `ambre`.
 
-Le widget envoie aussi les **notifications** (Scriptable, à chaque
-rafraîchissement) : objectif atteint, presque atteint ou en retard, annonces à
+Tant que les notifications de l'application ne sont pas activées, le widget
+envoie les siennes (au nom de Scriptable, à chaque rafraîchissement) : objectif atteint, presque atteint ou en retard, annonces à
 surveiller (30 j) ou à relancer (60 j), bilan de la semaine et du mois, record
 battu, une semaine sans activité. Chacune une seule fois, à toute heure, réglables dans le menu du script (« Notifications »).
 
