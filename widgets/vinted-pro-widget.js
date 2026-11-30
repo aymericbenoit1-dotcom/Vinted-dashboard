@@ -244,7 +244,8 @@ function dessinerBarres(six, largeur, hauteur) {
 function pastille(pile, etiquette, valeur, accent) {
   const s = pile.addStack();
   s.layoutVertically();
-  s.setPadding(6, 9, 6, 9);
+  s.setPadding(6, 12, 6, 12);
+  s.size = new Size(92, 0); // largeur égale, hauteur libre
   s.cornerRadius = 11;
   // Un contour plutôt qu'un fond : en mode « teinté » d'iOS, un fond plein
   // devient un bloc uni qui cache le texte.
@@ -323,10 +324,12 @@ function widgetMoyen(k, info) {
   const img = corps.addImage(dessinerBarres(k.six, 128, 58));
   img.imageSize = new Size(128, 58);
   w.addSpacer();
+  // Les trois pastilles occupent toute la largeur.
   const bas = w.addStack();
-  bas.spacing = 6;
   pastille(bas, 'EN VENTE', String(k.enVente), true);
+  bas.addSpacer();
   pastille(bas, 'VALEUR', euros(k.valeurEnVente), false);
+  bas.addSpacer();
   pastille(bas, `CA ${MOIS_COURT[new Date().getMonth()].toUpperCase()}`, euros(k.ceMois.ca), false);
   return w;
 }
