@@ -8,7 +8,7 @@
 
 export const TYPES = ['articles', 'achats', 'depenses'];
 export const FICHIER_GIST = 'vinted-pro.json';
-const REGLAGES_DATES = ['objectif', 'phraseFin'];
+const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp'];
 
 const empreinte = (rec) => {
   const { maj, ...reste } = rec;
@@ -158,21 +158,4 @@ export async function lireGist(jeton, id) {
 
 export async function ecrireGist(jeton, id, contenu) {
   await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_GIST]: { content: contenu } } }) });
-}
-
-// ---------- Fichiers annexes du Gist (notifications) ----------
-export const FICHIER_PUSH = 'vinted-pro-push.json';
-export const FICHIER_ETAT_NOTIFS = 'vinted-pro-notifs-etat.json';
-
-/** Lit un fichier JSON annexe du Gist (null s'il n'existe pas). */
-export async function lireFichier(jeton, id, nom) {
-  const g = await api(jeton, `/gists/${id}`);
-  const f = g.files && g.files[nom];
-  if (!f) return null;
-  const texte = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
-  return JSON.parse(texte || 'null');
-}
-
-export async function ecrireFichier(jeton, id, nom, valeur) {
-  await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [nom]: { content: JSON.stringify(valeur) } } }) });
 }

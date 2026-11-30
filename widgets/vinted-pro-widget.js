@@ -91,8 +91,7 @@ async function chargerDonnees() {
     fm.writeString(chemin, JSON.stringify({ le: new Date().toISOString(), donnees }));
     // Si les notifications de l'application sont activées (au nom de Resold),
     // le widget n'envoie plus les siennes : pas de doublon.
-    const push = gist.files['vinted-pro-push.json'];
-    const pushActif = !!(push && /"endpoint"/.test(push.content || ''));
+    const pushActif = !!(donnees.reglages && donnees.reglages.notifsApp && donnees.reglages.notifsApp.actif);
     return { donnees, le: new Date(), pushActif };
   } catch (e) {
     if (fm.fileExists(chemin)) {

@@ -1,0 +1,15 @@
+// Serveur de notifications de Resold : Cloudflare Workers, offre gratuite.
+// Rien d'autre à créer : le stockage (Durable Object SQLite) naît au déploiement.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "resold-notifs",
+  "main": "src/index.js",
+  "compatibility_date": "2025-11-01",
+  "durable_objects": {
+    "bindings": [{ "name": "CENTRAL", "class_name": "Central" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Central"] }],
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": { "SUJET": "https://aymericbenoit1-dotcom.github.io/Vinted-dashboard/" },
+  "observability": { "enabled": false }
+}

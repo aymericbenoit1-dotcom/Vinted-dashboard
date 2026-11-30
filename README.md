@@ -24,16 +24,24 @@ dans la fiche de l'article.
 
 ## Notifications (au nom de Resold)
 
-- L'application s'abonne aux notifications (Web Push, iOS 16.4+, application
-  installée sur l'écran d'accueil) et range l'abonnement dans le Gist privé
-  (`vinted-pro-push.json`), avec les clés d'envoi qu'elle crée elle-même.
-- La tâche `.github/workflows/notifications.yml` tourne toutes les 15 minutes
-  sur GitHub Actions : `notifications/envoyer.mjs` lit le Gist avec le secret
-  **GIST_TOKEN**, décide quoi envoyer (`js/notifications.js`, pur et testé) et
-  mémorise ce qui est parti (`vinted-pro-notifs-etat.json`). Sans ce secret,
-  elle ne fait rien. Lancée à la main, elle envoie une notification de test.
-- Une copie de l'application (fork) a sa propre tâche : chacun met son propre
-  secret, ses notifications ne concernent que ses données.
+- L'application calcule elle-même le **planning** des notifications
+  (`js/notifications.js`, pur et testé) à chaque enregistrement : objectif,
+  annonces à 30 et 60 jours, bilans, record, inactivité.
+- Le **serveur** `serveur-notifs/` (Cloudflare Worker gratuit, stockage
+  Durable Object SQLite, passage chaque minute) reçoit ce planning et envoie
+  chaque message à l'heure dite par Web Push (chiffrement RFC 8291 et
+  signature VAPID RFC 8292 faits main avec WebCrypto, `src/webpush.js`).
+  Il ne voit aucune donnée de vente, et aucun compte n'est nécessaire.
+- Son adresse va dans `js/config.js` (`SERVEUR_NOTIFS`).
+- Pour l'utilisateur : « Activer les notifications » dans Synchro & données,
+  depuis l'application installée sur l'écran d'accueil (iOS 16.4 et plus).
+
+### Déployer le serveur (une fois)
+
+Cloudflare › Workers & Pages › Create › Import a repository › ce dépôt, avec
+`serveur-notifs` comme dossier racine. Le stockage et la tâche de chaque
+minute sont créés au déploiement. Test en local : `npm install` puis
+`npx wrangler dev` dans `serveur-notifs/`.
 
 ## Widget iPhone (Scriptable)
 

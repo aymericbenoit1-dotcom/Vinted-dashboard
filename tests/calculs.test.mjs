@@ -255,30 +255,36 @@ test('objectifs mois par mois : migration, reprise, historique, synchro', () => 
   assert.equal(r.donnees.reglages.objectifs['2026-10'].montant, 20);
 });
 
-import { aEnvoyer } from '../js/notifications.js';
+import { planning } from '../js/notifications.js';
 
-test('notifications : premier passage silencieux, puis seulement le nouveau', () => {
-  const now = new Date(2026, 10, 30, 14, 0); // lundi 30 novembre 2026
+test('notifications : le planning', () => {
+  const maintenant = new Date(2026, 10, 30, 14, 0); // lundi 30 novembre 2026, 14 h
+  const t = maintenant.getTime();
   const d = {
     articles: [
-      { id: 'a', titre: 'Veste', statut: 'en_vente', dateMiseEnLigne: '2026-09-20' },
+      { id: 'a', titre: 'Veste', statut: 'en_vente', dateMiseEnLigne: '2026-11-10' },
+      { id: 'g', titre: 'Pull', statut: 'en_vente', dateMiseEnLigne: '2026-11-10' },
       { id: 'b', titre: 'Jean', statut: 'vendu', prixAchat: 8, prixVente: 30, dateVente: '2026-11-30' },
+      { id: 'c', titre: 'Robe', statut: 'vendu', prixAchat: 5, prixVente: 25, dateVente: '2026-11-30' },
+      { id: 'v', titre: 'Vieux', statut: 'en_vente', dateMiseEnLigne: '2026-08-01' },
     ],
     depenses: [],
     reglages: { objectifs: { '2026-11': { type: 'benefice', montant: 40 } } },
   };
-  const p1 = aEnvoyer(d, null, {}, now);
-  assert.equal(p1.notifications.length, 0);
-  d.articles.push({ id: 'c', titre: 'Robe', statut: 'vendu', prixAchat: 5, prixVente: 25, dateVente: '2026-11-30' });
-  d.articles.push({ id: 'e', titre: 'Sac', statut: 'en_vente', dateMiseEnLigne: '2026-09-25' });
-  const p2 = aEnvoyer(d, p1.memoire, {}, now);
-  const titres = p2.notifications.map((x) => x.titre);
-  assert.ok(titres.includes('🎯 : Objectif de novembre atteint'), titres.join(' | '));
-  const relance = p2.notifications.find((x) => x.type === 'annonces');
-  assert.equal(relance.titre, '🔴 : Annonce à relancer');
-  assert.ok(relance.corps.startsWith('« Sac »'));
-  assert.equal(aEnvoyer(d, p2.memoire, {}, now).notifications.length, 0);
-  // Types coupés : rien.
-  const d2 = { ...d, articles: [...d.articles, { id: 'f', titre: 'Pull', statut: 'en_vente', dateMiseEnLigne: '2026-09-01' }] };
-  assert.equal(aEnvoyer(d2, p2.memoire, { annonces: true }, now).notifications.length, 0);
+  const p = planning(d, { maintenant, depuis: t });
+  const par = Object.fromEntries(p.map((x) => [x.cle.split('-').slice(0, 2).join('-'), x]));
+  assert.equal(par['objectif-atteint'].titre, '🎯 : Objectif de novembre atteint');
+  assert.equal(par['objectif-atteint'].quand, t);
+  const surv = p.find((x) => x.cle.startsWith('surveiller-'));
+  assert.equal(surv.titre, '🟡 : 2 annonces à surveiller');
+  assert.equal(new Date(surv.quand).getDate(), 10); // 10 décembre
+  assert.equal(new Date(surv.quand).getHours(), 10);
+  assert.ok(!p.some((x) => x.corps.includes('Vieux')), 'pas d’avalanche : les caps passés avant l’activation sont ignorés');
+  const sem = p.find((x) => x.cle.startsWith('semaine-'));
+  assert.equal(new Date(sem.quand).getDate(), 7); // lundi 7 décembre, 9 h
+  const bilanMois = p.find((x) => x.cle === 'mois-2026-11');
+  assert.equal(new Date(bilanMois.quand).getMonth(), 11);
+  assert.ok(bilanMois.corps.includes('Objectif atteint. Pense à fixer ton objectif du mois.'));
+  assert.ok(p.find((x) => x.cle === 'activite-2026-11-30'));
+  assert.equal(planning(d, { maintenant, depuis: t, coupes: { annonces: true, objectif: true, bilans: true, activite: true } }).length, 0);
 });

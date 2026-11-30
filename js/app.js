@@ -6,8 +6,9 @@ import { barresGroupees, barresHorizontales, courbes } from './graphiques.js';
 import { donneesExemple, TITRES_EXEMPLE, LIBELLES_EXEMPLE } from './exemple.js';
 import { icone } from './icones.js';
 import { totalAchat, repartir, statsAchat, syntheseAchats, SOURCES, assurerAchats } from './achats.js';
-import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist, lireFichier, ecrireFichier, FICHIER_PUSH, FICHIER_ETAT_NOTIFS } from './sync.js';
-import { TYPES_NOTIFS } from './notifications.js';
+import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist } from './sync.js';
+import { TYPES_NOTIFS, planning } from './notifications.js';
+import { SERVEUR_NOTIFS } from './config.js';
 import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
 import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce } from './annonce.js';
 
@@ -58,6 +59,7 @@ function sauver() {
   if (!donnees.exemple) ecrireLocal(CLE_MODIF, new Date().toISOString());
   photo = instantane(donnees);
   planifierSync();
+  planifierNotifs();
   if (!enregistrer(donnees)) {
     alert("Impossible d'enregistrer dans ce navigateur (stockage plein ou bloqué). Exporte une sauvegarde JSON tout de suite.");
   }
@@ -1410,6 +1412,7 @@ async function synchroniser({ manuel = false } = {}) {
     if (changeLocal) {
       Object.assign(donnees, fusion);
       C.migrerObjectifs(donnees.reglages, ref());
+      planifierNotifs();
       assurerAchats(donnees, nouvelId);
       photo = instantane(donnees);
       enregistrer(donnees);
@@ -1521,35 +1524,51 @@ window.addEventListener('online', () => synchroniser());
 setInterval(() => { if (document.visibilityState === 'visible') synchroniser(); }, 120000);
 
 // ---------- Notifications sur le téléphone ----------
-// L'application s'abonne (Web Push) et range l'abonnement dans le Gist ; une
-// tâche GitHub (notifications/envoyer.mjs) vérifie les chiffres toutes les
-// 15 minutes et envoie au nom de Resold. Les clés d'envoi (VAPID) sont
-// créées ici, une fois, et gardées dans le Gist privé.
-const CLE_ENDPOINT = 'vinted-dashboard:push-endpoint';
-const b64u = (octets) => btoa(String.fromCharCode(...new Uint8Array(octets))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// L'application s'abonne (Web Push) auprès du serveur de notifications
+// (serveur-notifs/, Cloudflare) et lui envoie, à chaque enregistrement, le
+// planning des messages à venir (js/notifications.js). Le serveur ne voit
+// aucune donnée : seulement ces messages datés, qu'il envoie à l'heure dite.
+const CLE_NOTIFS = 'resold:notifs'; // { id, secret, depuis, coupes } sur cet appareil
+const etatNotifs = { occupe: false, message: '' };
 const deB64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (t.length % 4)) % 4)), (c) => c.charCodeAt(0));
-
-/** Le dépôt GitHub qui héberge cette copie de l'application (pour le lien vers ses réglages). */
-function depotGithub() {
-  const [compte] = location.hostname.split('.');
-  const depot = location.pathname.split('/').filter(Boolean)[0];
-  return location.hostname.endsWith('github.io') && depot ? `https://github.com/${compte}/${depot}` : null;
-}
-
 const estInstallee = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
-const etatNotifs = { push: null, etatTache: null, charge: false, occupe: false, message: '' };
 
-async function chargerNotifs() {
-  const config = configSync();
-  if (!config.jeton || !config.gistId) return;
-  try {
-    etatNotifs.push = await lireFichier(config.jeton, config.gistId, FICHIER_PUSH);
-    etatNotifs.etatTache = await lireFichier(config.jeton, config.gistId, FICHIER_ETAT_NOTIFS);
-  } catch (e) {
-    etatNotifs.message = e.message;
-  }
-  etatNotifs.charge = true;
+function configNotifs() {
+  try { return JSON.parse(lireLocal(CLE_NOTIFS)) || null; } catch { return null; }
+}
+const ecrireConfigNotifs = (c) => ecrireLocal(CLE_NOTIFS, c ? JSON.stringify(c) : '');
+
+async function appelNotifs(chemin, options = {}) {
+  const c = configNotifs();
+  const rep = await fetch(`${SERVEUR_NOTIFS}${chemin}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(c ? { Authorization: `Bearer ${c.secret}` } : {}) },
+  });
+  if (rep.status === 401) { ecrireConfigNotifs(null); throw new Error('Abonnement inconnu du serveur : réactive les notifications.'); }
+  if (!rep.ok) throw new Error(`Le serveur de notifications a répondu ${rep.status}.`);
+  return rep.json();
+}
+
+/** Envoie le planning à jour (quelques secondes après la dernière modification). */
+function planifierNotifs() {
+  clearTimeout(planifierNotifs.minuteur);
+  planifierNotifs.minuteur = setTimeout(async () => {
+    const c = configNotifs();
+    if (!c || !SERVEUR_NOTIFS || donnees.exemple) return;
+    try {
+      const notifications = planning(donnees, { maintenant: new Date(), depuis: c.depuis, coupes: c.coupes || {} });
+      await appelNotifs(`/abonnements/${c.id}/planning`, { method: 'PUT', body: JSON.stringify({ notifications }) });
+    } catch (e) {
+      console.warn('Planning des notifications non envoyé', e);
+    }
+  }, 2000);
+}
+
+/** Dit aux autres appareils (et au widget) que les notifications passent par l'application. */
+function marquerNotifsApp(actif) {
+  donnees.reglages.notifsApp = { actif, maj: new Date().toISOString() };
+  sauver();
 }
 
 async function activerNotifs() {
@@ -1560,32 +1579,18 @@ async function activerNotifs() {
     // La demande d'autorisation doit partir tout de suite après le toucher.
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') throw new Error('Notifications refusées. Autorise-les dans Réglages › Notifications › Resold.');
-    const config = configSync();
-    const push = (await lireFichier(config.jeton, config.gistId, FICHIER_PUSH)) || { abonnements: [], coupes: {} };
-    if (!push.vapid) {
-      const paire = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
-      push.vapid = {
-        publicKey: b64u(await crypto.subtle.exportKey('raw', paire.publicKey)),
-        privateKey: (await crypto.subtle.exportKey('jwk', paire.privateKey)).d,
-      };
-    }
-    push.sujet = location.origin + location.pathname;
+    const { publicKey } = await appelNotifs('/cle');
     const reg = await navigator.serviceWorker.ready;
     let abo = await reg.pushManager.getSubscription();
-    if (abo && abo.options && abo.options.applicationServerKey && b64u(abo.options.applicationServerKey) !== push.vapid.publicKey) {
-      await abo.unsubscribe();
-      abo = null;
-    }
-    if (!abo) abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64u(push.vapid.publicKey) });
-    const json = abo.toJSON();
+    if (abo) await abo.unsubscribe(); // repartir propre, avec la clé du serveur
+    abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64u(publicKey) });
     const appareil = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'Ordinateur';
-    push.abonnements = (push.abonnements || []).filter((a) => a.endpoint !== json.endpoint);
-    push.abonnements.push({ endpoint: json.endpoint, keys: json.keys, appareil, depuis: new Date().toISOString() });
-    push.coupes = push.coupes || {};
-    await ecrireFichier(config.jeton, config.gistId, FICHIER_PUSH, push);
-    ecrireLocal(CLE_ENDPOINT, json.endpoint);
-    etatNotifs.push = push;
-    toast('Notifications activées sur cet appareil');
+    const { id, secret } = await appelNotifs('/abonnements', { method: 'POST', body: JSON.stringify({ abonnement: abo.toJSON(), appareil }) });
+    ecrireConfigNotifs({ id, secret, depuis: Date.now(), coupes: {} });
+    await appelNotifs(`/abonnements/${id}/test`, { method: 'POST' });
+    marquerNotifsApp(true);
+    planifierNotifs();
+    toast('Notifications activées');
   } catch (e) {
     etatNotifs.message = e.message || 'Activation impossible';
   }
@@ -1595,42 +1600,41 @@ async function activerNotifs() {
 
 async function desactiverNotifs() {
   if (!confirm('Ne plus recevoir les notifications sur cet appareil ?')) return;
-  etatNotifs.occupe = true;
-  rendreCarteNotifs();
+  const c = configNotifs();
   try {
-    const reg = await navigator.serviceWorker.ready;
-    const abo = await reg.pushManager.getSubscription();
-    const endpoint = (abo && abo.endpoint) || lireLocal(CLE_ENDPOINT);
+    if (c) await appelNotifs(`/abonnements/${c.id}`, { method: 'DELETE' });
+    const abo = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
     if (abo) await abo.unsubscribe();
-    const config = configSync();
-    const push = (await lireFichier(config.jeton, config.gistId, FICHIER_PUSH)) || {};
-    push.abonnements = (push.abonnements || []).filter((a) => a.endpoint !== endpoint);
-    await ecrireFichier(config.jeton, config.gistId, FICHIER_PUSH, push);
-    etatNotifs.push = push;
-    ecrireLocal(CLE_ENDPOINT, '');
-  } catch (e) {
-    etatNotifs.message = e.message;
-  }
-  etatNotifs.occupe = false;
+  } catch { /* le serveur oubliera de lui-même un abonnement révoqué */ }
+  ecrireConfigNotifs(null);
+  marquerNotifsApp(false);
   rendreCarteNotifs();
 }
 
-async function basculerTypeNotif(type) {
-  const config = configSync();
-  const push = etatNotifs.push || {};
-  push.coupes = { ...(push.coupes || {}), [type]: !(push.coupes && push.coupes[type]) };
-  etatNotifs.push = push;
+function basculerTypeNotif(type) {
+  const c = configNotifs();
+  if (!c) return;
+  c.coupes = { ...(c.coupes || {}), [type]: !(c.coupes && c.coupes[type]) };
+  ecrireConfigNotifs(c);
+  planifierNotifs();
   rendreCarteNotifs();
-  try { await ecrireFichier(config.jeton, config.gistId, FICHIER_PUSH, push); } catch (e) { toast(e.message); }
+}
+
+async function testerNotifs() {
+  const c = configNotifs();
+  if (!c) return;
+  try {
+    await appelNotifs(`/abonnements/${c.id}/test`, { method: 'POST' });
+    toast('Notification de test envoyée');
+  } catch (e) { toast(e.message); }
 }
 
 function rendreCarteNotifs() {
   const zone = $('#carte-notifs');
   if (!zone) return;
-  const config = configSync();
-  const titre = '<h2>Notifications</h2>';
-  if (!config.jeton || !config.gistId) {
-    zone.innerHTML = `${titre}<p class="note">Active d’abord la synchronisation ci-dessus : les notifications s’appuient dessus.</p>`;
+  const titre = '<h2>Notifications</h2><p>Au nom de <strong>Resold</strong> : objectif atteint, annonces qui dorment, bilans de la semaine et du mois, records…</p>';
+  if (!SERVEUR_NOTIFS) {
+    zone.innerHTML = `${titre}<p class="note">Le serveur de notifications n’est pas encore branché.</p>`;
     return;
   }
   if (!pushPossible()) {
@@ -1641,46 +1645,27 @@ function rendreCarteNotifs() {
     zone.innerHTML = `${titre}<p class="note">Sur iPhone, les notifications ne marchent que depuis l’application installée : ouvre Resold par son icône sur l’écran d’accueil.</p>`;
     return;
   }
-  if (!etatNotifs.charge) {
-    zone.innerHTML = `${titre}<p class="note">Chargement…</p>`;
-    chargerNotifs().then(rendreCarteNotifs);
-    return;
-  }
-  const push = etatNotifs.push || {};
-  const monEndpoint = lireLocal(CLE_ENDPOINT);
-  const abonne = !!monEndpoint && (push.abonnements || []).some((a) => a.endpoint === monEndpoint);
-  const passage = etatNotifs.etatTache && etatNotifs.etatTache.dernierPassage;
-  const tacheActive = passage && heuresDepuis(passage) < 2;
-  const depot = depotGithub();
-  const coupes = push.coupes || {};
-
+  const c = configNotifs();
+  const coupes = (c && c.coupes) || {};
   zone.innerHTML = `${titre}
-    <p>Des notifications au nom de <strong>Resold</strong> : objectif atteint, annonces qui dorment, bilans de la semaine et du mois, records…</p>
-    ${abonne
-      ? `<p class="etat-ligne"><span class="etat-sync ok"><span class="point"></span>Activées sur cet appareil</span></p>`
-      : `<button type="button" class="principal" id="activer-notifs" ${etatNotifs.occupe ? 'disabled' : ''}>🔔 Activer sur cet appareil</button>`}
-    ${(push.abonnements || []).length ? `<p class="note">Appareils abonnés : ${push.abonnements.map((a) => a.appareil).join(', ')}.</p>` : ''}
-    <div class="etape-tache ${tacheActive ? 'faite' : ''}">
-      <strong>${tacheActive ? '✅ Envoi automatique en marche' : '⚙️ Dernière étape, une seule fois : l’envoi automatique'}</strong>
-      ${tacheActive
-        ? `<span class="note">Dernière vérification ${depuis(passage)}. Elle a lieu environ toutes les 15 minutes.</span>`
-        : `<ol class="etapes">
-            <li>Ouvre ${depot ? `<a href="${depot}/settings/secrets/actions/new" target="_blank" rel="noopener">cette page de ton dépôt GitHub</a>` : 'les réglages de ton dépôt GitHub (Settings › Secrets and variables › Actions)'}.</li>
-            <li>Dans <strong>Name</strong>, écris <code>GIST_TOKEN</code>.</li>
-            <li>Dans <strong>Secret</strong>, colle ton code <code>ghp_…</code> (le même que pour la synchro), puis <strong>Add secret</strong>.</li>
-            <li>Pour vérifier : ${depot ? `<a href="${depot}/actions/workflows/notifications.yml" target="_blank" rel="noopener">onglet Actions › Notifications</a>` : 'onglet Actions › Notifications'} › <strong>Run workflow</strong> : une notification de test arrive.</li>
-          </ol>`}
-    </div>
-    ${abonne ? `<div class="types-notifs">
-      <span class="etiquette-champ">Ce que tu reçois (pour tous tes appareils)</span>
-      ${Object.entries(TYPES_NOTIFS).map(([t, l]) => `<button type="button" class="ligne-interrupteur" data-type-notif="${t}" aria-pressed="${!coupes[t]}"><span>${l}</span><span class="interrupteur"></span></button>`).join('')}
-      <button type="button" class="bouton-texte danger-texte" id="desactiver-notifs">Ne plus recevoir sur cet appareil</button>
-    </div>` : ''}
-    ${etatNotifs.message ? `<p class="negatif note">${esc(etatNotifs.message)}</p>` : ''}`;
+    ${c
+      ? `<p class="etat-ligne"><span class="etat-sync ok"><span class="point"></span>Activées sur cet appareil</span></p>
+        <div class="types-notifs">
+          ${Object.entries(TYPES_NOTIFS).map(([t, l]) => `<button type="button" class="ligne-interrupteur" data-type-notif="${t}" aria-pressed="${!coupes[t]}"><span>${l}</span><span class="interrupteur"></span></button>`).join('')}
+        </div>
+        <div class="actions">
+          <button type="button" class="secondaire" id="tester-notifs">Envoyer un test</button>
+          <button type="button" class="bouton-texte danger-texte" id="desactiver-notifs">Désactiver sur cet appareil</button>
+        </div>`
+      : `<button type="button" class="principal" id="activer-notifs" ${etatNotifs.occupe ? 'disabled' : ''}>🔔 Activer les notifications</button>`}
+    <p class="note">Le serveur ne reçoit que les messages à envoyer et leur date, jamais tes données.</p>
+    ${etatNotifs.message ? `<p class="negatif">${esc(etatNotifs.message)}</p>` : ''}`;
   const activer = $('#activer-notifs');
   if (activer) activer.addEventListener('click', activerNotifs);
   const desactiver = $('#desactiver-notifs');
   if (desactiver) desactiver.addEventListener('click', desactiverNotifs);
+  const tester = $('#tester-notifs');
+  if (tester) tester.addEventListener('click', testerNotifs);
   zone.querySelectorAll('[data-type-notif]').forEach((b) => b.addEventListener('click', () => basculerTypeNotif(b.dataset.typeNotif)));
 }
 
@@ -1699,6 +1684,7 @@ rendreThemes();
 majCouleurBarre();
 synchroniser();
 rendre();
+planifierNotifs(); // le planning suit aussi le temps qui passe (annonces qui vieillissent…)
 let largeur = window.innerWidth;
 window.addEventListener('resize', () => {
   if (Math.abs(window.innerWidth - largeur) > 40 && etat.vue === 'tableau') { largeur = window.innerWidth; rendre(); }

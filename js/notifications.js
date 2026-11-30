@@ -1,8 +1,13 @@
-// Ce qui mérite une notification, d'après les données synchronisées.
-// Module pur (ni DOM, ni réseau) : utilisé par la tâche GitHub qui envoie les
-// notifications (notifications/envoyer.mjs) et vérifié par les tests.
+// Le planning des notifications, calculé dans l'application.
+//
+// Toutes les modifications passent par l'application : à chaque
+// enregistrement, elle recalcule ce qu'il faudra annoncer et quand, et envoie
+// ce planning au serveur de notifications (serveur-notifs/). Le serveur ne
+// voit donc jamais les données : seulement des messages datés, qu'il envoie à
+// l'heure dite. Une notification déjà partie (même clé) ne repart jamais.
+//
+// Module pur (ni DOM, ni réseau), vérifié par les tests.
 // Format : titre « smiley : texte court », puis le corps en dessous.
-// Chaque événement porte une clé unique : il n'est envoyé qu'une fois.
 
 export const TYPES_NOTIFS = {
   objectif: 'Objectif du mois',
@@ -19,13 +24,16 @@ const n = (v) => (Number.isFinite(v) ? v : 0);
 const marge = (a) => n(a.prixVente) - n(a.prixAchat) - n(a.frais);
 
 export const isoJour = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const versUtc = (iso) => { const [a, m, j] = iso.split('-').map(Number); return Date.UTC(a, m - 1, j); };
-const joursEntre = (a, b) => Math.round((versUtc(b) - versUtc(a)) / 86400000);
-const decaler = (iso, j) => new Date(versUtc(iso) + j * 86400000).toISOString().slice(0, 10);
-const lundiDe = (iso) => decaler(iso, -((new Date(versUtc(iso)).getUTCDay() + 6) % 7));
-const finMois = (cle) => { const [a, m] = cle.split('-').map(Number); return `${cle}-${pad(new Date(Date.UTC(a, m, 0)).getUTCDate())}`; };
+/** Un instant à l'heure locale du téléphone : jour ISO + heure. */
+const instant = (iso, heure, minute = 0) => { const [a, m, j] = iso.split('-').map(Number); return new Date(a, m - 1, j, heure, minute).getTime(); };
+const decaler = (iso, j) => { const [a, m, d] = iso.split('-').map(Number); return isoJour(new Date(a, m - 1, d + j)); };
+const joursEntre = (a, b) => Math.round((instant(b, 12) - instant(a, 12)) / 86400000);
+const lundiDe = (iso) => { const [a, m, d] = iso.split('-').map(Number); return decaler(iso, -((new Date(a, m - 1, d).getDay() + 6) % 7)); };
+const finMois = (cle) => { const [a, m] = cle.split('-').map(Number); return `${cle}-${pad(new Date(a, m, 0).getDate())}`; };
+const moisSuivant = (cle) => { const [a, m] = cle.split('-').map(Number); return isoJour(new Date(a, m, 1)).slice(0, 7); };
 const nomMois = (cle) => MOIS_LONG[Number(cle.slice(5, 7)) - 1];
 const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
 
 /** 786 € · 1 234 € · 12,50 € (centimes seulement sous 100 € et s'il y en a). */
 export function euros(v) {
@@ -42,18 +50,20 @@ export function euros(v) {
 
 const listeTitres = (arts) => {
   const t = arts.slice(0, 3).map((a) => `« ${a.titre || 'Article'} »`);
-  if (arts.length > 3) return `${t.join(', ')} et ${arts.length - 3} autre${arts.length - 3 > 1 ? 's' : ''}`;
+  if (arts.length > 3) return `${t.join(', ')} et ${pl(arts.length - 3, 'autre')}`;
   return t.length === 2 ? t.join(' et ') : t.join(', ');
 };
 
 /**
- * Les événements du moment. Un événement simple : { type, cle, titre, corps }.
- * Un groupe (annonces) : { type, groupe: [{ cle, a }], message(articles) } —
- * on n'y cite que les articles qui viennent de passer le cap.
+ * Le planning : [{ cle, type, quand (ms), titre, corps }].
+ * options.depuis (ms) : l'activation des notifications ; les annonces et
+ * rappels dont l'échéance est passée avant ne sont pas annoncés (pas
+ * d'avalanche au premier jour). options.coupes : types désactivés.
  */
-export function evenements(d, maintenant = new Date()) {
+export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} } = {}) {
   const articles = Array.isArray(d.articles) ? d.articles : [];
   const depenses = Array.isArray(d.depenses) ? d.depenses : [];
+  const t = maintenant.getTime();
   const auj = isoJour(maintenant);
   const mois = auj.slice(0, 7);
   const vendus = articles.filter((a) => a.statut === 'vendu' && a.dateVente);
@@ -62,101 +72,91 @@ export function evenements(d, maintenant = new Date()) {
     const dep = depenses.filter((x) => x.date >= debut && x.date <= fin).reduce((s, x) => s + n(x.montant), 0);
     return { nb: v.length, ca: v.reduce((s, a) => s + n(a.prixVente), 0), benefice: v.reduce((s, a) => s + marge(a), 0) - dep };
   };
-  const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
-  const ev = [];
+  const objectifs = (d.reglages && d.reglages.objectifs) || {};
+  const objectifDe = (m) => (objectifs[m] && objectifs[m].montant > 0 ? objectifs[m] : null);
+  const sortie = [];
+  const ajouter = (x) => { if (!coupes[x.type]) sortie.push({ ...x, quand: Math.max(x.quand, t) }); };
 
   // Objectif du mois.
-  const objectifs = (d.reglages && d.reglages.objectifs) || {};
-  const o = objectifs[mois] && objectifs[mois].montant > 0 ? objectifs[mois] : null;
+  const o = objectifDe(mois);
   if (o) {
     const b = bilan(`${mois}-01`, auj);
     const valeur = o.type === 'ca' ? b.ca : b.benefice;
     const ratio = valeur / o.montant;
     const quoi = o.type === 'ca' ? 'de chiffre d’affaires' : 'de bénéfice';
-    const restants = joursEntre(auj, finMois(mois));
     if (ratio >= 1) {
-      ev.push({ type: 'objectif', cle: `objectif-atteint-${mois}`, titre: `🎯 : Objectif de ${nomMois(mois)} atteint`, corps: `${euros(valeur)} ${quoi} sur ${euros(o.montant)} visés. Bravo !` });
+      ajouter({ type: 'objectif', cle: `objectif-atteint-${mois}`, quand: t, titre: `🎯 : Objectif de ${nomMois(mois)} atteint`, corps: `${euros(valeur)} ${quoi} sur ${euros(o.montant)} visés. Bravo !` });
     } else if (ratio >= 0.8) {
-      ev.push({ type: 'objectif', cle: `objectif-80-${mois}`, titre: '🔥 : Objectif presque atteint', corps: `Plus que ${euros(o.montant - valeur)} pour boucler ${nomMois(mois)} (${Math.round(ratio * 100)} %).` });
-    } else if (maintenant.getDate() >= 20 && ratio < 0.5) {
-      ev.push({ type: 'objectif', cle: `objectif-retard-${mois}`, titre: '⏳ : Objectif en retard', corps: `${Math.round(ratio * 100)} % de ton objectif, et il reste ${pl(restants, 'jour')}. Une relance d’annonces peut aider.` });
+      ajouter({ type: 'objectif', cle: `objectif-80-${mois}`, quand: t, titre: '🔥 : Objectif presque atteint', corps: `Plus que ${euros(o.montant - valeur)} pour boucler ${nomMois(mois)} (${Math.round(ratio * 100)} %).` });
+    } else if (ratio < 0.5) {
+      // Le 20 à 10 h, si on en est toujours là (le planning est recalculé à chaque vente).
+      const vingt = instant(`${mois}-20`, 10);
+      const restants = joursEntre(t > vingt ? auj : `${mois}-20`, finMois(mois));
+      ajouter({ type: 'objectif', cle: `objectif-retard-${mois}`, quand: vingt, titre: '⏳ : Objectif en retard', corps: `${Math.round(ratio * 100)} % de ton objectif, et il reste ${pl(restants, 'jour')}. Une relance d’annonces peut aider.` });
     }
   }
 
-  // Annonces qui dorment : à surveiller dès 30 jours, à relancer dès 60.
-  const enVente = articles.filter((a) => a.statut === 'en_vente' && (a.dateMiseEnLigne || a.dateAchat));
-  const age = (a) => joursEntre(a.dateMiseEnLigne || a.dateAchat, auj);
-  const relancer = enVente.filter((a) => age(a) >= 60);
-  const surveiller = enVente.filter((a) => age(a) >= 30 && age(a) < 60);
-  if (relancer.length) {
-    ev.push({ type: 'annonces', groupe: relancer.map((a) => ({ cle: `relancer-${a.id}`, a })), message: (l) => ({
-      titre: l.length > 1 ? `🔴 : ${l.length} annonces à relancer` : '🔴 : Annonce à relancer',
-      corps: `${listeTitres(l)} ${l.length > 1 ? 'sont' : 'est'} en ligne depuis 60 jours. Baisse le prix ou republie.`,
-    }) });
-  }
-  if (surveiller.length) {
-    ev.push({ type: 'annonces', groupe: surveiller.map((a) => ({ cle: `surveiller-${a.id}`, a })), message: (l) => ({
-      titre: l.length > 1 ? `🟡 : ${l.length} annonces à surveiller` : '🟡 : Annonce à surveiller',
-      corps: `${listeTitres(l)} ${l.length > 1 ? 'sont' : 'est'} en ligne depuis 30 jours.`,
-    }) });
+  // Annonces qui dorment : à surveiller à 30 jours, à relancer à 60 (10 h),
+  // regroupées quand plusieurs passent le cap le même jour.
+  for (const [jours, type, emoji, libelle, conseil] of [
+    [30, 'surveiller', '🟡', 'à surveiller', ''],
+    [60, 'relancer', '🔴', 'à relancer', ' Baisse le prix ou republie.'],
+  ]) {
+    const parJour = new Map();
+    for (const a of articles) {
+      const debut = a.statut === 'en_vente' && (a.dateMiseEnLigne || a.dateAchat);
+      if (!debut) continue;
+      const jour = decaler(debut, jours);
+      if (instant(jour, 10) < depuis) continue;
+      if (!parJour.has(jour)) parJour.set(jour, []);
+      parJour.get(jour).push(a);
+    }
+    for (const [jour, liste] of parJour) {
+      const ids = liste.map((a) => a.id).sort().join('.');
+      ajouter({
+        type: 'annonces',
+        cle: `${type}-${jour}-${ids}`,
+        quand: instant(jour, 10),
+        titre: liste.length > 1 ? `${emoji} : ${liste.length} annonces ${libelle}` : `${emoji} : Annonce ${libelle}`,
+        corps: `${listeTitres(liste)} ${liste.length > 1 ? 'sont' : 'est'} en ligne depuis ${jours} jours.${conseil}`,
+      });
+    }
   }
 
-  // Bilan de la semaine passée, le lundi.
-  if (maintenant.getDay() === 1) {
-    const debut = decaler(lundiDe(auj), -7);
-    const b = bilan(debut, decaler(debut, 6));
-    if (b.nb > 0) ev.push({ type: 'bilans', cle: `semaine-${debut}`, titre: '📅 : Ta semaine', corps: `${pl(b.nb, 'vente')} et ${euros(b.benefice)} de bénéfice la semaine dernière.` });
+  // Bilan de la semaine, lundi prochain à 9 h.
+  const lundi = decaler(lundiDe(auj), 7);
+  const sem = bilan(lundiDe(auj), decaler(lundi, -1));
+  if (sem.nb > 0) {
+    ajouter({ type: 'bilans', cle: `semaine-${lundiDe(auj)}`, quand: instant(lundi, 9), titre: '📅 : Ta semaine', corps: `${pl(sem.nb, 'vente')} et ${euros(sem.benefice)} de bénéfice la semaine dernière.` });
   }
-  // Bilan du mois passé, dans les trois premiers jours.
-  if (maintenant.getDate() <= 3) {
-    const prec = isoJour(new Date(maintenant.getFullYear(), maintenant.getMonth() - 1, 1)).slice(0, 7);
-    const b = bilan(`${prec}-01`, finMois(prec));
-    const op = objectifs[prec] && objectifs[prec].montant > 0 ? objectifs[prec] : null;
+  // Bilan du mois, le 1er du mois suivant à 9 h.
+  const bm = bilan(`${mois}-01`, finMois(mois));
+  if (bm.nb > 0 || o) {
     let suite = '';
-    if (op) {
-      const v = op.type === 'ca' ? b.ca : b.benefice;
-      suite = v >= op.montant ? ' Objectif atteint.' : ` Objectif manqué de ${euros(op.montant - v)}.`;
+    if (o) {
+      const v = o.type === 'ca' ? bm.ca : bm.benefice;
+      suite = v >= o.montant ? ' Objectif atteint.' : ` Objectif manqué de ${euros(o.montant - v)}.`;
     }
-    const rappel = objectifs[mois] && objectifs[mois].montant > 0 ? '' : ' Pense à fixer ton objectif du mois.';
-    if (b.nb > 0 || op) ev.push({ type: 'bilans', cle: `mois-${prec}`, titre: `📊 : Bilan de ${nomMois(prec)}`, corps: `${pl(b.nb, 'vente')}, ${euros(b.benefice)} de bénéfice.${suite}${rappel}` });
+    const suivant = moisSuivant(mois);
+    ajouter({ type: 'bilans', cle: `mois-${mois}`, quand: instant(`${suivant}-01`, 9), titre: `📊 : Bilan de ${nomMois(mois)}`, corps: `${pl(bm.nb, 'vente')}, ${euros(bm.benefice)} de bénéfice.${suite}${objectifDe(suivant) ? '' : ' Pense à fixer ton objectif du mois.'}` });
   }
 
-  // Record : meilleur mois de bénéfice (dès le deuxième mois d'activité).
+  // Record : le mois en cours devient le meilleur (dès le deuxième mois d'activité).
   const parMois = {};
   for (const a of vendus) parMois[a.dateVente.slice(0, 7)] = (parMois[a.dateVente.slice(0, 7)] || 0) + marge(a);
   const anciens = Object.entries(parMois).filter(([m]) => m < mois).map(([, v]) => v);
   if (anciens.length && parMois[mois] > Math.max(...anciens)) {
-    ev.push({ type: 'records', cle: `record-mois-${mois}`, titre: '🏆 : Record battu', corps: `${majuscule(nomMois(mois))} est déjà ton meilleur mois : ${euros(parMois[mois])} de bénéfice.` });
+    ajouter({ type: 'records', cle: `record-mois-${mois}`, quand: t, titre: '🏆 : Record battu', corps: `${majuscule(nomMois(mois))} est déjà ton meilleur mois : ${euros(parMois[mois])} de bénéfice.` });
   }
 
-  // Une semaine sans rien de nouveau (ni achat, ni mise en ligne, ni vente).
+  // Une semaine sans rien de nouveau : 7 jours après la dernière activité, à 18 h.
   const dates = articles.flatMap((a) => [a.dateAchat, a.dateMiseEnLigne, a.dateVente]).filter(Boolean).sort();
-  if (dates.length && joursEntre(dates[dates.length - 1], auj) >= 7) {
+  if (dates.length) {
     const der = dates[dates.length - 1];
-    ev.push({ type: 'activite', cle: `activite-${lundiDe(auj)}`, titre: '😴 : Une semaine au calme', corps: `Rien de nouveau depuis le ${Number(der.slice(8))} ${MOIS_COURT[Number(der.slice(5, 7)) - 1]}. Une nouvelle annonce ?` });
+    const quand = instant(decaler(der, 7), 18);
+    if (quand >= depuis) {
+      ajouter({ type: 'activite', cle: `activite-${der}`, quand, titre: '😴 : Une semaine au calme', corps: `Rien de nouveau depuis le ${Number(der.slice(8))} ${MOIS_COURT[Number(der.slice(5, 7)) - 1]}. Une nouvelle annonce ?` });
+    }
   }
-  return ev;
-}
-
-/**
- * Ce qu'il faut envoyer maintenant, et la mémoire mise à jour.
- * memoire : { envoyes: { cle: date }, initialise } ; coupes : { type: true }.
- * Au tout premier passage, on mémorise sans rien envoyer (pas d'avalanche).
- */
-export function aEnvoyer(d, memoire, coupes = {}, maintenant = new Date()) {
-  const m = { envoyes: { ...((memoire && memoire.envoyes) || {}) }, initialise: !!(memoire && memoire.initialise) };
-  const jour = isoJour(maintenant);
-  const sortie = [];
-  for (const e of evenements(d, maintenant)) {
-    const nouveaux = e.groupe ? e.groupe.filter((x) => !m.envoyes[x.cle]) : (m.envoyes[e.cle] ? [] : [{ cle: e.cle }]);
-    if (!nouveaux.length) continue;
-    for (const x of nouveaux) m.envoyes[x.cle] = jour;
-    if (!m.initialise || coupes[e.type]) continue;
-    sortie.push(e.groupe ? { type: e.type, ...e.message(nouveaux.map((x) => x.a)) } : { type: e.type, titre: e.titre, corps: e.corps });
-  }
-  // On oublie au bout de 120 jours (sauf les annonces, pour ne jamais les re-signaler).
-  const limite = isoJour(new Date(maintenant.getTime() - 120 * 86400000));
-  for (const [c, j] of Object.entries(m.envoyes)) if (j < limite && !/^(relancer|surveiller)-/.test(c)) delete m.envoyes[c];
-  m.initialise = true;
-  return { notifications: sortie, memoire: m };
+  return sortie.sort((a, b) => a.quand - b.quand);
 }
