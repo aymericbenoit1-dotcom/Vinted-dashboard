@@ -21,7 +21,7 @@ if (!donnees.exemple && donnees.articles.length >= 20
 let photo = instantane(donnees); // état au dernier enregistrement, pour dater les changements
 const etat = {
   vue: 'tableau',
-  periode: 'mois',
+  periode: 'aujourdhui',
   masque: (() => { try { return localStorage.getItem('vinted-dashboard:masque') === '1'; } catch { return false; } })(),
   perso: { debut: '', fin: '' },
   recherche: '',
@@ -287,8 +287,6 @@ function carteObjectif(r) {
       return `<button type="button" class="objectif-vide" id="ouvrir-objectif">${demiJauge(0)}<span><strong>Fixe-toi un objectif pour ${nomMois}</strong><small>Il vaut pour ce mois-ci : une jauge suit ta progression ici et sur le widget.</small></span></button>`;
     }
     const type = (objectif && objectif.type) || (precedent && precedent.type) || 'benefice';
-    const notif = typeof Notification !== 'undefined';
-    const notifActive = notif && Notification.permission === 'granted' && lireLocal(CLE_NOTIF) === 'oui';
     return `<form class="objectif carte" id="form-objectif">
       <span class="libelle">Objectif de ${nomMois}</span>
       <div class="choix-statut" role="radiogroup">
@@ -299,7 +297,7 @@ function carteObjectif(r) {
         <span class="champ-euro" style="flex:1"><input name="montant" type="number" min="1" step="1" inputmode="numeric" placeholder="ex. 300" value="${objectif && objectif.montant ? objectif.montant : ''}" aria-label="Montant de l’objectif"></span>
         <button type="submit" class="principal">Enregistrer</button>
       </div>
-      ${notif ? `<button type="button" class="secondaire" id="notif-objectif" ${notifActive ? 'disabled' : ''}>${notifActive ? '🔔 Notification activée' : '🔔 Me prévenir par notification'}</button>` : ''}
+      <p class="note">Les notifications (objectif atteint, annonces qui dorment, bilans…) passent par le widget Vinted Pro de Scriptable.</p>
       <div class="actions">
         <button type="button" class="bouton-texte" id="annuler-objectif">Annuler</button>
         ${o ? '<button type="button" class="bouton-texte danger-texte" id="retirer-objectif">Retirer l’objectif</button>' : ''}
@@ -319,7 +317,6 @@ function carteObjectif(r) {
   </button>`;
 }
 
-const CLE_NOTIF = 'vinted-dashboard:notif-objectif';
 const CLE_FETE = 'vinted-dashboard:objectif-fete';
 
 function brancherObjectif(vue) {
@@ -356,25 +353,12 @@ function brancherObjectif(vue) {
   if (retirer) retirer.addEventListener('click', () => {
     fixer('benefice', 0);
   });
-  const notif = $('#notif-objectif', vue);
-  if (notif) notif.addEventListener('click', async () => {
-    try {
-      const reponse = await Notification.requestPermission();
-      if (reponse === 'granted') {
-        ecrireLocal(CLE_NOTIF, 'oui');
-        toast('Tu seras prévenu quand l’objectif sera atteint');
-      } else {
-        toast('Notifications refusées : réglages de l’iPhone › Notifications › Vinted Pro');
-      }
-    } catch {
-      toast('Notifications indisponibles ici');
-    }
-    rendre();
-  });
+
 }
 
 /**
- * Objectif atteint ? Une fête et une notification, une seule fois par mois.
+ * Objectif atteint ? Une fête dans l'application, une seule fois par mois
+ * (la notification sur le téléphone, elle, vient du widget).
  * Appelée à chaque affichage : couvre aussi l'objectif atteint depuis l'autre
  * appareil (la fête arrive à l'ouverture, après la synchro).
  */
@@ -388,13 +372,7 @@ function verifierObjectif() {
     feuDArtifice();
     toast(`Objectif de ${mois} atteint ! ${euros(o.valeur)} sur ${euros(o.cible)}`);
   }, 600);
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && lireLocal(CLE_NOTIF) === 'oui') {
-    const titre = 'Objectif atteint 🎉';
-    const corps = `${o.libelle} de ${mois} : ${fmtEuro.format(o.valeur)} sur ${fmtEuro.format(o.cible)}.`;
-    navigator.serviceWorker && navigator.serviceWorker.ready
-      .then((reg) => reg.showNotification(titre, { body: corps, icon: 'icones/icone-192.png', badge: 'icones/icone-192.png', tag: `objectif-${o.mois}` }))
-      .catch(() => { try { new Notification(titre, { body: corps }); } catch { /* sans gravité */ } });
-  }
+
 }
 
 const jauge = (ratio) => `<div class="jauge"><span style="width:${Math.max(0, Math.min(1, ratio || 0)) * 100}%"></span></div>`;

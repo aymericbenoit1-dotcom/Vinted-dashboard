@@ -259,12 +259,6 @@ function pastille(pile, etiquette, valeur, accent) {
   return s;
 }
 
-function evolutionTexte(k) {
-  if (k.evolution === null) return '';
-  const p = Math.round(k.evolution * 100);
-  return `${p >= 0 ? '▲' : '▼'} ${Math.abs(p)} % vs ${MOIS[(new Date().getMonth() + 11) % 12]}`;
-}
-
 // ---------- Widgets ----------
 function widgetPetit(k, info) {
   const w = new ListWidget();
@@ -278,12 +272,12 @@ function widgetPetit(k, info) {
   w.addSpacer(2);
   texte(w, euros(valeur), 28, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
   w.addSpacer(4);
-  const j = w.addImage(dessinerJauge(130, o ? o.ratio : k.tauxMarge));
+  const j = w.addImage(dessinerJauge(130, o ? o.ratio : 0));
   j.imageSize = new Size(130, 6);
   w.addSpacer(6);
   const l = w.addStack();
   if (o) texte(l, `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 11, 'moyen', o.ratio >= 1 ? C_ACCENT : C_TEXTE2);
-  else texte(l, `${k.ceMois.nb} vente${k.ceMois.nb > 1 ? 's' : ''}`, 11, 'moyen', C_TEXTE2);
+  else texte(l, 'Pas d’objectif', 11, 'moyen', C_TEXTE3);
   l.addSpacer();
   texte(l, `${k.enVente} en vente`, 11, 'moyen', C_ACCENT);
   return w;
@@ -304,21 +298,18 @@ function widgetMoyen(k, info) {
   const libelleType = o && o.type === 'ca' ? 'CA' : 'BÉNÉFICE';
   texte(g, `${libelleType} · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
   g.addSpacer(1);
-  texte(g, euros(valeur), o ? 26 : 28, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
-  if (o) {
-    // La jauge de l'objectif du mois, puis où on en est.
-    g.addSpacer(3);
-    const jg = g.addImage(dessinerJauge(140, o.ratio));
-    jg.imageSize = new Size(140, 6);
-    g.addSpacer(3);
-  }
+  texte(g, euros(valeur), 26, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
+  // La jauge de l'objectif du mois, toujours là (vide sans objectif).
+  g.addSpacer(3);
+  const jg = g.addImage(dessinerJauge(140, o ? o.ratio : 0));
+  jg.imageSize = new Size(140, 6);
+  g.addSpacer(3);
   const sous = g.addStack();
-  const evo = o ? null : evolutionTexte(k);
   if (o) {
     texte(sous, o.ratio >= 1 ? `Objectif atteint 🎉 ${Math.round(o.ratio * 100)} %` : `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 10, 'moyen', C_ACCENT);
     texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
-  } else if (evo) {
-    texte(sous, evo, 10, 'moyen', k.evolution >= 0 ? C_ACCENT : C_NEGATIF);
+  } else {
+    texte(sous, 'Pas d’objectif ce mois', 10, 'moyen', C_TEXTE3);
     texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
   }
   texte(sous, `${k.ceMois.nb} vente${k.ceMois.nb > 1 ? 's' : ''}`, 10, 'moyen', C_TEXTE2);
@@ -377,6 +368,197 @@ function widgetMessage(titre, detail) {
   return w;
 }
 
+// ---------- Notifications ----------
+// Chaque rafraîchissement du widget (iOS le fait seul, environ toutes les
+// 15 à 30 minutes) relit les données et prévient de ce qui vient de se passer.
+// Une notification n'est envoyée qu'une fois (mémoire dans un fichier local).
+// Rien entre 21 h et 9 h : elle est alors programmée pour 9 h.
+// Format : « smiley : titre », puis le texte en dessous.
+
+const FICHIER_NOTIFS = 'vinted-pro-notifs.json';
+const TYPES_NOTIFS = {
+  objectif: 'Objectif du mois',
+  annonces: 'Annonces qui dorment (30 et 60 jours)',
+  bilans: 'Bilans de la semaine et du mois',
+  records: 'Records battus',
+  activite: 'Rappel après 7 jours sans activité',
+};
+
+function memoireNotifs() {
+  const fm = FileManager.local();
+  const chemin = fm.joinPath(fm.documentsDirectory(), FICHIER_NOTIFS);
+  let m = null;
+  if (fm.fileExists(chemin)) {
+    try { m = JSON.parse(fm.readString(chemin)); } catch (e) { m = null; }
+  }
+  return {
+    m: m || { envoyes: {}, coupes: {}, initialise: false },
+    sauver(x) { fm.writeString(chemin, JSON.stringify(x)); },
+  };
+}
+
+const joursEntre = (a, b) => Math.round((Date.UTC(...b.split('-').map((v, i) => (i === 1 ? v - 1 : +v))) - Date.UTC(...a.split('-').map((v, i) => (i === 1 ? v - 1 : +v)))) / 86400000);
+const lundiDe = (iso) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return isoJour(d);
+};
+const decaler = (iso, j) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + j);
+  return isoJour(d);
+};
+const listeTitres = (arts) => {
+  const t = arts.slice(0, 3).map((a) => `« ${a.titre || 'Article'} »`);
+  return arts.length > 3 ? `${t.join(', ')} et ${arts.length - 3} autre${arts.length - 3 > 1 ? 's' : ''}` : t.join(t.length === 2 ? ' et ' : ', ');
+};
+
+/** Ce qui mérite une notification, d'après les données. Chaque événement a une clé unique. */
+function evenements(d, maintenant = new Date()) {
+  const articles = Array.isArray(d.articles) ? d.articles : [];
+  const depenses = Array.isArray(d.depenses) ? d.depenses : [];
+  const auj = isoJour(maintenant);
+  const mois = auj.slice(0, 7);
+  const nomMois = (cle) => MOIS_LONG[Number(cle.slice(5, 7)) - 1];
+  const vendus = articles.filter((a) => a.statut === 'vendu' && a.dateVente);
+  const bilan = (debut, fin) => {
+    const v = vendus.filter((a) => a.dateVente >= debut && a.dateVente <= fin);
+    const dep = depenses.filter((x) => x.date >= debut && x.date <= fin).reduce((s, x) => s + n(x.montant), 0);
+    return { nb: v.length, ca: v.reduce((s, a) => s + n(a.prixVente), 0), benefice: v.reduce((s, a) => s + marge(a), 0) - dep };
+  };
+  const finMois = (cle) => { const [a, m] = cle.split('-').map(Number); return `${cle}-${pad(new Date(a, m, 0).getDate())}`; };
+  const ev = [];
+
+  // Objectif du mois.
+  const objectifs = (d.reglages && d.reglages.objectifs) || {};
+  const o = objectifs[mois] && objectifs[mois].montant > 0 ? objectifs[mois] : null;
+  if (o) {
+    const b = bilan(`${mois}-01`, auj);
+    const valeur = o.type === 'ca' ? b.ca : b.benefice;
+    const ratio = valeur / o.montant;
+    const quoi = o.type === 'ca' ? 'de chiffre d’affaires' : 'de bénéfice';
+    const restants = joursEntre(auj, finMois(mois));
+    if (ratio >= 1) {
+      ev.push({ type: 'objectif', cle: `objectif-atteint-${mois}`, titre: `🎯 : Objectif de ${nomMois(mois)} atteint`, corps: `${euros(valeur)} ${quoi} sur ${euros(o.montant)} visés. Bravo !` });
+    } else if (ratio >= 0.8) {
+      ev.push({ type: 'objectif', cle: `objectif-80-${mois}`, titre: '🔥 : Objectif presque atteint', corps: `Plus que ${euros(o.montant - valeur)} pour boucler ${nomMois(mois)} (${Math.round(ratio * 100)} %).` });
+    } else if (maintenant.getDate() >= 20 && ratio < 0.5) {
+      ev.push({ type: 'objectif', cle: `objectif-retard-${mois}`, titre: '⏳ : Objectif en retard', corps: `${Math.round(ratio * 100)} % de ton objectif, et il reste ${restants} jour${restants > 1 ? 's' : ''}. Une relance d’annonces peut aider.` });
+    }
+  }
+
+  // Annonces qui dorment : à surveiller dès 30 jours, à relancer dès 60.
+  const enVente = articles.filter((a) => a.statut === 'en_vente' && (a.dateMiseEnLigne || a.dateAchat));
+  const age = (a) => joursEntre(a.dateMiseEnLigne || a.dateAchat, auj);
+  const relancer = enVente.filter((a) => age(a) >= 60);
+  const surveiller = enVente.filter((a) => age(a) >= 30 && age(a) < 60);
+  // Regroupées : une seule notification pour toutes les annonces qui passent le cap en même temps.
+  if (relancer.length) {
+    ev.push({ type: 'annonces', groupe: relancer.map((a) => ({ cle: `relancer-${a.id}`, a })), message: (l) => ({
+      titre: l.length > 1 ? `🔴 : ${l.length} annonces à relancer` : '🔴 : Annonce à relancer',
+      corps: `${listeTitres(l)} ${l.length > 1 ? 'sont' : 'est'} en ligne depuis 60 jours. Baisse le prix ou republie.`,
+    }) });
+  }
+  if (surveiller.length) {
+    ev.push({ type: 'annonces', groupe: surveiller.map((a) => ({ cle: `surveiller-${a.id}`, a })), message: (l) => ({
+      titre: l.length > 1 ? `🟡 : ${l.length} annonces à surveiller` : '🟡 : Annonce à surveiller',
+      corps: `${listeTitres(l)} ${l.length > 1 ? 'sont' : 'est'} en ligne depuis 30 jours.`,
+    }) });
+  }
+
+  // Bilan de la semaine passée, le lundi.
+  if (maintenant.getDay() === 1) {
+    const debut = decaler(lundiDe(auj), -7);
+    const b = bilan(debut, decaler(debut, 6));
+    if (b.nb > 0) ev.push({ type: 'bilans', cle: `semaine-${debut}`, titre: '📅 : Ta semaine', corps: `${b.nb} vente${b.nb > 1 ? 's' : ''} et ${euros(b.benefice)} de bénéfice la semaine dernière.` });
+  }
+  // Bilan du mois passé, dans les trois premiers jours.
+  if (maintenant.getDate() <= 3) {
+    const prec = isoJour(new Date(maintenant.getFullYear(), maintenant.getMonth() - 1, 1)).slice(0, 7);
+    const b = bilan(`${prec}-01`, finMois(prec));
+    const op = objectifs[prec] && objectifs[prec].montant > 0 ? objectifs[prec] : null;
+    let suite = '';
+    if (op) {
+      const v = op.type === 'ca' ? b.ca : b.benefice;
+      suite = v >= op.montant ? ' Objectif atteint.' : ` Objectif manqué de ${euros(op.montant - v)}.`;
+    }
+    if (b.nb > 0 || op) ev.push({ type: 'bilans', cle: `mois-${prec}`, titre: `📊 : Bilan de ${nomMois(prec)}`, corps: `${b.nb} vente${b.nb > 1 ? 's' : ''}, ${euros(b.benefice)} de bénéfice.${suite}${objectifs[mois] ? '' : ' Pense à fixer ton objectif du mois.'}` });
+  }
+
+  // Record : meilleur mois de bénéfice (à partir du deuxième mois d'activité).
+  const parMois = {};
+  for (const a of vendus) parMois[a.dateVente.slice(0, 7)] = (parMois[a.dateVente.slice(0, 7)] || 0) + marge(a);
+  const anciens = Object.entries(parMois).filter(([m]) => m < mois).map(([, v]) => v);
+  if (anciens.length && parMois[mois] > Math.max(...anciens)) {
+    ev.push({ type: 'records', cle: `record-mois-${mois}`, titre: '🏆 : Record battu', corps: `${nomMois(mois).charAt(0).toUpperCase() + nomMois(mois).slice(1)} est déjà ton meilleur mois : ${euros(parMois[mois])} de bénéfice.` });
+  }
+
+  // Rien de nouveau depuis 7 jours (ni achat, ni mise en ligne, ni vente).
+  const dates = articles.flatMap((a) => [a.dateAchat, a.dateMiseEnLigne, a.dateVente]).filter(Boolean).sort();
+  if (dates.length && joursEntre(dates[dates.length - 1], auj) >= 7) {
+    ev.push({ type: 'activite', cle: `activite-${lundiDe(auj)}`, titre: '😴 : Une semaine au calme', corps: `Rien de nouveau depuis le ${Number(dates[dates.length - 1].slice(8))} ${MOIS[Number(dates[dates.length - 1].slice(5, 7)) - 1]}. Une nouvelle annonce ?` });
+  }
+  return ev;
+}
+
+async function envoyer(titre, corps, quand) {
+  const notif = new Notification();
+  notif.title = titre;
+  notif.body = corps;
+  notif.threadIdentifier = 'vinted-pro';
+  notif.openURL = URL_APP;
+  if (quand) notif.setTriggerDate(quand);
+  await notif.schedule();
+}
+
+/** Envoie les notifications nouvelles. La première fois, mémorise sans rien envoyer. */
+async function notifier(d) {
+  const { m, sauver } = memoireNotifs();
+  const maintenant = new Date();
+  const ev = evenements(d, maintenant);
+  const h = maintenant.getHours();
+  let quand = null;
+  if (h >= 21 || h < 9) {
+    quand = new Date(maintenant);
+    if (h >= 21) quand.setDate(quand.getDate() + 1);
+    quand.setHours(9, 0, 0, 0);
+  }
+  for (const e of ev) {
+    // Pour un groupe, on ne parle que des articles qui viennent de passer le cap.
+    const nouveaux = e.groupe ? e.groupe.filter((x) => !m.envoyes[x.cle]) : (m.envoyes[e.cle] ? [] : [{ cle: e.cle }]);
+    if (!nouveaux.length) continue;
+    for (const x of nouveaux) m.envoyes[x.cle] = isoJour(maintenant);
+    if (!m.initialise || m.coupes[e.type]) continue;
+    const { titre, corps } = e.groupe ? e.message(nouveaux.map((x) => x.a)) : e;
+    await envoyer(titre, corps, quand);
+  }
+  // On oublie ce qui date de plus de 120 jours.
+  const limite = isoJour(new Date(Date.now() - 120 * 86400000));
+  for (const [c, jour] of Object.entries(m.envoyes)) if (jour < limite && !c.startsWith('relancer-') && !c.startsWith('surveiller-')) delete m.envoyes[c];
+  m.initialise = true;
+  sauver(m);
+}
+
+async function reglerNotifications() {
+  const { m, sauver } = memoireNotifs();
+  const types = Object.keys(TYPES_NOTIFS);
+  const a = new Alert();
+  a.title = 'Notifications';
+  a.message = 'Touche un type pour l’activer ou le couper.';
+  for (const t of types) a.addAction(`${m.coupes[t] ? '○' : '●'} ${TYPES_NOTIFS[t]}`);
+  a.addAction('Envoyer une notification de test');
+  a.addCancelAction('Fermer');
+  const choix = await a.presentSheet();
+  if (choix === -1) return;
+  if (choix === types.length) {
+    await envoyer('✅ : Notifications activées', 'Tu seras prévenu ici des moments importants de ton business.', null);
+    return;
+  }
+  m.coupes[types[choix]] = !m.coupes[types[choix]];
+  sauver(m);
+  await reglerNotifications();
+}
+
 async function construire(taille) {
   const r = await chargerDonnees();
   let w;
@@ -384,6 +566,10 @@ async function construire(taille) {
   else if (r.erreur) w = widgetMessage('Indisponible', r.erreur);
   else {
     const k = calculer(r.donnees);
+    // Les notifications ne partent qu'avec des données fraîches.
+    if (!r.horsLigne) {
+      try { await notifier(r.donnees); } catch (e) { /* une notification ratée ne casse pas le widget */ }
+    }
     const h = `${pad(r.le.getHours())}:${pad(r.le.getMinutes())}`;
     const info = r.horsLigne ? `hors ligne · ${h}` : h;
     try {
@@ -444,6 +630,7 @@ async function menu() {
   a.addAction('Aperçu grand');
   a.addAction('Changer le code GitHub');
   a.addAction('Mettre à jour le widget');
+  a.addAction('Notifications');
   a.addCancelAction('Fermer');
   const choix = await a.presentSheet();
   try {
@@ -459,6 +646,7 @@ async function menu() {
   }
   if (choix === 3) { await demanderJeton(); await menu(); }
   if (choix === 4) await mettreAJour();
+  if (choix === 5) await reglerNotifications();
 }
 
 if (config.runsInWidget) {
