@@ -638,3 +638,20 @@ form.objectif { cursor: default; gap: 12px; }
 .ligne-objectif:last-child { border-bottom: 0; }
 .ligne-objectif-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ligne-objectif .jauge { margin: 0; height: 6px; }
+
+/* Bénéfice net sur toute la largeur, au-dessus de « Tes chiffres » */
+.kpi.pleine { grid-column: 1 / -1; }
+.kpi.pleine .kpi-valeur { font-size: clamp(1.8rem, 3.6vw, 2.5rem); }
+.kpi.pleine .pied { margin-top: 4px; }
+
+/* Bilan : détail par mois */
+.mois-liste { display: flex; flex-direction: column; }
+.mois-ligne { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--bordure); }
+.mois-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.mois-tete > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mois-benef { display: flex; flex-direction: column; align-items: flex-end; font-family: var(--police-chiffres); font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em; white-space: nowrap; }
+.mois-benef small { font-family: "Manrope", system-ui, sans-serif; font-size: .7rem; font-weight: 600; color: var(--texte-3); letter-spacing: 0; }
+.mois-objectif { display: flex; flex-direction: column; gap: 5px; }
+.mois-objectif .jauge { margin: 0; height: 6px; }
+.mois-objectif-texte { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mois-total { border-bottom: 0; border-top: 1px solid var(--bordure-forte); margin-top: 2px; }

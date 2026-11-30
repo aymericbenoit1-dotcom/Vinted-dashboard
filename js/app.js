@@ -21,7 +21,7 @@ if (!donnees.exemple && donnees.articles.length >= 20
 let photo = instantane(donnees); // état au dernier enregistrement, pour dater les changements
 const etat = {
   vue: 'tableau',
-  periode: '30j',
+  periode: 'mois',
   masque: (() => { try { return localStorage.getItem('vinted-dashboard:masque') === '1'; } catch { return false; } })(),
   perso: { debut: '', fin: '' },
   recherche: '',
@@ -198,16 +198,15 @@ function rendreListes() {
 }
 
 // ---------- Tableau de bord ----------
+// Du plus court au plus long ; « Perso » pour des dates précises.
 const PERIODES = [
-  ['tout', 'Tout'],
   ['aujourdhui', 'Aujourd’hui'],
   ['hier', 'Hier'],
   ['7j', '7j'],
-  ['30j', '30j'],
-  ['90j', '90j'],
+  ['mois', 'Ce mois-ci'],
+  ['90j', '90 jours'],
   ['1an', '1 an'],
-  ['mois', 'Ce mois'],
-  ['annee', 'Cette année'],
+  ['tout', 'Tout'],
   ['perso', 'Perso'],
 ];
 
@@ -478,17 +477,10 @@ function rendreTableau() {
 
     <div class="kpis">
       ${kpi({
-        cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: 'grand',
+        cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: 'pleine',
         valeur: euros(k.beneficeNet), anim: { v: k.beneficeNet, f: 'euro' }, negatif: k.beneficeNet < 0, extra: lignesBenef,
         outils: `<button type="button" class="oeil" id="masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button>`,
       })}
-      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), anim: { v: k.ca, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')}` })}
-      ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), anim: { v: k.panierMoyen, f: 'euro' }, sous: `marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
-      ${kpi({ cle: 'delai', libelle: 'Délai de vente', icone: 'horloge', valeur: jours(k.delaiMedian), sous: `médiane · moyenne <span class="fort">${jours(k.delaiMoyen)}</span>` })}
-      ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), anim: { v: k.tauxVente, f: 'pct' }, extra: jauge(k.tauxVente) })}
-      ${kpi({ cle: 'stockEnVente', libelle: 'En vente', icone: 'boite', valeur: String(s.nb), anim: { v: s.nb, f: 'nb' }, sous: `${euros(s.valeurAffichee)} affichés` })}
-      ${kpi({ cle: 'achats', libelle: 'Achats', icone: 'sac', valeur: euros(k.achatsPeriode), anim: { v: k.achatsPeriode, f: 'euro' }, sous: `${pluriel(nbAchetes, 'article')} acheté${nbAchetes > 1 ? 's' : ''}` })}
-      ${kpi({ cle: 'enLigne', libelle: 'Mises en ligne', icone: 'mise', valeur: String(nbEnLigne), anim: { v: nbEnLigne, f: 'nb' }, sous: 'nouvelles annonces', classe: 'large' })}
     </div>
 
     <div class="carte">
@@ -507,6 +499,16 @@ function rendreTableau() {
       </div>
       <div id="graphe-mois"></div>
       <details id="tableau-chiffres" ${vueChiffres === 'mois' ? '' : 'hidden'}><summary>Voir le tableau</summary>${tableauMensuel(serie, false)}</details>
+    </div>
+
+    <div class="kpis">
+      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), anim: { v: k.ca, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')}` })}
+      ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), anim: { v: k.panierMoyen, f: 'euro' }, sous: `marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
+      ${kpi({ cle: 'delai', libelle: 'Délai de vente', icone: 'horloge', valeur: jours(k.delaiMedian), sous: `médiane · moyenne <span class="fort">${jours(k.delaiMoyen)}</span>` })}
+      ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), anim: { v: k.tauxVente, f: 'pct' }, extra: jauge(k.tauxVente) })}
+      ${kpi({ cle: 'stockEnVente', libelle: 'En vente', icone: 'boite', valeur: String(s.nb), anim: { v: s.nb, f: 'nb' }, sous: `${euros(s.valeurAffichee)} affichés` })}
+      ${kpi({ cle: 'achats', libelle: 'Achats', icone: 'sac', valeur: euros(k.achatsPeriode), anim: { v: k.achatsPeriode, f: 'euro' }, sous: `${pluriel(nbAchetes, 'article')} acheté${nbAchetes > 1 ? 's' : ''}` })}
+      ${kpi({ cle: 'enLigne', libelle: 'Mises en ligne', icone: 'mise', valeur: String(nbEnLigne), anim: { v: nbEnLigne, f: 'nb' }, sous: 'nouvelles annonces', classe: 'large' })}
     </div>
 
     <h2 class="titre-section">Stock actuel</h2>
@@ -606,23 +608,40 @@ function dessinerChiffres(vueChiffres, serieMois, r) {
 
 const capitaliserMois = (m) => m.charAt(0).toUpperCase() + m.slice(1);
 
-/** Bilan : chaque objectif de l'année, atteint ou non. */
-function carteObjectifsAnnee(annee) {
-  const h = C.historiqueObjectifs(donnees.articles, donnees.depenses, donnees.reglages, annee, ref());
-  if (!h.length) return '';
-  const termines = h.filter((x) => !x.enCours);
+/**
+ * Bilan, détail par mois : une ligne par mois (jusqu'au mois en cours), avec
+ * son bénéfice, ses ventes, son CA, ce qui a été dépensé en achats, et la
+ * jauge de son objectif s'il en avait un.
+ */
+function detailParMois(b, t) {
+  const r = ref();
+  const objectifs = new Map(C.historiqueObjectifs(donnees.articles, donnees.depenses, donnees.reglages, b.annee, r).map((x) => [x.mois, x]));
+  const mois = b.serie.filter((m) => `${m.mois}-01` <= r);
+  const termines = [...objectifs.values()].filter((x) => !x.enCours);
   const atteints = termines.filter((x) => x.atteint).length;
+  const pl = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
   return `<div class="carte">
-    <div class="carte-tete"><h2>Objectifs ${annee}</h2>${termines.length ? `<span class="periode-texte">${atteints} atteint${atteints > 1 ? 's' : ''} sur ${termines.length}</span>` : ''}</div>
-    <div class="liste-objectifs">
-      ${h.map((x) => `<div class="ligne-objectif">
-        <div class="ligne-objectif-tete">
-          <strong>${capitaliserMois(MOIS_NOMS[Number(x.mois.slice(5)) - 1])}</strong>
-          ${x.atteint ? '<span class="statut statut-vendu">Atteint</span>' : x.enCours ? '<span class="statut">En cours</span>' : `<span class="statut statut-manque">Manqué de ${euros(x.cible - x.valeur)}</span>`}
+    <div class="carte-tete"><h2>Détail par mois</h2>${termines.length ? `<span class="periode-texte">Objectifs : ${atteints} atteint${atteints > 1 ? 's' : ''} sur ${termines.length}</span>` : ''}</div>
+    <div class="mois-liste">
+      ${[...mois].reverse().map((m) => {
+        const o = objectifs.get(m.mois);
+        return `<div class="mois-ligne">
+          <div class="mois-tete">
+            <span><strong>${capitaliserMois(MOIS_NOMS[Number(m.mois.slice(5)) - 1])}</strong><span class="sous">${pl(m.nbVentes, 'vente')} · CA ${euros(m.ca)} · achats ${euros(m.achats)}${m.depenses ? ` · frais ${euros(m.depenses)}` : ''}</span></span>
+            <span class="mois-benef ${m.beneficeNet < 0 ? 'negatif' : ''}">${euros(m.beneficeNet)}<small>bénéfice</small></span>
+          </div>
+          ${o ? `<div class="mois-objectif">
+            <div class="jauge"><span style="width:${Math.max(0, Math.min(1, o.ratio)) * 100}%"></span></div>
+            <div class="mois-objectif-texte"><span class="sous">Objectif ${euros(o.cible)}${o.type === 'ca' ? ' de CA' : ''} · ${Math.round(o.ratio * 100)} %</span>${o.atteint ? '<span class="statut statut-vendu">Atteint</span>' : o.enCours ? '<span class="statut">En cours</span>' : `<span class="statut statut-manque">Manqué de ${euros(o.cible - o.valeur)}</span>`}</div>
+          </div>` : ''}
+        </div>`;
+      }).join('') || '<p class="vide">Rien cette année.</p>'}
+      <div class="mois-ligne mois-total">
+        <div class="mois-tete">
+          <span><strong>Total ${b.annee}</strong><span class="sous">${pl(t.nbVentes, 'vente')} · CA ${euros(t.ca)} · achats ${euros(t.achats)}</span></span>
+          <span class="mois-benef ${t.beneficeNet < 0 ? 'negatif' : ''}">${euros(t.beneficeNet)}<small>bénéfice</small></span>
         </div>
-        <div class="jauge"><span style="width:${Math.max(0, Math.min(1, x.ratio)) * 100}%"></span></div>
-        <div class="sous"><span class="${x.valeur < 0 ? 'negatif' : ''}">${euros(x.valeur)}</span> sur ${euros(x.cible)} · ${x.type === 'ca' ? 'chiffre d’affaires' : 'bénéfice net'} · ${Math.round(x.ratio * 100)} %</div>
-      </div>`).join('')}
+      </div>
     </div>
   </div>`;
 }
@@ -636,9 +655,10 @@ function tableauGroupe(lignes) {
 }
 
 function tableauMensuel(serie, avecTotal, total) {
-  return `<div class="defile"><table class="tableau"><thead><tr><th>Mois</th><th class="num">Ventes</th><th class="num">CA</th><th class="num">Marge sur ventes</th><th class="num">Frais</th><th class="num">Bénéfice net</th><th class="num">Achats</th></tr></thead><tbody>
-    ${serie.map((m) => `<tr><td>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</td><td class="num">${m.nbVentes}</td><td class="num">${euros(m.ca)}</td><td class="num">${euros(m.marge)}</td><td class="num">${euros(m.depenses)}</td><td class="num ${m.beneficeNet < 0 ? 'negatif' : ''}">${euros(m.beneficeNet)}</td><td class="num">${euros(m.achats)}</td></tr>`).join('')}
-    </tbody>${avecTotal ? `<tfoot><tr><th>Total</th><th class="num">${total.nbVentes}</th><th class="num">${euros(total.ca)}</th><th class="num">${euros(total.marge)}</th><th class="num">${euros(total.depenses)}</th><th class="num">${euros(total.beneficeNet)}</th><th class="num">${euros(total.achats)}</th></tr></tfoot>` : ''}</table></div>`;
+  const avecFrais = serie.some((m) => m.depenses);
+  return `<div class="defile"><table class="tableau"><thead><tr><th>Mois</th><th class="num">Ventes</th><th class="num">CA</th>${avecFrais ? '<th class="num">Frais</th>' : ''}<th class="num">Bénéfice</th><th class="num">Achats</th></tr></thead><tbody>
+    ${serie.map((m) => `<tr><td>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</td><td class="num">${m.nbVentes}</td><td class="num">${euros(m.ca)}</td>${avecFrais ? `<td class="num">${euros(m.depenses)}</td>` : ''}<td class="num ${m.beneficeNet < 0 ? 'negatif' : ''}">${euros(m.beneficeNet)}</td><td class="num">${euros(m.achats)}</td></tr>`).join('')}
+    </tbody>${avecTotal ? `<tfoot><tr><th>Total</th><th class="num">${total.nbVentes}</th><th class="num">${euros(total.ca)}</th>${avecFrais ? `<th class="num">${euros(total.depenses)}</th>` : ''}<th class="num">${euros(total.beneficeNet)}</th><th class="num">${euros(total.achats)}</th></tr></tfoot>` : ''}</table></div>`;
 }
 
 // ---------- Catégories ----------
@@ -1173,19 +1193,17 @@ function rendreBilan() {
       <label>Année<select id="annee-bilan">${annees.map((a) => `<option ${a === etat.anneeBilan ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
       <button type="button" class="secondaire" id="imprimer">Imprimer / enregistrer en PDF</button>
       <button type="button" class="secondaire" id="csv-ventes-annee">Ventes ${etat.anneeBilan} (CSV)</button>
-      <button type="button" class="secondaire" id="csv-depenses-annee">Frais ${etat.anneeBilan} (CSV)</button>
+      ${t.depenses ? `<button type="button" class="secondaire" id="csv-depenses-annee">Frais ${etat.anneeBilan} (CSV)</button>` : ''}
     </div>
     <div class="impression">
       <h2 class="titre-section">Bilan ${b.annee}</h2>
       <div class="kpis">
         ${tuile('Chiffre d’affaires', euros(t.ca), `${t.nbVentes} vente(s)`, 'mise-en-avant')}
-        ${tuile('Marge sur ventes', euros(t.marge), 'CA − achats des articles vendus − frais')}
         ${t.depenses ? tuile('Frais généraux', euros(t.depenses)) : ''}
         ${tuile('Bénéfice net', euros(t.beneficeNet), '', `mise-en-avant ${t.beneficeNet < 0 ? 'negatif' : ''}`)}
-        ${tuile('Achats de l’année', euros(t.achats), 'stock acheté, vendu ou non')}
+        ${tuile('Dépensé en achats', euros(t.achats), 'articles achetés cette année, vendus ou non')}
       </div>
-      <div class="carte"><h2>Détail par mois</h2>${tableauMensuel(b.serie, true, t)}</div>
-      ${carteObjectifsAnnee(etat.anneeBilan)}
+      ${detailParMois(b, t)}
       <div class="deux-colonnes">
         ${cats.length ? `<div class="carte"><h2>Frais par catégorie</h2>
           <table class="tableau compact"><tbody>${cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${euros(v)}</td></tr>`).join('')}</tbody></table>
@@ -1205,7 +1223,7 @@ function rendreBilan() {
       .sort((x, y) => x.dateVente.localeCompare(y.dateVente));
     telecharger(`ventes-${etat.anneeBilan}.csv`, ecrireCSV(ventes, COLONNES_VENTES), 'text/csv;charset=utf-8');
   });
-  $('#csv-depenses-annee').addEventListener('click', () => {
+  if ($('#csv-depenses-annee')) $('#csv-depenses-annee').addEventListener('click', () => {
     const dep = donnees.depenses.filter((d) => (d.date || '').startsWith(etat.anneeBilan)).sort((x, y) => x.date.localeCompare(y.date));
     telecharger(`depenses-${etat.anneeBilan}.csv`, ecrireCSV(dep, COLONNES_DEPENSES), 'text/csv;charset=utf-8');
   });
