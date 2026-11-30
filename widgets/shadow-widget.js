@@ -402,7 +402,7 @@ async function menu() {
   if (!jeton() && !(await demanderJeton())) return;
   const a = new Alert();
   a.title = 'Shadow';
-  a.message = Keychain.contains(CLE_JETON) ? 'Aperçu du widget, ou réglages.' : 'Code GitHub repris de Vinted Pro.';
+  a.message = Keychain.contains(CLE_JETON) ? 'Aperçu du widget, ou réglages.' : 'Code GitHub repris de Resold.';
   a.addAction('Aperçu petit');
   a.addAction('Aperçu moyen');
   a.addAction('Aperçu grand');

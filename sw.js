@@ -1,7 +1,7 @@
 // Service worker : met l'application en cache pour qu'elle s'ouvre et fonctionne
 // sans connexion. Les données, elles, restent dans le navigateur (localStorage).
 // À chaque modification des fichiers, augmenter VERSION pour forcer la mise à jour.
-const VERSION = 'v13';
+const VERSION = 'v14';
 const CACHE = `vinted-dashboard-${VERSION}`;
 const FICHIERS = [
   './',
@@ -65,7 +65,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let donnees = {};
   try { donnees = e.data ? e.data.json() : {}; } catch { donnees = { corps: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(donnees.titre || 'Vinted Pro', {
+  e.waitUntil(self.registration.showNotification(donnees.titre || 'Resold', {
     body: donnees.corps || '',
     icon: 'icones/icone-192.png',
     badge: 'icones/icone-192.png',

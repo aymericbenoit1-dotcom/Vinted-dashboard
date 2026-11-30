@@ -1,4 +1,4 @@
-# Notifications de Vinted Pro : toutes les 15 minutes, on regarde s'il y a
+# Notifications de Resold : toutes les 15 minutes, on regarde s'il y a
 # du nouveau (objectif, annonces qui dorment, bilans…) et on prévient le
 # téléphone. Ne fait rien tant que le secret GIST_TOKEN n'existe pas.
 # Lancement à la main (Actions › Notifications › Run workflow) : envoie une

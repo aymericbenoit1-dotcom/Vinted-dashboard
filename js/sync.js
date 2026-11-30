@@ -136,7 +136,7 @@ export async function trouverOuCreerGist(jeton, contenuInitial) {
   const cree = await api(jeton, '/gists', {
     method: 'POST',
     body: JSON.stringify({
-      description: 'Vinted Pro — données synchronisées (ne pas modifier à la main)',
+      description: 'Resold — données synchronisées (ne pas modifier à la main)',
       public: false,
       files: { [FICHIER_GIST]: { content: contenuInitial } },
     }),

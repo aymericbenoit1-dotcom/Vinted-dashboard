@@ -298,7 +298,7 @@ function carteObjectif(r) {
         <span class="champ-euro" style="flex:1"><input name="montant" type="number" min="1" step="1" inputmode="numeric" placeholder="ex. 300" value="${objectif && objectif.montant ? objectif.montant : ''}" aria-label="Montant de l’objectif"></span>
         <button type="submit" class="principal">Enregistrer</button>
       </div>
-      <p class="note">Les notifications (objectif atteint, annonces qui dorment, bilans…) passent par le widget Vinted Pro de Scriptable.</p>
+      <p class="note">Les notifications (objectif atteint, annonces qui dorment, bilans…) passent par le widget Resold de Scriptable.</p>
       <div class="actions">
         <button type="button" class="bouton-texte" id="annuler-objectif">Annuler</button>
         ${o ? '<button type="button" class="bouton-texte danger-texte" id="retirer-objectif">Retirer l’objectif</button>' : ''}
@@ -1466,7 +1466,7 @@ function rendreCarteSync() {
       <h2>Synchroniser téléphone et ordinateur</h2>
       <p>Tes données passent par un fichier privé (un « Gist ») sur <strong>ton</strong> compte GitHub. Aucun autre service, rien à payer, et ça marche sans Claude.</p>
       <ol class="etapes">
-        <li>Ouvre <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Vinted%20Pro" target="_blank" rel="noopener">cette page GitHub</a> (connecte-toi si besoin). Le nom « Vinted Pro » et la case <strong>gist</strong> sont déjà remplis.</li>
+        <li>Ouvre <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Resold" target="_blank" rel="noopener">cette page GitHub</a> (connecte-toi si besoin). Le nom « Resold » et la case <strong>gist</strong> sont déjà remplis.</li>
         <li>Dans « Expiration », choisis <strong>No expiration</strong>, puis <strong>Generate token</strong> tout en bas.</li>
         <li>Copie le code qui commence par <code>ghp_</code> et colle-le ici.</li>
         <li>Fais la même chose sur ton autre appareil avec <strong>le même code</strong>.</li>
@@ -1523,7 +1523,7 @@ setInterval(() => { if (document.visibilityState === 'visible') synchroniser(); 
 // ---------- Notifications sur le téléphone ----------
 // L'application s'abonne (Web Push) et range l'abonnement dans le Gist ; une
 // tâche GitHub (notifications/envoyer.mjs) vérifie les chiffres toutes les
-// 15 minutes et envoie au nom de Vinted Pro. Les clés d'envoi (VAPID) sont
+// 15 minutes et envoie au nom de Resold. Les clés d'envoi (VAPID) sont
 // créées ici, une fois, et gardées dans le Gist privé.
 const CLE_ENDPOINT = 'vinted-dashboard:push-endpoint';
 const b64u = (octets) => btoa(String.fromCharCode(...new Uint8Array(octets))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1559,7 +1559,7 @@ async function activerNotifs() {
   try {
     // La demande d'autorisation doit partir tout de suite après le toucher.
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') throw new Error('Notifications refusées. Autorise-les dans Réglages › Notifications › Vinted Pro.');
+    if (permission !== 'granted') throw new Error('Notifications refusées. Autorise-les dans Réglages › Notifications › Resold.');
     const config = configSync();
     const push = (await lireFichier(config.jeton, config.gistId, FICHIER_PUSH)) || { abonnements: [], coupes: {} };
     if (!push.vapid) {
@@ -1638,7 +1638,7 @@ function rendreCarteNotifs() {
     return;
   }
   if (!estInstallee() && /iPhone|iPad/.test(navigator.userAgent)) {
-    zone.innerHTML = `${titre}<p class="note">Sur iPhone, les notifications ne marchent que depuis l’application installée : ouvre Vinted Pro par son icône sur l’écran d’accueil.</p>`;
+    zone.innerHTML = `${titre}<p class="note">Sur iPhone, les notifications ne marchent que depuis l’application installée : ouvre Resold par son icône sur l’écran d’accueil.</p>`;
     return;
   }
   if (!etatNotifs.charge) {
@@ -1655,7 +1655,7 @@ function rendreCarteNotifs() {
   const coupes = push.coupes || {};
 
   zone.innerHTML = `${titre}
-    <p>Des notifications au nom de <strong>Vinted Pro</strong> : objectif atteint, annonces qui dorment, bilans de la semaine et du mois, records…</p>
+    <p>Des notifications au nom de <strong>Resold</strong> : objectif atteint, annonces qui dorment, bilans de la semaine et du mois, records…</p>
     ${abonne
       ? `<p class="etat-ligne"><span class="etat-sync ok"><span class="point"></span>Activées sur cet appareil</span></p>`
       : `<button type="button" class="principal" id="activer-notifs" ${etatNotifs.occupe ? 'disabled' : ''}>🔔 Activer sur cet appareil</button>`}

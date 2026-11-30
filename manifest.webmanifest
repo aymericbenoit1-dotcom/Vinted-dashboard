@@ -1,6 +1,6 @@
 {
-  "name": "Vinted Pro",
-  "short_name": "Vinted Pro",
+  "name": "Resold",
+  "short_name": "Resold",
   "description": "Tableau de bord personnel : ventes, marges, stock et bilan annuel.",
   "lang": "fr",
   "start_url": "./",

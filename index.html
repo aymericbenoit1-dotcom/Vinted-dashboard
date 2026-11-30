@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="Vinted Pro">
+  <meta name="apple-mobile-web-app-title" content="Resold">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icones/favicon-32.png">
   <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
-  <title>Vinted Pro</title>
-  <meta name="description" content="Tableau de bord personnel pour suivre ventes, marges et stock sur Vinted.">
+  <title>Resold</title>
+  <meta name="description" content="Resold : ton tableau de bord d’achat-revente. Achats, ventes, marges, stock et objectifs.">
   <script>
     // Applique le thème choisi avant l'affichage, pour éviter un flash de couleurs.
     try { document.documentElement.dataset.theme = localStorage.getItem('vinted-dashboard:theme') || 'rose'; } catch (e) { document.documentElement.dataset.theme = 'rose'; }
@@ -22,7 +22,7 @@
 <body>
   <header class="entete">
     <div class="entete-haut">
-      <h1><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect class="logo-fond" width="512" height="512" rx="120"/><rect class="logo-b1" x="128" y="300" width="64" height="96" rx="18"/><rect class="logo-b2" x="224" y="224" width="64" height="172" rx="18"/><rect class="logo-b3" x="320" y="128" width="64" height="268" rx="18"/></svg>Vinted Pro</h1>
+      <h1><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect class="logo-fond" width="512" height="512" rx="120"/><rect class="logo-b1" x="128" y="300" width="64" height="96" rx="18"/><rect class="logo-b2" x="224" y="224" width="64" height="172" rx="18"/><rect class="logo-b3" x="320" y="128" width="64" height="268" rx="18"/></svg>Resold</h1>
       <button type="button" class="etat-sync" id="etat-sync" hidden></button>
       <div class="themes" id="themes" role="group" aria-label="Thème"></div>
     </div>

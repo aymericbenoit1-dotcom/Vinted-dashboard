@@ -1,4 +1,4 @@
-// Envoi des notifications de Vinted Pro, lancé par GitHub Actions toutes les
+// Envoi des notifications de Resold, lancé par GitHub Actions toutes les
 // 15 minutes (.github/workflows/notifications.yml).
 //
 // Il lit le Gist privé de la personne (avec le secret GIST_TOKEN) :

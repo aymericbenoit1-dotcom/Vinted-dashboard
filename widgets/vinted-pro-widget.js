@@ -1,5 +1,6 @@
-// Vinted Pro — widget pour l'application Scriptable (iPhone).
-// Lit les données synchronisées par Vinted Pro (Gist privé « vinted-pro.json »
+// Resold — widget pour l'application Scriptable (iPhone).
+// (Anciennement « Vinted Pro — widget » : ce marqueur reste, il sert aux mises à jour.)
+// Lit les données synchronisées par Resold (Gist privé « vinted-pro.json »
 // sur ton compte GitHub) et affiche l'essentiel : bénéfice du mois, ventes,
 // articles en vente, évolution sur 6 mois, dernières ventes.
 //
@@ -77,7 +78,7 @@ async function chargerDonnees() {
     if (!id) {
       const liste = await appelGitHub(jeton, 'https://api.github.com/gists?per_page=100');
       const trouve = Array.isArray(liste) ? liste.find((g) => g.files && g.files[FICHIER]) : null;
-      if (!trouve) return { erreur: 'Active la synchro dans Vinted Pro (onglet Synchro & données), puis patiente une minute.' };
+      if (!trouve) return { erreur: 'Active la synchro dans Resold (onglet Synchro & données), puis patiente une minute.' };
       id = trouve.id;
       Keychain.set(CLE_GIST, id);
     }
@@ -88,7 +89,7 @@ async function chargerDonnees() {
     if (f.truncated) texte = await new Request(f.raw_url).loadString();
     const donnees = JSON.parse(texte);
     fm.writeString(chemin, JSON.stringify({ le: new Date().toISOString(), donnees }));
-    // Si les notifications de l'application sont activées (au nom de Vinted Pro),
+    // Si les notifications de l'application sont activées (au nom de Resold),
     // le widget n'envoie plus les siennes : pas de doublon.
     const push = gist.files['vinted-pro-push.json'];
     const pushActif = !!(push && /"endpoint"/.test(push.content || ''));
@@ -134,7 +135,7 @@ function calculer(d) {
     dernieres: [...vendus].sort((a, b) => b.dateVente.localeCompare(a.dateVente)).slice(0, 4),
     nomMois: MOIS_LONG[auj.getMonth()],
     objectif: (() => {
-      // L'objectif du mois fixé dans Vinted Pro (bénéfice net ou chiffre d'affaires).
+      // L'objectif du mois fixé dans Resold (bénéfice net ou chiffre d'affaires).
       // L'objectif de ce mois-ci (un par mois) ; l'ancien format unique en secours.
       const objectifs = (d.reglages && d.reglages.objectifs) || {};
       const o = objectifs[`${auj.getFullYear()}-${pad(auj.getMonth() + 1)}`] || (d.reglages && d.reglages.objectif && (d.reglages.objectif.maj || '').slice(0, 7) === `${auj.getFullYear()}-${pad(auj.getMonth() + 1)}` ? d.reglages.objectif : null);
@@ -176,7 +177,7 @@ function entete(pile, droite) {
   const logo = l.addImage(dessinerLogo());
   logo.imageSize = new Size(16, 16);
   l.addSpacer(6);
-  texte(l, 'VINTED PRO', 10, 'gras', C_TEXTE2);
+  texte(l, 'RESOLD', 10, 'gras', C_TEXTE2);
   l.addSpacer();
   if (droite) texte(l, droite, 10, 'moyen', C_TEXTE3);
 }
@@ -584,8 +585,8 @@ async function construire(taille) {
 // ---------- Configuration (script lancé dans l'application) ----------
 async function demanderJeton() {
   const a = new Alert();
-  a.title = 'Code GitHub de Vinted Pro';
-  a.message = 'Colle le même code (ghp_…) que dans l’onglet « Synchro & données » de Vinted Pro. Il reste dans le trousseau de ton iPhone.';
+  a.title = 'Code GitHub de Resold';
+  a.message = 'Colle le même code (ghp_…) que dans l’onglet « Synchro & données » de Resold. Il reste dans le trousseau de ton iPhone.';
   a.addSecureTextField('ghp_…', '');
   a.addAction('Enregistrer');
   a.addCancelAction('Annuler');
@@ -602,7 +603,7 @@ async function mettreAJour() {
   const a = new Alert();
   try {
     const code = await new Request(`${URL_APP}widgets/vinted-pro-widget.js?v=${Date.now()}`).loadString();
-    if (!code.includes('Vinted Pro — widget')) throw new Error('fichier inattendu');
+    if (!code.includes('Vinted Pro — widget') && !code.includes('Resold — widget')) throw new Error('fichier inattendu');
     const fm = module.filename.includes('/Mobile Documents/') ? FileManager.iCloud() : FileManager.local();
     fm.writeString(module.filename, code);
     a.title = 'Widget mis à jour';
@@ -620,7 +621,7 @@ async function menu() {
     if (!(await demanderJeton())) return;
   }
   const a = new Alert();
-  a.title = 'Vinted Pro';
+  a.title = 'Resold';
   a.message = 'Aperçu du widget, ou réglages.';
   a.addAction('Aperçu petit');
   a.addAction('Aperçu moyen');

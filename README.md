@@ -1,4 +1,4 @@
-# Vinted Pro — tableau de bord d'achat-revente
+# Resold — tableau de bord d'achat-revente
 
 Application web personnelle pour suivre une activité de revente sur Vinted :
 chiffre d'affaires, bénéfice, stock, délais de vente, bilan annuel.
@@ -22,7 +22,7 @@ a été acheté pour revendre, et ce que c'est devenu) · Bilan · Synchro & don
 Une erreur ? Corbeille sur la carte, ou « Supprimer » / « Annuler la vente »
 dans la fiche de l'article.
 
-## Notifications (au nom de Vinted Pro)
+## Notifications (au nom de Resold)
 
 - L'application s'abonne aux notifications (Web Push, iOS 16.4+, application
   installée sur l'écran d'accueil) et range l'abonnement dans le Gist privé
