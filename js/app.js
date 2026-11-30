@@ -555,19 +555,19 @@ const formatAxe = (v, court) => (etat.masque ? '•••' : court ? eurosRond(v
 const SERIES_CHIFFRES = [{ nom: 'CA', classe: 'serie-1' }, { nom: 'Bénéfice net', classe: 'serie-2' }];
 const detailBilan = (titre, x) => `<strong>${titre}</strong><br><i class="pastille serie-1"></i>CA ${euros(x.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(x.beneficeNet)}<br>${x.nbVentes} vente${x.nbVentes > 1 ? 's' : ''}`;
 
-/** Le graphique de « Tes chiffres » selon l'onglet choisi. */
+/** Le graphique de « Tes chiffres » selon l'onglet choisi : toujours en courbes. */
 function dessinerChiffres(vueChiffres, serieMois, r) {
   const zone = $('#graphe-mois');
   if (!zone) return;
   if (vueChiffres === 'jours') {
     const jours = C.serieJours(donnees.articles, donnees.depenses, r, 14);
-    barresGroupees(zone, jours.map((j) => {
+    courbes(zone, jours.map((j) => {
       const d = new Date(`${j.cle}T12:00:00`);
       return { etiquette: `${JOURS_COURTS[d.getDay()]} ${d.getDate()}`, valeurs: [j.ca, j.beneficeNet], detail: detailBilan(`${JOURS_COURTS[d.getDay()]} ${dateFr(j.cle)}`, j) };
     }), SERIES_CHIFFRES, formatAxe);
   } else if (vueChiffres === 'semaines') {
     const sem = C.serieSemaines(donnees.articles, donnees.depenses, r, 12);
-    barresGroupees(zone, sem.map((w) => ({
+    courbes(zone, sem.map((w) => ({
       etiquette: `${Number(w.cle.slice(8))}/${Number(w.cle.slice(5, 7))}`,
       valeurs: [w.ca, w.beneficeNet],
       detail: detailBilan(`Semaine du ${dateFr(w.cle)}`, w),
@@ -580,7 +580,7 @@ function dessinerChiffres(vueChiffres, serieMois, r) {
       detail: detailBilan(`Fin ${moisLong(m.cle)} ${m.cle.slice(0, 4)} (cumul)`, m),
     })), SERIES_CHIFFRES, formatAxe);
   } else {
-    barresGroupees(zone, serieMois.map((m) => ({
+    courbes(zone, serieMois.map((m) => ({
       etiquette: moisCourt(m.mois),
       valeurs: [m.ca, m.beneficeNet],
       detail: `<strong>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</strong><br><i class="pastille serie-1"></i>CA ${euros(m.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(m.beneficeNet)}<br>${m.nbVentes} vente(s) · frais ${euros(m.depenses)}`,

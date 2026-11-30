@@ -137,7 +137,7 @@ export function courbes(conteneur, donnees, series, formatValeur) {
   conteneur.innerHTML = '';
   conteneur.classList.add('graphique');
   if (donnees.length < 2) {
-    conteneur.innerHTML = '<p class="vide">Il faut au moins deux mois d’activité pour tracer le cumul.</p>';
+    conteneur.innerHTML = '<p class="vide">Pas encore assez de données pour tracer une courbe.</p>';
     return;
   }
   const L = Math.max(320, conteneur.clientWidth || 640);
@@ -164,11 +164,15 @@ export function courbes(conteneur, donnees, series, formatValeur) {
     el('path', { d: `M${points.join(' L')} L${x(donnees.length - 1)},${y(0)} L${x(0)},${y(0)} Z`, class: `aire ${serie.classe}` }, svg);
     el('path', { d: `M${points.join(' L')}`, class: `courbe ${serie.classe}` }, svg);
     const dernier = donnees[donnees.length - 1];
+    if (donnees.length <= 16) {
+      donnees.forEach((d, i) => el('circle', { cx: x(i), cy: y(d.valeurs[s]), r: 2.5, class: `point petit ${serie.classe}` }, svg));
+    }
     el('circle', { cx: x(donnees.length - 1), cy: y(dernier.valeurs[s]), r: 4.5, class: `point ${serie.classe}` }, svg);
   });
   const pas = Math.ceil(donnees.length / Math.floor(lUtile / 50));
   donnees.forEach((d, i) => {
-    if (i % pas === 0 || i === donnees.length - 1) {
+    // Dates comptées depuis la fin : la dernière est toujours lisible, sans chevauchement.
+    if ((donnees.length - 1 - i) % pas === 0) {
       const t = el('text', { x: x(i), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === donnees.length - 1 ? 'end' : 'middle', class: 'axe' }, svg);
       t.textContent = d.etiquette;
     }

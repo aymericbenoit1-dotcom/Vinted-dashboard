@@ -628,3 +628,4 @@ form.objectif { cursor: default; gap: 12px; }
 .apercu-tete .etiquette-champ { margin: 0; }
 #annonce-titre { margin: 0 0 6px; font-weight: 700; }
 #annonce-description { margin: 0; white-space: pre-wrap; color: var(--texte-2); font-size: .9rem; line-height: 1.5; }
+.graphique .point.petit { stroke-width: 1.5; }
