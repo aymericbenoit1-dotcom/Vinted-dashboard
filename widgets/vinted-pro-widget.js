@@ -440,9 +440,9 @@ function evenements(d, maintenant = new Date()) {
     if (ratio >= 1) {
       ev.push({ type: 'objectif', cle: `objectif-atteint-${mois}`, titre: `🎯 : Objectif de ${nomMois(mois)} atteint`, corps: `${euros(valeur)} ${quoi} sur ${euros(o.montant)} visés. Bravo !` });
     } else if (ratio >= 0.8) {
-      ev.push({ type: 'objectif', cle: `objectif-80-${mois}`, titre: '🔥 : Objectif presque atteint', corps: `Plus que ${euros(o.montant - valeur)} pour boucler ${nomMois(mois)} (${Math.round(ratio * 100)} %).` });
+      ev.push({ type: 'objectif', cle: `objectif-80-${mois}`, titre: '🔥 : Objectif presque atteint', corps: `Plus que ${euros(o.montant - valeur)} pour boucler ${nomMois(mois)} (${Math.round(ratio * 100)}\u00a0%).` });
     } else if (maintenant.getDate() >= 20 && ratio < 0.5) {
-      ev.push({ type: 'objectif', cle: `objectif-retard-${mois}`, titre: '⏳ : Objectif en retard', corps: `${Math.round(ratio * 100)} % de ton objectif, et il reste ${restants} jour${restants > 1 ? 's' : ''}. Une relance d’annonces peut aider.` });
+      ev.push({ type: 'objectif', cle: `objectif-retard-${mois}`, titre: '⏳ : Objectif en retard', corps: `${Math.round(ratio * 100)}\u00a0% de ton objectif, et il reste ${restants} jour${restants > 1 ? 's' : ''}. Une relance d’annonces peut aider.` });
     }
   }
 
