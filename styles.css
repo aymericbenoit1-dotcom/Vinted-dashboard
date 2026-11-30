@@ -629,3 +629,12 @@ form.objectif { cursor: default; gap: 12px; }
 #annonce-titre { margin: 0 0 6px; font-weight: 700; }
 #annonce-description { margin: 0; white-space: pre-wrap; color: var(--texte-2); font-size: .9rem; line-height: 1.5; }
 .graphique .point.petit { stroke-width: 1.5; }
+
+.objectif-actions { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.statut-manque { color: var(--negatif); border-color: color-mix(in srgb, var(--negatif) 40%, transparent); }
+
+.liste-objectifs { display: flex; flex-direction: column; }
+.ligne-objectif { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--bordure); }
+.ligne-objectif:last-child { border-bottom: 0; }
+.ligne-objectif-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ligne-objectif .jauge { margin: 0; height: 6px; }

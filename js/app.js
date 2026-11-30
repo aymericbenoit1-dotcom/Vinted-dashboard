@@ -273,14 +273,21 @@ function demiJauge(ratio) {
 }
 
 function carteObjectif(r) {
-  const objectif = donnees.reglages.objectif;
+  const mois = r.slice(0, 7);
+  const objectif = C.objectifDe(donnees.reglages, mois);
   const o = C.objectifDuMois(donnees.articles, donnees.depenses, objectif, r);
+  const precedent = C.objectifPrecedent(donnees.reglages, mois);
   const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
   if (etat.editionObjectif || !o) {
     if (!o && !etat.editionObjectif) {
-      return `<button type="button" class="objectif-vide" id="ouvrir-objectif">${demiJauge(0)}<span><strong>Fixe-toi un objectif pour ${nomMois}</strong><small>Une jauge suit ta progression ici et sur le widget.</small></span></button>`;
+      if (precedent) {
+        const nomPrec = MOIS_NOMS[Number(precedent.mois.slice(5)) - 1];
+        return `<div class="objectif-vide">${demiJauge(0)}<span><strong>Objectif de ${nomMois}</strong><small>Celui ${/^[aeiouy]/.test(nomPrec) ? 'd’' : 'de '}${nomPrec} était de ${euros(precedent.montant)} (${precedent.type === 'ca' ? 'CA' : 'bénéfice'}).</small>
+          <span class="objectif-actions"><button type="button" class="principal petit" id="reprendre-objectif">Reprendre ${euros(precedent.montant)}</button><button type="button" class="bouton-texte petit" id="ouvrir-objectif">Autre montant</button></span></span></div>`;
+      }
+      return `<button type="button" class="objectif-vide" id="ouvrir-objectif">${demiJauge(0)}<span><strong>Fixe-toi un objectif pour ${nomMois}</strong><small>Il vaut pour ce mois-ci : une jauge suit ta progression ici et sur le widget.</small></span></button>`;
     }
-    const type = (objectif && objectif.type) || 'benefice';
+    const type = (objectif && objectif.type) || (precedent && precedent.type) || 'benefice';
     const notif = typeof Notification !== 'undefined';
     const notifActive = notif && Notification.permission === 'granted' && lireLocal(CLE_NOTIF) === 'oui';
     return `<form class="objectif carte" id="form-objectif">
@@ -317,8 +324,21 @@ const CLE_NOTIF = 'vinted-dashboard:notif-objectif';
 const CLE_FETE = 'vinted-dashboard:objectif-fete';
 
 function brancherObjectif(vue) {
+  const moisCourant = ref().slice(0, 7);
+  const fixer = (type, montant) => {
+    donnees.reglages.objectifs = donnees.reglages.objectifs || {};
+    donnees.reglages.objectifs[moisCourant] = { type, montant, maj: new Date().toISOString() };
+    etat.editionObjectif = false;
+    sauver();
+  };
   const ouvrir = $('#ouvrir-objectif', vue);
   if (ouvrir) ouvrir.addEventListener('click', () => { etat.editionObjectif = true; rendre(); });
+  const reprendre = $('#reprendre-objectif', vue);
+  if (reprendre) reprendre.addEventListener('click', () => {
+    const p = C.objectifPrecedent(donnees.reglages, moisCourant);
+    fixer(p.type, p.montant);
+    toast('Objectif repris pour ce mois');
+  });
   const f = $('#form-objectif', vue);
   if (!f) return;
   f.querySelectorAll('[data-type-objectif]').forEach((b) => b.addEventListener('click', () => {
@@ -329,17 +349,13 @@ function brancherObjectif(vue) {
     e.preventDefault();
     const montant = Number(f.montant.value);
     if (!(montant > 0)) { f.montant.focus(); return; }
-    donnees.reglages.objectif = { type: f.type.value, montant, maj: new Date().toISOString() };
-    etat.editionObjectif = false;
-    sauver();
-    toast('Objectif enregistré');
+    fixer(f.type.value, montant);
+    toast('Objectif enregistré pour ce mois');
   });
   $('#annuler-objectif', vue).addEventListener('click', () => { etat.editionObjectif = false; rendre(); });
   const retirer = $('#retirer-objectif', vue);
   if (retirer) retirer.addEventListener('click', () => {
-    donnees.reglages.objectif = { type: 'benefice', montant: 0, maj: new Date().toISOString() };
-    etat.editionObjectif = false;
-    sauver();
+    fixer('benefice', 0);
   });
   const notif = $('#notif-objectif', vue);
   if (notif) notif.addEventListener('click', async () => {
@@ -365,7 +381,7 @@ function brancherObjectif(vue) {
  */
 function verifierObjectif() {
   if (donnees.exemple) return;
-  const o = C.objectifDuMois(donnees.articles, donnees.depenses, donnees.reglages.objectif, ref());
+  const o = C.objectifDuMois(donnees.articles, donnees.depenses, C.objectifDe(donnees.reglages, ref().slice(0, 7)), ref());
   if (!o || !o.atteint || lireLocal(CLE_FETE) === o.mois) return;
   ecrireLocal(CLE_FETE, o.mois);
   const mois = MOIS_NOMS[Number(o.mois.slice(5)) - 1];
@@ -586,6 +602,29 @@ function dessinerChiffres(vueChiffres, serieMois, r) {
       detail: `<strong>${moisLong(m.mois)} ${m.mois.slice(0, 4)}</strong><br><i class="pastille serie-1"></i>CA ${euros(m.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(m.beneficeNet)}<br>${m.nbVentes} vente(s) · frais ${euros(m.depenses)}`,
     })), SERIES_CHIFFRES, formatAxe);
   }
+}
+
+const capitaliserMois = (m) => m.charAt(0).toUpperCase() + m.slice(1);
+
+/** Bilan : chaque objectif de l'année, atteint ou non. */
+function carteObjectifsAnnee(annee) {
+  const h = C.historiqueObjectifs(donnees.articles, donnees.depenses, donnees.reglages, annee, ref());
+  if (!h.length) return '';
+  const termines = h.filter((x) => !x.enCours);
+  const atteints = termines.filter((x) => x.atteint).length;
+  return `<div class="carte">
+    <div class="carte-tete"><h2>Objectifs ${annee}</h2>${termines.length ? `<span class="periode-texte">${atteints} atteint${atteints > 1 ? 's' : ''} sur ${termines.length}</span>` : ''}</div>
+    <div class="liste-objectifs">
+      ${h.map((x) => `<div class="ligne-objectif">
+        <div class="ligne-objectif-tete">
+          <strong>${capitaliserMois(MOIS_NOMS[Number(x.mois.slice(5)) - 1])}</strong>
+          ${x.atteint ? '<span class="statut statut-vendu">Atteint</span>' : x.enCours ? '<span class="statut">En cours</span>' : `<span class="statut statut-manque">Manqué de ${euros(x.cible - x.valeur)}</span>`}
+        </div>
+        <div class="jauge"><span style="width:${Math.max(0, Math.min(1, x.ratio)) * 100}%"></span></div>
+        <div class="sous"><span class="${x.valeur < 0 ? 'negatif' : ''}">${euros(x.valeur)}</span> sur ${euros(x.cible)} · ${x.type === 'ca' ? 'chiffre d’affaires' : 'bénéfice net'} · ${Math.round(x.ratio * 100)} %</div>
+      </div>`).join('')}
+    </div>
+  </div>`;
 }
 
 function tableauGroupe(lignes) {
@@ -1146,6 +1185,7 @@ function rendreBilan() {
         ${tuile('Achats de l’année', euros(t.achats), 'stock acheté, vendu ou non')}
       </div>
       <div class="carte"><h2>Détail par mois</h2>${tableauMensuel(b.serie, true, t)}</div>
+      ${carteObjectifsAnnee(etat.anneeBilan)}
       <div class="deux-colonnes">
         ${cats.length ? `<div class="carte"><h2>Frais par catégorie</h2>
           <table class="tableau compact"><tbody>${cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${euros(v)}</td></tr>`).join('')}</tbody></table>
@@ -1370,6 +1410,7 @@ async function synchroniser({ manuel = false } = {}) {
     const { donnees: fusion, changeLocal, changeDistant } = fusionner(donnees, distant);
     if (changeLocal) {
       Object.assign(donnees, fusion);
+      C.migrerObjectifs(donnees.reglages, ref());
       assurerAchats(donnees, nouvelId);
       photo = instantane(donnees);
       enregistrer(donnees);

@@ -442,3 +442,58 @@ export function serieCumulee(articles, depenses, ref) {
     return { cle: m.mois, ca, beneficeNet: benefice, nbVentes: nb };
   });
 }
+
+// ---------- Un objectif par mois ----------
+// Chaque mois a le sien (`reglages.objectifs['AAAA-MM']`), qui se termine le
+// dernier jour, atteint ou non. Un montant à 0 veut dire « pas d'objectif ».
+
+/** Convertit l'ancien objectif unique (`reglages.objectif`) en objectif du mois où il a été fixé. */
+export function migrerObjectifs(reglages, ref) {
+  if (!reglages) return reglages;
+  reglages.objectifs = reglages.objectifs && typeof reglages.objectifs === 'object' ? reglages.objectifs : {};
+  const ancien = reglages.objectif;
+  if (ancien) {
+    const mois = (ancien.maj || ref || '').slice(0, 7);
+    const actuel = reglages.objectifs[mois];
+    if (mois && (!actuel || (ancien.maj || '') > (actuel.maj || ''))) {
+      reglages.objectifs[mois] = { type: ancien.type, montant: ancien.montant, maj: ancien.maj || null };
+    }
+    delete reglages.objectif;
+  }
+  return reglages;
+}
+
+/** L'objectif d'un mois, ou null s'il n'y en a pas. */
+export function objectifDe(reglages, mois) {
+  const o = reglages && reglages.objectifs && reglages.objectifs[mois];
+  return o && o.montant > 0 ? o : null;
+}
+
+/** Le dernier objectif fixé avant ce mois (pour proposer de le reprendre). */
+export function objectifPrecedent(reglages, mois) {
+  const cles = Object.keys((reglages && reglages.objectifs) || {}).filter((m) => m < mois && reglages.objectifs[m].montant > 0).sort();
+  return cles.length ? { mois: cles[cles.length - 1], ...reglages.objectifs[cles[cles.length - 1]] } : null;
+}
+
+/** Les objectifs d'une année, mois par mois : fixé, réalisé, atteint ou non. */
+export function historiqueObjectifs(articles, depenses, reglages, annee, ref) {
+  return moisEntre(`${annee}-01-01`, `${annee}-12-31`)
+    .filter((mois) => objectifDe(reglages, mois) && `${mois}-01` <= ref)
+    .map((mois) => {
+      const o = objectifDe(reglages, mois);
+      const [a, m] = mois.split('-').map(Number);
+      const fin = `${mois}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
+      const b = bilanPeriode(articles, depenses, `${mois}-01`, fin);
+      const type = o.type === 'ca' ? 'ca' : 'benefice';
+      const valeur = type === 'ca' ? b.ca : b.beneficeNet;
+      return {
+        mois,
+        type,
+        cible: o.montant,
+        valeur,
+        ratio: valeur / o.montant,
+        atteint: valeur >= o.montant,
+        enCours: ref.slice(0, 7) === mois,
+      };
+    });
+}

@@ -65,6 +65,12 @@ export function fusionner(local, distant) {
   res.reglages = { ...(local.reglages || {}), categories: cats };
   // Réglages partagés (objectif du mois, phrase de fin des annonces) : le plus
   // récemment modifié gagne.
+  // Les objectifs, mois par mois : le plus récemment modifié gagne pour chaque mois.
+  const objectifs = { ...(distant.reglages?.objectifs || {}) };
+  for (const [mois, o] of Object.entries(local.reglages?.objectifs || {})) {
+    if (!objectifs[mois] || (o.maj || '') >= (objectifs[mois].maj || '')) objectifs[mois] = o;
+  }
+  res.reglages.objectifs = objectifs;
   for (const cle of REGLAGES_DATES) {
     const vL = local.reglages?.[cle] || null;
     const vD = distant.reglages?.[cle] || null;
@@ -76,6 +82,7 @@ export function fusionner(local, distant) {
     ...TYPES.map((t) => (d[t] || []).map((r) => `${r.id}@${r.maj || ''}`).sort()),
     [...(d.reglages?.categories || [])].sort(),
     ...REGLAGES_DATES.map((cle) => (d.reglages?.[cle] ? `${cle}@${d.reglages[cle].maj || ''}` : '')),
+    Object.entries(d.reglages?.objectifs || {}).map(([m, o]) => `${m}@${o.maj || ''}`).sort().join(','),
   ]);
   const sRes = signature(res);
   return { donnees: res, changeLocal: sRes !== signature(local), changeDistant: sRes !== signature(distant) };
@@ -86,7 +93,7 @@ export function versGist(donnees) {
   return JSON.stringify({
     format: 'vinted-pro', version: 1,
     articles: donnees.articles, achats: donnees.achats, depenses: donnees.depenses,
-    reglages: { categories: donnees.reglages?.categories || [], ...Object.fromEntries(REGLAGES_DATES.filter((c) => donnees.reglages?.[c]).map((c) => [c, donnees.reglages[c]])) },
+    reglages: { categories: donnees.reglages?.categories || [], objectifs: donnees.reglages?.objectifs || {}, ...Object.fromEntries(REGLAGES_DATES.filter((c) => donnees.reglages?.[c]).map((c) => [c, donnees.reglages[c]])) },
     supprimes: donnees.supprimes || {},
   });
 }

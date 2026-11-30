@@ -2,6 +2,7 @@
 // Les données ne quittent jamais l'appareil : pense à exporter une sauvegarde régulièrement.
 
 import { assurerAchats } from './achats.js';
+import { migrerObjectifs } from './calculs.js';
 
 const CLE = 'vinted-dashboard:v1';
 
@@ -14,8 +15,11 @@ export function charger() {
     const brut = localStorage.getItem(CLE);
     if (!brut) return donneesVides();
     const d = JSON.parse(brut);
+    const aMigrer = !!(d.reglages && d.reglages.objectif);
     // Le mode exemple doit survivre à la fermeture de l'application.
-    return { ...normaliser(d), ...(d.exemple ? { exemple: true } : {}) };
+    const res = { ...normaliser(d), ...(d.exemple ? { exemple: true } : {}) };
+    if (aMigrer) enregistrer(res); // l'ancien objectif unique devient celui de son mois
+    return res;
   } catch (e) {
     console.error('Lecture des données impossible', e);
     return donneesVides();
@@ -47,6 +51,7 @@ export function normaliser(d) {
     reglages: { ...base.reglages, ...(d.reglages || {}) },
   };
   if (!Array.isArray(res.reglages.categories)) res.reglages.categories = [];
+  migrerObjectifs(res.reglages, new Date().toISOString().slice(0, 10));
   // Il n'y a plus de statut « pas encore en ligne » : ces articles passent en vente.
   for (const a of res.articles) {
     if (a.statut === 'en_stock') { a.statut = 'en_vente'; a.dateMiseEnLigne = a.dateMiseEnLigne || a.dateAchat || null; }

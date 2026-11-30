@@ -131,7 +131,9 @@ function calculer(d) {
     nomMois: MOIS_LONG[auj.getMonth()],
     objectif: (() => {
       // L'objectif du mois fixé dans Vinted Pro (bénéfice net ou chiffre d'affaires).
-      const o = d.reglages && d.reglages.objectif;
+      // L'objectif de ce mois-ci (un par mois) ; l'ancien format unique en secours.
+      const objectifs = (d.reglages && d.reglages.objectifs) || {};
+      const o = objectifs[`${auj.getFullYear()}-${pad(auj.getMonth() + 1)}`] || (d.reglages && d.reglages.objectif && (d.reglages.objectif.maj || '').slice(0, 7) === `${auj.getFullYear()}-${pad(auj.getMonth() + 1)}` ? d.reglages.objectif : null);
       if (!o || !(o.montant > 0)) return null;
       const valeur = o.type === 'ca' ? ceMois.ca : ceMois.benefice;
       return { type: o.type === 'ca' ? 'ca' : 'benefice', cible: o.montant, valeur, ratio: Math.max(0, valeur / o.montant) };

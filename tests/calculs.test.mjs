@@ -233,3 +233,24 @@ test('annonce : titre sans tiret ni répétition, description naturelle', () => 
     assert.ok(!/undefined|null|NaN|  /.test(t), t);
   }
 });
+
+test('objectifs mois par mois : migration, reprise, historique, synchro', () => {
+  const reglages = { objectif: { type: 'benefice', montant: 30, maj: '2026-11-10T08:00:00Z' } };
+  C.migrerObjectifs(reglages, '2026-11-20');
+  assert.equal(reglages.objectif, undefined);
+  assert.equal(reglages.objectifs['2026-11'].montant, 30);
+  assert.equal(C.objectifDe(reglages, '2026-12'), null, 'un objectif ne passe pas au mois suivant');
+  assert.equal(C.objectifPrecedent(reglages, '2026-12').montant, 30);
+  reglages.objectifs['2026-10'] = { type: 'ca', montant: 20, maj: 'x' };
+  const arts = [
+    { id: '1', statut: 'vendu', prixAchat: 5, prixVente: 25, dateVente: '2026-10-10' },
+    { id: '2', statut: 'vendu', prixAchat: 5, prixVente: 15, dateVente: '2026-11-03' },
+  ];
+  const h = C.historiqueObjectifs(arts, [], reglages, '2026', '2026-11-20');
+  assert.deepEqual(h.map((x) => [x.mois, x.valeur, x.atteint, x.enCours]), [['2026-10', 25, true, false], ['2026-11', 10, false, true]]);
+  const a = { articles: [], achats: [], depenses: [], reglages: { categories: [], objectifs: { '2026-11': { montant: 30, maj: '1' } } } };
+  const b = { articles: [], achats: [], depenses: [], reglages: { categories: [], objectifs: { '2026-11': { montant: 50, maj: '2' }, '2026-10': { montant: 20, maj: '1' } } } };
+  const r = fusionner(a, b);
+  assert.equal(r.donnees.reglages.objectifs['2026-11'].montant, 50);
+  assert.equal(r.donnees.reglages.objectifs['2026-10'].montant, 20);
+});
