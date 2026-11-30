@@ -337,3 +337,43 @@ export function anneesDisponibles(articles, depenses, ref) {
   for (const d of depenses) if (d.date) s.add(d.date.slice(0, 4));
   return [...s].sort().reverse();
 }
+
+// ---------- Ancienneté des annonces ----------
+// Repères pour les annonces qui ne partent pas : à surveiller dès 30 jours en
+// ligne, à relancer (baisser le prix, republier : c'est toi qui décides) dès 60.
+export const ANCIENNETE = { surveiller: 30, relancer: 60 };
+
+export function niveauAnciennete(jours) {
+  if (jours === null || jours === undefined) return null;
+  if (jours >= ANCIENNETE.relancer) return 'relancer';
+  if (jours >= ANCIENNETE.surveiller) return 'surveiller';
+  return 'frais';
+}
+
+// ---------- Objectif du mois ----------
+export const TYPES_OBJECTIF = { benefice: 'Bénéfice net', ca: 'Chiffre d’affaires' };
+
+/**
+ * Où en est l'objectif du mois en cours.
+ * objectif : { type: 'benefice' | 'ca', montant } ; renvoie null sans objectif.
+ */
+export function objectifDuMois(articles, depenses, objectif, ref) {
+  if (!objectif || !(objectif.montant > 0)) return null;
+  const periode = bornesPeriode('mois', ref);
+  const k = indicateurs(articles, depenses, periode, ref);
+  const type = objectif.type === 'ca' ? 'ca' : 'benefice';
+  const valeur = type === 'ca' ? k.ca : k.beneficeNet;
+  const joursRestants = joursEntre(ref, periode.fin);
+  return {
+    type,
+    libelle: TYPES_OBJECTIF[type],
+    mois: ref.slice(0, 7),
+    cible: objectif.montant,
+    valeur,
+    ratio: Math.max(0, valeur / objectif.montant),
+    reste: Math.max(0, objectif.montant - valeur),
+    atteint: valeur >= objectif.montant,
+    joursRestants,
+    nbVentes: k.nbVentes,
+  };
+}

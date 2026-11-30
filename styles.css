@@ -556,3 +556,25 @@ body, .entete, .carte, .kpi, .carte-article, .carte-achat, dialog, input, select
 .bandeau .bouton-texte { color: inherit; }
 .onglets button.alerte { position: relative; }
 .onglets button.alerte::after { content: ""; position: absolute; top: 8px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--attention); }
+
+/* ---------- Objectif du mois ---------- */
+.objectif { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; width: 100%; text-align: left; margin-bottom: 16px; color: var(--texte); font: inherit; cursor: pointer; }
+form.objectif { cursor: default; gap: 12px; }
+.objectif-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.objectif-pct { white-space: nowrap; font-family: var(--police-chiffres); font-weight: 700; color: var(--accent); font-size: 1.1rem; }
+.objectif-chiffres { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.objectif-chiffres .kpi-valeur { margin: 0; font-size: clamp(1.8rem, 5vw, 2.6rem); }
+.objectif-cible { font-family: var(--police-chiffres); font-weight: 700; color: var(--texte-3); font-size: 1.1rem; }
+.jauge.grosse { height: 12px; margin: 2px 0; }
+.objectif.atteint { border-color: color-mix(in srgb, var(--accent) 55%, var(--bordure)); background: linear-gradient(135deg, var(--accent-doux), var(--surface) 70%); }
+.objectif .actions { margin-top: 0; justify-content: space-between; }
+.danger-texte { color: var(--negatif) !important; }
+
+/* ---------- Ancienneté des annonces ---------- */
+.carte-article-haut { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.age { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: .74rem; font-weight: 800; padding: 3px 9px; border-radius: 99px; white-space: nowrap; background: var(--surface-2); color: var(--texte-2); border: 1px solid var(--bordure); }
+.age .icone { width: 13px; height: 13px; }
+.age-surveiller { color: var(--attention); border-color: color-mix(in srgb, var(--attention) 40%, transparent); background: color-mix(in srgb, var(--attention) 12%, var(--surface)); }
+.age-relancer { color: var(--negatif); border-color: color-mix(in srgb, var(--negatif) 45%, transparent); background: color-mix(in srgb, var(--negatif) 12%, var(--surface)); }
+.tri-vente { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.resume-age { display: inline-flex; gap: 6px; flex-wrap: wrap; }

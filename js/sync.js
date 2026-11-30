@@ -62,10 +62,16 @@ export function fusionner(local, distant) {
 
   const cats = [...new Set([...(local.reglages?.categories || []), ...(distant.reglages?.categories || [])])];
   res.reglages = { ...(local.reglages || {}), categories: cats };
+  // L'objectif du mois : le plus récemment modifié gagne.
+  const oL = local.reglages?.objectif || null;
+  const oD = distant.reglages?.objectif || null;
+  const objectif = !oL ? oD : !oD ? oL : (oD.maj || '') > (oL.maj || '') ? oD : oL;
+  if (objectif) res.reglages.objectif = objectif;
 
   const signature = (d) => JSON.stringify([
     ...TYPES.map((t) => (d[t] || []).map((r) => `${r.id}@${r.maj || ''}`).sort()),
     [...(d.reglages?.categories || [])].sort(),
+    d.reglages?.objectif ? `${d.reglages.objectif.maj || ''}` : '',
   ]);
   const sRes = signature(res);
   return { donnees: res, changeLocal: sRes !== signature(local), changeDistant: sRes !== signature(distant) };
@@ -76,7 +82,7 @@ export function versGist(donnees) {
   return JSON.stringify({
     format: 'vinted-pro', version: 1,
     articles: donnees.articles, achats: donnees.achats, depenses: donnees.depenses,
-    reglages: { categories: donnees.reglages?.categories || [] },
+    reglages: { categories: donnees.reglages?.categories || [], ...(donnees.reglages?.objectif ? { objectif: donnees.reglages.objectif } : {}) },
     supprimes: donnees.supprimes || {},
   });
 }

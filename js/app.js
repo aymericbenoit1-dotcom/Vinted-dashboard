@@ -254,6 +254,76 @@ function brancherAides(racine) {
   }));
 }
 
+// ---------- Objectif du mois ----------
+const MOIS_NOMS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+function carteObjectif(r) {
+  const objectif = donnees.reglages.objectif;
+  const o = C.objectifDuMois(donnees.articles, donnees.depenses, objectif, r);
+  const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
+  if (etat.editionObjectif || !o) {
+    const type = (objectif && objectif.type) || 'benefice';
+    return `<form class="objectif carte" id="form-objectif">
+      <div class="objectif-tete"><span class="libelle">Objectif de ${nomMois}</span></div>
+      ${!o && !etat.editionObjectif ? '<p class="note">Fixe-toi un montant à atteindre chaque mois : une jauge suit ta progression ici et sur le widget.</p>' : ''}
+      <div class="choix-statut" role="radiogroup">
+        ${Object.entries(C.TYPES_OBJECTIF).map(([v, l]) => `<button type="button" data-type-objectif="${v}" class="${v === type ? 'actif' : ''}">${l}</button>`).join('')}
+      </div>
+      <input type="hidden" name="type" value="${type}">
+      <div class="ligne-sync">
+        <span class="champ-euro" style="flex:1"><input name="montant" type="number" min="1" step="1" inputmode="numeric" placeholder="ex. 300" value="${objectif && objectif.montant ? objectif.montant : ''}" aria-label="Montant de l’objectif"></span>
+        <button type="submit" class="principal">${o ? 'Enregistrer' : 'Fixer'}</button>
+      </div>
+      ${o ? '<div class="actions"><button type="button" class="bouton-texte" id="annuler-objectif">Annuler</button><button type="button" class="bouton-texte danger-texte" id="retirer-objectif">Retirer l’objectif</button></div>' : ''}
+    </form>`;
+  }
+  const pct = Math.round(o.ratio * 100);
+  const detail = o.atteint
+    ? `Objectif atteint${o.valeur > o.cible ? ` · ${euros(o.valeur - o.cible)} au-dessus` : ''} 🎉`
+    : `Encore ${euros(o.reste)} · ${o.joursRestants === 0 ? 'dernier jour du mois' : `${o.joursRestants} jour${o.joursRestants > 1 ? 's' : ''} restant${o.joursRestants > 1 ? 's' : ''}`}`;
+  return `<button type="button" class="objectif carte ${o.atteint ? 'atteint' : ''}" id="ouvrir-objectif" aria-label="Modifier l’objectif">
+    <span class="objectif-tete"><span class="libelle">Objectif de ${nomMois} · ${o.libelle.toLowerCase()}</span><span class="objectif-pct">${pct} %</span></span>
+    <span class="objectif-chiffres"><span class="kpi-valeur" data-anim="${o.valeur}" data-format="euro">${euros(o.valeur)}</span><span class="objectif-cible">/ ${euros(o.cible)}</span></span>
+    <span class="jauge grosse"><span style="width:${Math.min(1, o.ratio) * 100}%"></span></span>
+    <span class="kpi-sous">${detail}</span>
+  </button>`;
+}
+
+function brancherObjectif(vue, r) {
+  const ouvrir = $('#ouvrir-objectif', vue);
+  if (ouvrir) ouvrir.addEventListener('click', () => { etat.editionObjectif = true; rendre(); });
+  const f = $('#form-objectif', vue);
+  if (f) {
+    f.querySelectorAll('[data-type-objectif]').forEach((b) => b.addEventListener('click', () => {
+      f.type.value = b.dataset.typeObjectif;
+      f.querySelectorAll('[data-type-objectif]').forEach((x) => x.classList.toggle('actif', x === b));
+    }));
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const montant = Number(f.montant.value);
+      if (!(montant > 0)) { f.montant.focus(); return; }
+      donnees.reglages.objectif = { type: f.type.value, montant, maj: new Date().toISOString() };
+      etat.editionObjectif = false;
+      sauver();
+      toast('Objectif enregistré');
+    });
+    const annuler = $('#annuler-objectif', vue);
+    if (annuler) annuler.addEventListener('click', () => { etat.editionObjectif = false; rendre(); });
+    const retirer = $('#retirer-objectif', vue);
+    if (retirer) retirer.addEventListener('click', () => {
+      donnees.reglages.objectif = { type: 'benefice', montant: 0, maj: new Date().toISOString() };
+      etat.editionObjectif = false;
+      sauver();
+    });
+  }
+  // Une fête, une seule fois par mois, quand l'objectif est atteint.
+  const o = C.objectifDuMois(donnees.articles, donnees.depenses, donnees.reglages.objectif, r);
+  if (o && o.atteint && !donnees.exemple && lireLocal('vinted-dashboard:objectif-fete') !== o.mois) {
+    ecrireLocal('vinted-dashboard:objectif-fete', o.mois);
+    setTimeout(() => { feuDArtifice(); toast(`Objectif de ${MOIS_NOMS[Number(o.mois.slice(5)) - 1]} atteint !`); }, 700);
+  }
+}
+
 const jauge = (ratio) => `<div class="jauge"><span style="width:${Math.max(0, Math.min(1, ratio || 0)) * 100}%"></span></div>`;
 const fmtCoef = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -315,6 +385,7 @@ function rendreTableau() {
   const totalSeg = s.tranches.reduce((t, x) => t + x.nb, 0) || 1;
 
   vue.innerHTML = `
+    ${carteObjectif(r)}
     <div class="barre-filtres">
       <div class="pilules" role="group" aria-label="Période">
         ${PERIODES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-periode="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}
@@ -400,6 +471,7 @@ function rendreTableau() {
   );
 
   brancherAides(vue);
+  brancherObjectif(vue, r);
   vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.periode; rendre(); }));
   $('#perso-debut').addEventListener('change', (e) => { etat.perso.debut = e.target.value; rendre(); });
   $('#perso-fin').addEventListener('change', (e) => { etat.perso.fin = e.target.value; rendre(); });
@@ -490,10 +562,13 @@ function carteArticle(a, r) {
   const marge = vendu ? C.margeArticle(a) : (Number.isFinite(a.prixAffiche) ? a.prixAffiche - (a.prixAchat || 0) - (a.frais || 0) : null);
   const quand = vendu
     ? `Vendu le ${dateFr(a.dateVente)}${C.delaiVente(a) !== null ? ` · en ${C.delaiVente(a)} j` : ''}`
-    : age !== null ? `En ligne depuis ${age} j` : 'En vente';
+    : age === null ? 'En vente'
+      : C.niveauAnciennete(age) === 'relancer' ? 'À relancer : baisse le prix ou republie'
+      : C.niveauAnciennete(age) === 'surveiller' ? `En ligne depuis ${age} jours · à surveiller`
+      : `En ligne depuis ${age} jour${age > 1 ? 's' : ''}`;
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
-      <span class="carte-article-titre">${esc(a.titre)}${perso ? ' <span class="badge-perso">déjà à moi</span>' : ''}</span>
+      <span class="carte-article-haut"><span class="carte-article-titre">${esc(a.titre)}${perso ? ' <span class="badge-perso">déjà à moi</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
@@ -522,10 +597,21 @@ function rendreArticles() {
   const r = ref();
   let contenu = '';
   if (etat.filtreStatut === 'en_vente') {
-    const liste = enVente.filter(correspond).sort((a, b) => (b.dateMiseEnLigne || '').localeCompare(a.dateMiseEnLigne || ''));
+    const ageDe = (a) => (C.dateDebutVente(a) ? C.joursEntre(C.dateDebutVente(a), r) : -1);
+    const anciens = etat.triVente === 'anciens';
+    const liste = enVente.filter(correspond).sort((a, b) => (anciens ? ageDe(b) - ageDe(a) : ageDe(a) - ageDe(b)));
     const affiche = enVente.reduce((s, a) => s + (a.prixAffiche || 0), 0);
     const investi = enVente.reduce((s, a) => s + (a.prixAchat || 0), 0);
-    contenu = `<p class="resume-liste">${enVente.length} article${enVente.length > 1 ? 's' : ''} en vente · ${euros(affiche)} en prix de vente · ${euros(investi)} investis</p>`
+    const aRelancer = enVente.filter((a) => C.niveauAnciennete(ageDe(a)) === 'relancer').length;
+    const aSurveiller = enVente.filter((a) => C.niveauAnciennete(ageDe(a)) === 'surveiller').length;
+    contenu = `<p class="resume-liste">${enVente.length} article${enVente.length > 1 ? 's' : ''} en vente · ${euros(affiche)} en prix de vente · ${euros(investi)} investis</p>
+      <div class="tri-vente">
+        <div class="pilules" role="group" aria-label="Trier">
+          <button type="button" class="pilule ${anciens ? '' : 'active'}" data-tri="recents">Plus récents</button>
+          <button type="button" class="pilule ${anciens ? 'active' : ''}" data-tri="anciens">Plus anciens</button>
+        </div>
+        ${aRelancer || aSurveiller ? `<span class="resume-age">${aRelancer ? `<span class="age age-relancer">${aRelancer} à relancer</span>` : ''}${aSurveiller ? `<span class="age age-surveiller">${aSurveiller} à surveiller</span>` : ''}</span>` : ''}
+      </div>`
       + (liste.length ? `<div class="grille-articles">${liste.map((a) => carteArticle(a, r)).join('')}</div>`
         : `<div class="vide carte">${enVente.length ? 'Aucun article ne correspond.' : 'Rien en vente pour l’instant. Ajoute un article avec le bouton « Nouvel article » du tableau de bord.'}
            ${enVente.length ? '' : '<div class="actions"><button type="button" class="secondaire" id="aller-tableau">Aller au tableau de bord</button></div>'}</div>`);
@@ -562,6 +648,7 @@ function rendreArticles() {
     nouveau.setSelectionRange(pos, pos);
   });
   vue.querySelectorAll('[data-filtre]').forEach((b) => b.addEventListener('click', () => { etat.filtreStatut = b.dataset.filtre; rendre(); }));
+  vue.querySelectorAll('[data-tri]').forEach((b) => b.addEventListener('click', () => { etat.triVente = b.dataset.tri; rendre(); }));
   const aller = $('#aller-tableau');
   if (aller) aller.addEventListener('click', () => { etat.vue = 'tableau'; rendre(); });
   vue.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => {

@@ -129,6 +129,13 @@ function calculer(d) {
     investiEnVente: enVente.reduce((s, a) => s + n(a.prixAchat), 0),
     dernieres: [...vendus].sort((a, b) => b.dateVente.localeCompare(a.dateVente)).slice(0, 4),
     nomMois: MOIS_LONG[auj.getMonth()],
+    objectif: (() => {
+      // L'objectif du mois fixé dans Vinted Pro (bénéfice net ou chiffre d'affaires).
+      const o = d.reglages && d.reglages.objectif;
+      if (!o || !(o.montant > 0)) return null;
+      const valeur = o.type === 'ca' ? ceMois.ca : ceMois.benefice;
+      return { type: o.type === 'ca' ? 'ca' : 'benefice', cible: o.montant, valeur, ratio: Math.max(0, valeur / o.montant) };
+    })(),
   };
 }
 
@@ -262,15 +269,18 @@ function widgetPetit(k, info) {
   w.setPadding(14, 14, 14, 14);
   entete(w, info);
   w.addSpacer();
-  texte(w, `BÉNÉFICE · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
+  const o = k.objectif;
+  const valeur = o ? o.valeur : k.ceMois.benefice;
+  texte(w, o ? `OBJECTIF · ${k.nomMois.toUpperCase()}` : `BÉNÉFICE · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
   w.addSpacer(2);
-  texte(w, euros(k.ceMois.benefice), 28, 'titre', k.ceMois.benefice < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
+  texte(w, euros(valeur), 28, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
   w.addSpacer(4);
-  const j = w.addImage(dessinerJauge(130, k.tauxMarge));
+  const j = w.addImage(dessinerJauge(130, o ? o.ratio : k.tauxMarge));
   j.imageSize = new Size(130, 6);
   w.addSpacer(6);
   const l = w.addStack();
-  texte(l, `${k.ceMois.nb} vente${k.ceMois.nb > 1 ? 's' : ''}`, 11, 'moyen', C_TEXTE2);
+  if (o) texte(l, `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 11, 'moyen', o.ratio >= 1 ? C_ACCENT : C_TEXTE2);
+  else texte(l, `${k.ceMois.nb} vente${k.ceMois.nb > 1 ? 's' : ''}`, 11, 'moyen', C_TEXTE2);
   l.addSpacer();
   texte(l, `${k.enVente} en vente`, 11, 'moyen', C_ACCENT);
   return w;
@@ -286,12 +296,25 @@ function widgetMoyen(k, info) {
   corps.bottomAlignContent();
   const g = corps.addStack();
   g.layoutVertically();
-  texte(g, `BÉNÉFICE · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
+  const o = k.objectif;
+  const valeur = o ? o.valeur : k.ceMois.benefice;
+  const libelleType = o && o.type === 'ca' ? 'CA' : 'BÉNÉFICE';
+  texte(g, `${libelleType} · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
   g.addSpacer(1);
-  texte(g, euros(k.ceMois.benefice), 28, 'titre', k.ceMois.benefice < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
+  texte(g, euros(valeur), o ? 26 : 28, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
+  if (o) {
+    // La jauge de l'objectif du mois, puis où on en est.
+    g.addSpacer(3);
+    const jg = g.addImage(dessinerJauge(140, o.ratio));
+    jg.imageSize = new Size(140, 6);
+    g.addSpacer(3);
+  }
   const sous = g.addStack();
-  const evo = evolutionTexte(k);
-  if (evo) {
+  const evo = o ? null : evolutionTexte(k);
+  if (o) {
+    texte(sous, `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 10, 'moyen', C_ACCENT);
+    texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
+  } else if (evo) {
     texte(sous, evo, 10, 'moyen', k.evolution >= 0 ? C_ACCENT : C_NEGATIF);
     texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
   }

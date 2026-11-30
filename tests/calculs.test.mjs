@@ -167,3 +167,30 @@ test('achats : un article déjà possédé n’a pas d’achat', () => {
   assert.equal(d.achats.length, 1);
   assert.equal(d.achats[0].id, 'n1');
 });
+
+test('objectif du mois et ancienneté', () => {
+  const arts = [
+    { id: '1', statut: 'vendu', prixAchat: 5, prixVente: 25, dateVente: '2026-11-10', dateMiseEnLigne: '2026-11-01' },
+    { id: '2', statut: 'vendu', prixAchat: 5, prixVente: 15, dateVente: '2026-10-10', dateMiseEnLigne: '2026-10-01' },
+  ];
+  const o = C.objectifDuMois(arts, [], { type: 'benefice', montant: 40 }, '2026-11-20');
+  assert.equal(o.valeur, 20);
+  assert.equal(o.ratio, 0.5);
+  assert.equal(o.reste, 20);
+  assert.equal(o.joursRestants, 10);
+  assert.equal(o.atteint, false);
+  assert.equal(C.objectifDuMois(arts, [], { type: 'ca', montant: 20 }, '2026-11-20').atteint, true);
+  assert.equal(C.objectifDuMois(arts, [], null, '2026-11-20'), null);
+  assert.equal(C.niveauAnciennete(10), 'frais');
+  assert.equal(C.niveauAnciennete(30), 'surveiller');
+  assert.equal(C.niveauAnciennete(75), 'relancer');
+});
+
+test('synchro : l’objectif le plus récent gagne', () => {
+  const a = { articles: [], achats: [], depenses: [], reglages: { categories: [], objectif: { montant: 300, type: 'benefice', maj: '2026-11-02' } } };
+  const b = { articles: [], achats: [], depenses: [], reglages: { categories: [], objectif: { montant: 500, type: 'ca', maj: '2026-11-05' } } };
+  const r = fusionner(a, b);
+  assert.equal(r.donnees.reglages.objectif.montant, 500);
+  assert.equal(r.changeLocal, true);
+  assert.equal(r.changeDistant, false);
+});
