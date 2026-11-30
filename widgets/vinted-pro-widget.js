@@ -239,7 +239,10 @@ function pastille(pile, etiquette, valeur, accent) {
   s.layoutVertically();
   s.setPadding(6, 9, 6, 9);
   s.cornerRadius = 11;
-  s.backgroundColor = new Color(T.surface);
+  // Un contour plutôt qu'un fond : en mode « teinté » d'iOS, un fond plein
+  // devient un bloc uni qui cache le texte.
+  s.borderWidth = 1;
+  s.borderColor = new Color('#ffffff', 0.14);
   texte(s, etiquette, 9, 'moyen', C_TEXTE3);
   s.addSpacer(1);
   texte(s, valeur, 13, 'gras', accent ? C_ACCENT : C_TEXTE);

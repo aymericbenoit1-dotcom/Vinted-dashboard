@@ -312,7 +312,9 @@ function grand(r, info) {
     const l = w.addStack();
     l.setPadding(10, 12, 10, 12);
     l.cornerRadius = 14;
-    l.backgroundColor = col(C.carte);
+    // Contour plutôt que fond plein : lisible aussi en mode « teinté » d'iOS.
+    l.borderWidth = 1;
+    l.borderColor = col('#ffffff', 0.14);
     l.centerAlignContent();
     const couleur = RAYONS[r.derniere.rayon] || C.violet;
     symbole(l, 'flame.fill', 16, col(couleur));
