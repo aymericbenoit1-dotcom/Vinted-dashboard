@@ -372,7 +372,6 @@ function widgetMessage(titre, detail) {
 // Chaque rafraîchissement du widget (iOS le fait seul, environ toutes les
 // 15 à 30 minutes) relit les données et prévient de ce qui vient de se passer.
 // Une notification n'est envoyée qu'une fois (mémoire dans un fichier local).
-// Rien entre 21 h et 9 h : elle est alors programmée pour 9 h.
 // Format : « smiley : titre », puis le texte en dessous.
 
 const FICHIER_NOTIFS = 'vinted-pro-notifs.json';
@@ -516,13 +515,7 @@ async function notifier(d) {
   const { m, sauver } = memoireNotifs();
   const maintenant = new Date();
   const ev = evenements(d, maintenant);
-  const h = maintenant.getHours();
-  let quand = null;
-  if (h >= 21 || h < 9) {
-    quand = new Date(maintenant);
-    if (h >= 21) quand.setDate(quand.getDate() + 1);
-    quand.setHours(9, 0, 0, 0);
-  }
+  const quand = null; // envoyée tout de suite, à toute heure
   for (const e of ev) {
     // Pour un groupe, on ne parle que des articles qui viennent de passer le cap.
     const nouveaux = e.groupe ? e.groupe.filter((x) => !m.envoyes[x.cle]) : (m.envoyes[e.cle] ? [] : [{ cle: e.cle }]);

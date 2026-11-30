@@ -33,8 +33,7 @@ Paramètre du widget : `rose`, `violet`, `vert`, `bleu` ou `ambre`.
 Le widget envoie aussi les **notifications** (Scriptable, à chaque
 rafraîchissement) : objectif atteint, presque atteint ou en retard, annonces à
 surveiller (30 j) ou à relancer (60 j), bilan de la semaine et du mois, record
-battu, une semaine sans activité. Chacune une seule fois, rien entre 21 h et
-9 h, réglables dans le menu du script (« Notifications »).
+battu, une semaine sans activité. Chacune une seule fois, à toute heure, réglables dans le menu du script (« Notifications »).
 
 `widgets/shadow-widget.js` : le widget de l'application Shadow (dépôt Muscu),
 qui lit le résumé `shadow-widget.json` que Shadow dépose quand on active son
