@@ -780,3 +780,6 @@ form.objectif { cursor: default; gap: 12px; }
   .plan-bref .carte { padding: 12px 10px; }
   .plan-bref .kpi-valeur { font-size: 1.1rem; }
 }
+.plan-aujourdhui { border-color: var(--accent); background: linear-gradient(135deg, var(--accent-doux), var(--surface) 75%); }
+.plan-aujourdhui h2 { color: var(--accent); }
+.plan-aujourdhui .plan-faire { font-size: .98rem; color: var(--texte); }

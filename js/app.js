@@ -1203,6 +1203,15 @@ function rendrePlan() {
     </div>
     ${tete}
 
+    <section class="carte plan-aujourdhui">
+      <div class="carte-tete"><h2>À faire aujourd’hui</h2><span class="note">${dateFr(r)}</span></div>
+      <ul class="plan-faire">
+        ${resteJour ? `<li>Publier <strong>${pl(resteJour, 'annonce')}</strong>${b.articlesAchetables < resteJour ? ' : commence par ce que tu as déjà (à toi ou confié)' : ''}.</li>` : `<li class="fait">Les ${ry.cibleJour} annonces du jour sont en ligne.</li>`}
+        ${b.articlesAchetables > 0 ? `<li>Tu peux acheter jusqu’à <strong>${E(b.pourAcheter)}</strong> de stock. Vérifie chaque achat avec le calculateur plus bas.</li>` : '<li>Pas d’achat pour l’instant : la caisse se reconstitue avec les ventes.</li>'}
+        ${(() => { const n = donnees.articles.filter((a) => a.statut === 'en_vente' && C.dateDebutVente(a) && C.joursEntre(C.dateDebutVente(a), r) >= 30).length; return n ? `<li>${pl(n, 'annonce')} en ligne depuis 30 jours ou plus : baisser le prix de 10 à 15 %, ou republier après 60 jours.</li>` : ''; })()}
+      </ul>
+    </section>
+
     <section class="carte plan-cap">
       <span class="libelle">Objectif</span>
       <p class="plan-but"><strong>${E(plan.objectifJour)}</strong> de bénéfice net par jour, soit ${E(plan.objectifJour * 30)} par mois.</p>
@@ -1238,14 +1247,6 @@ function rendrePlan() {
       </div>
     </div>
 
-    <section class="carte">
-      <h2>À faire aujourd’hui</h2>
-      <ul class="plan-faire">
-        ${resteJour ? `<li>Publier <strong>${pl(resteJour, 'annonce')}</strong>${b.articlesAchetables < resteJour ? ' : commence par ce que tu as déjà (à toi ou confié)' : ''}.</li>` : `<li class="fait">Les ${ry.cibleJour} annonces du jour sont en ligne.</li>`}
-        ${b.articlesAchetables > 0 ? `<li>Tu peux acheter jusqu’à <strong>${E(b.pourAcheter)}</strong> de stock. Vérifie chaque achat avec le calculateur plus bas.</li>` : '<li>Pas d’achat pour l’instant : la caisse se reconstitue avec les ventes.</li>'}
-        ${(() => { const n = donnees.articles.filter((a) => a.statut === 'en_vente' && C.dateDebutVente(a) && C.joursEntre(C.dateDebutVente(a), r) >= 30).length; return n ? `<li>${pl(n, 'annonce')} en ligne depuis 30 jours ou plus : baisser le prix de 10 à 15 %, ou republier après 60 jours.</li>` : ''; })()}
-      </ul>
-    </section>
 
     <section class="carte">
       <h2>Ta caisse</h2>
