@@ -90,3 +90,57 @@ test('rythme, progression et phases', () => {
   assert.equal(ph.liste[0].etapes.find((e) => e.texte === 'Première vente').fait, true);
   assert.equal(ph.liste[0].etapes[0].fait, false);
 });
+
+test('baisses de prix', () => {
+  const a = art({ prixAffiche: 18, dateMiseEnLigne: '2026-11-01' });
+  assert.equal(C.aBaisser(a, '2026-11-20'), false); // 19 jours
+  assert.equal(C.aBaisser(a, '2026-12-01'), true); // 30 jours
+  assert.equal(C.prixBaisse(18), 16);
+  assert.equal(C.prixBaisse(5), 4);
+  assert.equal(C.prixBaisse(2), 1);
+  a.baisses = [{ date: '2026-12-01', avant: 18, apres: 16 }];
+  assert.equal(C.aBaisser(a, '2026-12-10'), false);
+  assert.equal(C.aBaisser(a, '2026-12-15'), true);
+});
+
+test('URSSAF : périodes, CA déclarable, échéances', async () => {
+  const U = await import('../js/urssaf.js');
+  assert.deepEqual(U.periodeDe('2026-12-15', 'mensuelle'), { cle: '2026-12', libelle: 'décembre 2026', debut: '2026-12-01', fin: '2026-12-31', echeance: '2027-01-31' });
+  assert.equal(U.periodeDe('2026-11-03', 'trimestrielle').echeance, '2027-01-31');
+  assert.equal(U.periodeDe('2027-02-03', 'trimestrielle').echeance, '2027-04-30');
+  const d = { articles: [
+    art({ statut: 'vendu', origine: 'achat', prixVente: 30, dateVente: '2026-12-10' }),
+    art({ statut: 'vendu', origine: 'perso', prixVente: 50, dateVente: '2026-12-11' }),
+    art({ statut: 'vendu', origine: 'achat', prixVente: 20, dateVente: '2026-12-02' }), // avant le début
+    art({ statut: 'vendu', origine: 'achat', prixVente: 40, dateVente: '2027-01-05' }),
+  ] };
+  const reg = { urssaf: { debut: '2026-12-05', periodicite: 'mensuelle', taux: 12.3, declares: {} } };
+  const ps = U.periodes(d, reg, '2027-01-10');
+  assert.equal(ps.length, 2);
+  assert.equal(ps[1].cle, '2026-12');
+  assert.equal(ps[1].ca, 30);
+  assert.equal(ps[1].cotisations, 3.69);
+  assert.equal(ps[1].statut, 'a_declarer');
+  assert.equal(ps[0].statut, 'en_cours');
+  assert.equal(U.periodes(d, reg, '2027-02-02').find((p) => p.cle === '2026-12').statut, 'en_retard');
+  reg.urssaf.declares['2026-12'] = '2027-01-20';
+  assert.equal(U.periodes(d, reg, '2027-02-02').find((p) => p.cle === '2026-12').statut, 'declaree');
+});
+
+test('notifications : ta journée et URSSAF', async () => {
+  const { planning } = await import('../js/notifications.js');
+  const d = {
+    articles: [art({ prixAffiche: 18, dateMiseEnLigne: '2026-11-01', origine: 'achat', prixAchat: 6 }), art({ statut: 'vendu', origine: 'achat', prixVente: 30, dateVente: '2026-12-02' })],
+    achats: [], depenses: [],
+    reglages: { plan: { debut: '2026-12-01', budget: 50 }, urssaf: { debut: '2026-12-01', periodicite: 'mensuelle' } },
+  };
+  const p = planning(d, { maintenant: new Date(2026, 11, 3, 9, 0) });
+  const journees = p.filter((x) => x.type === 'journee');
+  assert.equal(journees.length, 6); // aujourd'hui 8 h 30 est passé
+  assert.equal(journees[0].cle, 'journee-2026-12-04');
+  assert.match(journees[0].corps, /^5 annonces à publier · .* pour racheter .* · 1 annonce à baisser\.$/);
+  const u = p.filter((x) => x.type === 'urssaf');
+  assert.deepEqual(u.map((x) => x.cle), ['urssaf-2026-12-7', 'urssaf-2026-12-1']);
+  assert.ok(u[0].corps.startsWith('Décembre 2026 : 30') && u[0].corps.includes('avant le 31 janvier 2027'), u[0].corps);
+  assert.equal(planning({ ...d, reglages: {} }, { maintenant: new Date(2026, 11, 3, 9, 0) }).filter((x) => x.type === 'journee').length, 0);
+});

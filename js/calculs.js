@@ -505,3 +505,28 @@ export function historiqueObjectifs(articles, depenses, reglages, annee, ref) {
       };
     });
 }
+
+// ---------- Baisses de prix ----------
+/** Après une baisse, on laisse l'annonce 14 jours avant de proposer d'en refaire une. */
+export const DELAI_APRES_BAISSE = 14;
+
+/** Dernière baisse de prix ({ date, avant, apres }) ou null. */
+export function derniereBaisse(art) {
+  const b = Array.isArray(art.baisses) ? art.baisses : [];
+  return b.length ? b[b.length - 1] : null;
+}
+
+/** L'annonce dort-elle (30 jours et plus) sans baisse récente ? */
+export function aBaisser(art, ref) {
+  if (art.statut !== 'en_vente' || !Number.isFinite(art.prixAffiche) || art.prixAffiche <= 1) return false;
+  const debut = dateDebutVente(art);
+  if (!debut || joursEntre(debut, ref) < ANCIENNETE.surveiller) return false;
+  const b = derniereBaisse(art);
+  return !(b && joursEntre(b.date, ref) < DELAI_APRES_BAISSE);
+}
+
+/** Prix baissé de 10 %, arrondi à l'euro, toujours au moins 1 € de moins. */
+export function prixBaisse(prix, taux = 0.1) {
+  const p = Math.round(prix * (1 - taux));
+  return Math.max(1, p >= prix ? prix - 1 : p);
+}

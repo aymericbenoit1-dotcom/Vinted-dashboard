@@ -12,6 +12,7 @@ import { SERVEUR_NOTIFS } from './config.js';
 import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
 import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce } from './annonce.js';
 import * as P from './plan.js';
+import * as U from './urssaf.js';
 
 let donnees = charger();
 // D'anciennes versions perdaient l'indicateur « exemple » à la fermeture :
@@ -726,8 +727,11 @@ function carteArticle(a, r) {
   const debut = C.dateDebutVente(a);
   const age = debut ? Math.max(0, C.joursEntre(debut, r)) : null;
   const marge = vendu ? C.margeArticle(a) : (Number.isFinite(a.prixAffiche) ? a.prixAffiche - (a.prixAchat || 0) - (a.frais || 0) : null);
+  const baisse = C.derniereBaisse(a);
+  const nbBaisses = Array.isArray(a.baisses) ? a.baisses.length : 0;
   const quand = vendu
-    ? `Vendu le ${dateFr(a.dateVente)}${C.delaiVente(a) !== null ? ` · en ${C.delaiVente(a)} j` : ''}`
+    ? `Vendu le ${dateFr(a.dateVente)}${C.delaiVente(a) !== null ? ` · en ${C.delaiVente(a)} j` : ''}${nbBaisses ? ` · après ${nbBaisses} baisse${nbBaisses > 1 ? 's' : ''}` : ''}`
+    : baisse && C.joursEntre(baisse.date, r) < C.DELAI_APRES_BAISSE ? `Baissé à ${euros(baisse.apres)} le ${dateFr(baisse.date)}`
     : age === null ? 'En vente'
       : C.niveauAnciennete(age) === 'relancer' ? 'À relancer : baisse le prix ou republie'
       : C.niveauAnciennete(age) === 'surveiller' ? `En ligne depuis ${age} jours · à surveiller`
@@ -747,10 +751,25 @@ function carteArticle(a, r) {
       <span class="sous">${quand}</span>
       <span class="actions-carte">
         <button type="button" class="icone-seule" data-action="supprimer" aria-label="Supprimer ${esc(a.titre)}" title="Supprimer">${icone('poubelle')}</button>
+        ${C.aBaisser(a, r) ? `<button type="button" class="secondaire petit" data-action="baisser" title="Baisser le prix de 10 %">−10 %</button>` : ''}
         ${!vendu ? `<button type="button" class="principal petit" data-action="vendu">${icone('etiquette')}Vendu</button>` : ''}
       </span>
     </div>
   </article>`;
+}
+
+/** Baisse de 10 % : le nouveau prix, gardé dans l'historique de l'article. */
+function baisserPrix(art) {
+  if (!art || !Number.isFinite(art.prixAffiche)) return;
+  const avant = art.prixAffiche;
+  const apres = C.prixBaisse(avant);
+  const conseil = art.origine === 'perso' ? null : P.prixConseilles(art.prixAchat, planActuel().coefficient);
+  const sous = conseil && apres < conseil.plancher;
+  if (!confirm(`Baisser « ${art.titre} » de ${eurosNet(avant)} à ${eurosNet(apres)} ?${sous ? `\n\nAttention : c’est sous ton plancher de ${eurosNet(conseil.plancher)}.` : ''}\n\nPense à changer le prix sur Vinted aussi.`)) return;
+  art.baisses = [...(Array.isArray(art.baisses) ? art.baisses : []), { date: ref(), avant, apres }];
+  art.prixAffiche = apres;
+  sauver();
+  toast(`Prix baissé : ${eurosNet(avant)} → ${eurosNet(apres)}. À changer sur Vinted.`);
 }
 
 function rendreArticles() {
@@ -821,6 +840,7 @@ function rendreArticles() {
     const art = donnees.articles.find((a) => a.id === b.closest('[data-id]').dataset.id);
     if (b.dataset.action === 'vendu') ouvrirVente(art);
     else if (b.dataset.action === 'supprimer') supprimerArticle(art);
+    else if (b.dataset.action === 'baisser') baisserPrix(art);
     else ouvrirArticle(art);
   }));
 }
@@ -871,6 +891,9 @@ function ouvrirArticle(art = null) {
   $('#note-lot').hidden = !lot;
   $('#note-lot').textContent = lot ? 'Cet article fait partie d’un lot : son prix payé est sa part du lot, port et protection compris.' : '';
   $('#libelle-prix-paye').textContent = lot ? 'Sa part du lot' : 'Prix payé';
+  const baisses = art && Array.isArray(art.baisses) ? art.baisses : [];
+  $('#historique-prix').hidden = !baisses.length;
+  $('#historique-prix').textContent = baisses.length ? `Historique du prix : ${[eurosNet(baisses[0].avant), ...baisses.map((b) => `${eurosNet(b.apres)} (${dateFr(b.date)})`)].join(' → ')}${art.statut === 'vendu' ? ` → vendu ${eurosNet(art.prixVente)}` : ''}` : '';
   $('#supprimer-article').hidden = !art;
   $('.plus', f).open = !!(art && (art.frais || art.notes));
   // L'annonce : état, couleur, matière, mesures, défauts.
@@ -1208,7 +1231,7 @@ function rendrePlan() {
       <ul class="plan-faire">
         ${resteJour ? `<li>Publier <strong>${pl(resteJour, 'annonce')}</strong>${b.articlesAchetables < resteJour ? ' : commence par ce que tu as déjà (à toi ou confié)' : ''}.</li>` : `<li class="fait">Les ${ry.cibleJour} annonces du jour sont en ligne.</li>`}
         ${b.articlesAchetables > 0 ? `<li>Tu peux acheter jusqu’à <strong>${E(b.pourAcheter)}</strong> de stock. Vérifie chaque achat avec le calculateur plus bas.</li>` : '<li>Pas d’achat pour l’instant : la caisse se reconstitue avec les ventes.</li>'}
-        ${(() => { const n = donnees.articles.filter((a) => a.statut === 'en_vente' && C.dateDebutVente(a) && C.joursEntre(C.dateDebutVente(a), r) >= 30).length; return n ? `<li>${pl(n, 'annonce')} en ligne depuis 30 jours ou plus : baisser le prix de 10 à 15 %, ou republier après 60 jours.</li>` : ''; })()}
+        ${(() => { const n = donnees.articles.filter((a) => C.aBaisser(a, r)).length; return n ? `<li>${pl(n, 'annonce')} à baisser (30 jours et plus en ligne) : bouton « −10 % » dans Articles, puis change le prix sur Vinted.</li>` : ''; })()}
       </ul>
     </section>
 
@@ -1451,6 +1474,92 @@ function quitterExempleSiBesoin() {
 }
 
 // ---------- Bilan annuel ----------
+// ---------- Déclaration URSSAF (micro-entreprise) ----------
+const STATUTS_URSSAF = { en_cours: 'en cours', a_declarer: 'à déclarer', en_retard: 'en retard', declaree: 'déclarée' };
+
+function carteUrssaf() {
+  const u = U.reglagesUrssaf(donnees.reglages);
+  const r = ref();
+  const reglages = `<form id="form-urssaf" class="form-urssaf">
+      <div class="duo">
+        <label>Début de la micro-entreprise<input name="debut" type="date" value="${u.debut || r}" required></label>
+        <label>Taux de cotisation<span class="champ-pct"><input name="taux" type="number" min="0" max="50" step="0.1" inputmode="decimal" value="${u.taux}"></span></label>
+      </div>
+      <input type="hidden" name="periodicite" value="${u.periodicite}">
+      <div class="choix-statut" role="radiogroup" aria-label="Périodicité">
+        <button type="button" data-periodicite="mensuelle" class="${u.periodicite === 'mensuelle' ? 'actif' : ''}">Chaque mois</button>
+        <button type="button" data-periodicite="trimestrielle" class="${u.periodicite === 'trimestrielle' ? 'actif' : ''}">Chaque trimestre</button>
+      </div>
+      <div class="actions"><button type="submit" class="principal">${u.actif ? 'Enregistrer' : 'Activer'}</button>${u.actif ? '<button type="button" class="bouton-texte danger-texte" id="couper-urssaf">Désactiver</button>' : ''}</div>
+    </form>`;
+  const note = '<p class="note">Seules les ventes d’articles achetés pour revendre comptent (pas tes affaires ni les articles confiés), à la date de vente. Taux indicatif de 12,3 % pour la vente de marchandises, plus 1 % si tu as choisi le versement libératoire de l’impôt : vérifie sur autoentrepreneur.urssaf.fr. Resold n’envoie rien : la déclaration se fait sur le site de l’URSSAF.</p>';
+  if (!u.actif) {
+    return `<div class="carte urssaf sans-impression"><h2>Déclaration URSSAF</h2>
+      <p class="plan-explique">Quand tu seras micro-entrepreneur : le chiffre d’affaires à déclarer, l’échéance, et un rappel 7 jours avant puis la veille.</p>
+      ${reglages}${note}</div>`;
+  }
+  const ps = U.periodes(donnees, donnees.reglages, r);
+  const aFaire = ps.filter((p) => p.statut === 'a_declarer' || p.statut === 'en_retard').reverse()[0];
+  const enCours = ps.find((p) => p.statut === 'en_cours');
+  const tete = aFaire
+    ? `<div class="urssaf-a-faire ${aFaire.statut}">
+        <span class="libelle">${aFaire.statut === 'en_retard' ? 'En retard' : 'À déclarer'} · ${aFaire.libelle}</span>
+        <strong class="kpi-valeur">${eurosNet(aFaire.ca)}</strong>
+        <span class="kpi-sous">avant le ${dateFr(aFaire.echeance)} · environ ${eurosNet(aFaire.cotisations)} de cotisations</span>
+        <span class="urssaf-actions"><button type="button" class="secondaire petit" data-copier-ca="${aFaire.ca}">Copier le montant</button><button type="button" class="principal petit" data-declarer="${aFaire.cle}">C’est déclaré</button></span>
+      </div>`
+    : `<p class="plan-explique">Rien à déclarer pour l’instant.${enCours ? ` Période en cours : ${enCours.libelle}, ${eurosNet(enCours.ca)} à ce jour, à déclarer avant le ${dateFr(enCours.echeance)}.` : ''}</p>`;
+  return `<div class="carte urssaf sans-impression"><h2>Déclaration URSSAF</h2>
+    ${tete}
+    <ul class="urssaf-liste">
+      ${ps.slice(0, 12).map((p) => `<li>
+        <span class="urssaf-periode"><strong>${p.libelle}</strong><small>${eurosNet(p.ca)} · cotisations ${eurosNet(p.cotisations)}</small></span>
+        <span class="urssaf-etat"><span class="statut statut-urssaf-${p.statut}">${p.declaree ? `déclarée le ${dateFr(p.dateDeclaration)}` : STATUTS_URSSAF[p.statut]}</span>${p.declaree ? `<button type="button" class="bouton-texte petit" data-annuler-declaration="${p.cle}">Annuler</button>` : p.statut !== 'en_cours' ? `<button type="button" class="bouton-texte petit" data-declarer="${p.cle}">Marquer déclarée</button>` : ''}</span>
+      </li>`).join('')}
+    </ul>
+    <details class="plus"><summary>Réglages</summary>${reglages}</details>
+    ${note}</div>`;
+}
+
+function brancherUrssaf() {
+  const enregistrerUrssaf = (maj) => {
+    const u = U.reglagesUrssaf(donnees.reglages);
+    const { actif, ...base } = u;
+    donnees.reglages.urssaf = { ...base, ...maj, maj: new Date().toISOString() };
+    sauver();
+  };
+  const f = $('#form-urssaf');
+  if (f) {
+    f.querySelectorAll('[data-periodicite]').forEach((b) => b.addEventListener('click', () => {
+      f.periodicite.value = b.dataset.periodicite;
+      f.querySelectorAll('[data-periodicite]').forEach((x) => x.classList.toggle('actif', x === b));
+    }));
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!f.debut.value) return;
+      enregistrerUrssaf({ debut: f.debut.value, periodicite: f.periodicite.value, taux: f.taux.value === '' ? U.TAUX_DEFAUT : Number(f.taux.value) });
+      toast('Déclaration URSSAF suivie');
+    });
+  }
+  if ($('#couper-urssaf')) $('#couper-urssaf').addEventListener('click', () => {
+    if (!confirm('Désactiver le suivi URSSAF ? Les périodes déclarées sont oubliées.')) return;
+    donnees.reglages.urssaf = { maj: new Date().toISOString() };
+    sauver();
+  });
+  document.querySelectorAll('[data-declarer]').forEach((b) => b.addEventListener('click', () => {
+    const u = U.reglagesUrssaf(donnees.reglages);
+    enregistrerUrssaf({ declares: { ...u.declares, [b.dataset.declarer]: ref() } });
+    toast('Période marquée déclarée');
+  }));
+  document.querySelectorAll('[data-annuler-declaration]').forEach((b) => b.addEventListener('click', () => {
+    const u = U.reglagesUrssaf(donnees.reglages);
+    const declares = { ...u.declares };
+    delete declares[b.dataset.annulerDeclaration];
+    enregistrerUrssaf({ declares });
+  }));
+  document.querySelectorAll('[data-copier-ca]').forEach((b) => b.addEventListener('click', () => copier(String(Math.round(Number(b.dataset.copierCa))), 'Montant')));
+}
+
 function rendreBilan() {
   const vue = $('#vue-bilan');
   const annees = C.anneesDisponibles(donnees.articles, donnees.depenses, ref());
@@ -1466,6 +1575,7 @@ function rendreBilan() {
       <button type="button" class="secondaire" id="csv-ventes-annee">Ventes ${etat.anneeBilan} (CSV)</button>
       ${t.depenses ? `<button type="button" class="secondaire" id="csv-depenses-annee">Frais ${etat.anneeBilan} (CSV)</button>` : ''}
     </div>
+    ${carteUrssaf()}
     <div class="impression">
       <h2 class="titre-section">Bilan ${b.annee}</h2>
       <div class="kpis">
@@ -1487,6 +1597,7 @@ function rendreBilan() {
       </div>
     </div>`;
 
+  brancherUrssaf();
   $('#annee-bilan').addEventListener('change', (e) => { etat.anneeBilan = e.target.value; rendre(); });
   $('#imprimer').addEventListener('click', () => window.print());
   $('#csv-ventes-annee').addEventListener('click', () => {

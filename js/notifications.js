@@ -9,12 +9,18 @@
 // Module pur (ni DOM, ni réseau), vérifié par les tests.
 // Format : titre « smiley : texte court », puis le corps en dessous.
 
+import { planDe, budgetPlan } from './plan.js';
+import { aBaisser } from './calculs.js';
+import { periodes } from './urssaf.js';
+
 export const TYPES_NOTIFS = {
   objectif: 'Objectif du mois',
   annonces: 'Annonces qui dorment (30 et 60 jours)',
   bilans: 'Bilans de la semaine et du mois',
   records: 'Records battus',
   activite: 'Rappel après 7 jours sans activité',
+  journee: 'Ta journée, chaque matin à 8 h 30 (plan démarré)',
+  urssaf: 'Déclaration URSSAF (7 jours et la veille de l’échéance)',
 };
 
 const MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -157,6 +163,41 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
     const quand = instant(decaler(der, 7), 18);
     if (quand >= depuis) {
       ajouter({ type: 'activite', cle: `activite-${der}`, quand, titre: '😴 : Une semaine au calme', corps: `Rien de nouveau depuis le ${Number(der.slice(8))} ${MOIS_COURT[Number(der.slice(5, 7)) - 1]}. Une nouvelle annonce ?` });
+    }
+  }
+  // Ta journée : chaque matin à 8 h 30 sur les 7 prochains jours, tant que le
+  // plan est démarré. Recalculé à chaque enregistrement.
+  if (d.reglages && d.reglages.plan) {
+    const plan = planDe(d.reglages, auj);
+    const b = budgetPlan(d, plan, auj);
+    for (let k = 0; k < 7; k++) {
+      const jour = decaler(auj, k);
+      const quand = instant(jour, 8, 30);
+      if (quand <= t || quand < depuis) continue;
+      const publiees = articles.filter((a) => a.dateMiseEnLigne === jour).length;
+      const reste = Math.max(0, plan.annoncesJour - publiees);
+      const baisser = articles.filter((a) => aBaisser(a, jour)).length;
+      const morceaux = [];
+      if (reste) morceaux.push(`${pl(reste, 'annonce')} à publier`);
+      morceaux.push(b.articlesAchetables > 0 ? `${euros(Math.floor(b.pourAcheter))} pour racheter (≈ ${pl(b.articlesAchetables, 'article')})` : 'pas d’achat pour l’instant');
+      if (baisser) morceaux.push(`${pl(baisser, 'annonce')} à baisser`);
+      ajouter({ type: 'journee', cle: `journee-${jour}`, quand, titre: '🧭 : Ta journée', corps: `${majuscule(morceaux.join(' · '))}.` });
+    }
+  }
+
+  // Déclaration URSSAF : 7 jours avant l'échéance et la veille, à 10 h.
+  for (const p of periodes(d, d.reglages, auj)) {
+    if (p.declaree || p.statut === 'en_retard') continue;
+    for (const avant of [7, 1]) {
+      const jour = decaler(p.echeance, -avant);
+      const quand = instant(jour, 10);
+      if (quand <= t || quand < depuis) continue;
+      const [a, m, j] = p.echeance.split('-').map(Number);
+      ajouter({
+        type: 'urssaf', cle: `urssaf-${p.cle}-${avant}`, quand,
+        titre: avant === 1 ? '🧾 : Déclaration URSSAF demain' : '🧾 : Déclaration URSSAF',
+        corps: `${majuscule(p.libelle)} : ${euros(p.ca)} de chiffre d’affaires à déclarer avant le ${j} ${MOIS_LONG[m - 1]} ${a} (environ ${euros(p.cotisations)} de cotisations).`,
+      });
     }
   }
   return sortie.sort((a, b) => a.quand - b.quand);

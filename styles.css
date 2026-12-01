@@ -783,3 +783,20 @@ form.objectif { cursor: default; gap: 12px; }
 .plan-aujourdhui { border-color: var(--accent); background: linear-gradient(135deg, var(--accent-doux), var(--surface) 75%); }
 .plan-aujourdhui h2 { color: var(--accent); }
 .plan-aujourdhui .plan-faire { font-size: .98rem; color: var(--texte); }
+/* Déclaration URSSAF */
+.urssaf-a-faire { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; margin-bottom: 14px; border-radius: var(--rayon-petit); border: 1px solid var(--accent); background: var(--accent-doux); }
+.urssaf-a-faire.en_retard { border-color: var(--negatif); background: color-mix(in srgb, var(--negatif) 12%, var(--surface)); }
+.urssaf-a-faire .kpi-valeur { margin: 0; }
+.urssaf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.form-urssaf { display: flex; flex-direction: column; gap: 12px; margin: 10px 0; }
+.statut-urssaf-a_declarer { color: var(--accent); border-color: var(--accent); }
+.statut-urssaf-en_retard { color: var(--negatif); border-color: var(--negatif); }
+.statut-urssaf-declaree { color: var(--texte-3); }
+.urssaf details.plus { margin: 12px 0 4px; }
+.urssaf-liste { list-style: none; margin: 0; padding: 0; }
+.urssaf-liste li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bordure); }
+.urssaf-liste li:last-child { border-bottom: 0; }
+.urssaf-periode { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.urssaf-periode small { color: var(--texte-3); font-size: .8rem; }
+.urssaf-etat { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.urssaf-etat .bouton-texte { min-height: 0; padding: 2px 0; font-size: .78rem; }

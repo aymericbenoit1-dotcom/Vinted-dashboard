@@ -62,6 +62,21 @@ la feuille « Vendu » prévient quand une offre passe sous le plancher.
 gardes (20 % par défaut). Seule cette part compte dans la marge, le bénéfice,
 les notifications et le widget ; le reste est affiché comme reversé.
 
+**Baisser un prix** : une annonce en ligne depuis 30 jours ou plus, sans baisse
+dans les 14 derniers jours, a un bouton « −10 % » (arrondi à l'euro, alerte sous
+le plancher). Chaque baisse est gardée (`baisses` : date, avant, après) et
+s'affiche dans la fiche (« Historique du prix »), et sur la carte d'un article
+vendu (« après 2 baisses »). Le prix est à changer aussi sur Vinted.
+
+## Déclaration URSSAF (Bilan)
+
+Pour une micro-entreprise d'achat-revente (`js/urssaf.js`, réglages
+`reglages.urssaf`, synchronisés) : début de l'activité, déclaration mensuelle ou
+trimestrielle, taux (12,3 % par défaut, indicatif). Le chiffre d'affaires à
+déclarer ne compte que les articles achetés pour revendre, à la date de vente.
+Échéance, cotisations estimées, « Copier le montant », « C'est déclaré », et un
+rappel 7 jours avant puis la veille. Rien n'est envoyé à l'URSSAF.
+
 ## Notifications (au nom de Resold)
 
 - L'application calcule elle-même le **planning** des notifications

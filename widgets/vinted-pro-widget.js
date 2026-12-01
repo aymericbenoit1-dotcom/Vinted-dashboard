@@ -9,7 +9,7 @@
 // d'accent — rose (défaut), violet, vert, bleu, ambre.
 // Lancé depuis Scriptable (pas en widget) : configuration et aperçus.
 
-const VERSION_WIDGET = 2;
+const VERSION_WIDGET = 3;
 const URL_APP = 'https://aymericbenoit1-dotcom.github.io/Vinted-dashboard/';
 const FICHIER = 'vinted-pro.json';
 const CLE_JETON = 'vinted-pro-jeton';
@@ -192,7 +192,12 @@ function calculerPlan(d, articles, depenses, auj) {
     pourAcheter,
     achetables: Math.floor(pourAcheter / coutMoyen + 1e-9),
     enLigne: enLigne.length,
-    aBaisser: enLigne.filter((a) => { const dd = a.dateMiseEnLigne || a.dateAchat; return dd && ecartJours(dd, auj) >= 30; }).length,
+    aBaisser: enLigne.filter((a) => {
+      // 30 jours et plus en ligne, sans baisse de prix dans les 14 derniers jours.
+      const dd = a.dateMiseEnLigne || a.dateAchat;
+      const b = Array.isArray(a.baisses) && a.baisses.length ? a.baisses[a.baisses.length - 1] : null;
+      return a.statut === 'en_vente' && dd && ecartJours(dd, auj) >= 30 && !(b && ecartJours(b.date, auj) < 14);
+    }).length,
   };
 }
 
