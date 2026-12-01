@@ -9,7 +9,7 @@
 // d'accent — rose (défaut), violet, vert, bleu, ambre.
 // Lancé depuis Scriptable (pas en widget) : configuration et aperçus.
 
-const VERSION_WIDGET = 3;
+const VERSION_WIDGET = 4;
 const URL_APP = 'https://aymericbenoit1-dotcom.github.io/Vinted-dashboard/';
 const FICHIER = 'vinted-pro.json';
 const CLE_JETON = 'vinted-pro-jeton';
@@ -149,7 +149,7 @@ function calculer(d) {
 }
 
 // ---------- Le plan (mêmes calculs que js/plan.js dans Resold) ----------
-const PLAN_DEFAUT = { budget: 50, objectifJour: 50, annoncesJour: 5, coefficient: 3, reinvestDebut: 70, reinvestEnsuite: 50, miseDeCote: 12, coutAchat: 10 };
+const PLAN_DEFAUT = { budget: 50, objectifJour: 50, annoncesJour: 5, coefficient: 3, reinvestDebut: 70, reinvestEnsuite: 50, miseDeCote: 12, coutAchat: 14 };
 const decalerIso = (iso, j) => { const [a, m, x] = iso.split('-').map(Number); return isoJour(new Date(a, m - 1, x + j)); };
 const ecartJours = (a, b) => { const [a1, m1, j1] = a.split('-').map(Number); const [a2, m2, j2] = b.split('-').map(Number); return Math.round((Date.UTC(a2, m2 - 1, j2) - Date.UTC(a1, m1 - 1, j1)) / 86400000); };
 

@@ -29,7 +29,7 @@ export function planParDefaut(ref) {
     reinvestDebut: 70,   // % du bénéfice réinvesti les 3 premiers mois
     reinvestEnsuite: 50, // % ensuite
     miseDeCote: 12,      // % du CA des articles achetés, pour les cotisations
-    coutAchat: 10,       // € : coût prévu d'un article, tant qu'il y a moins de 5 achats
+    coutAchat: 14,       // € : coût prévu d'un article port compris (Shein 10 à 15 €), tant qu'il y a moins de 5 achats
   };
 }
 

@@ -42,7 +42,7 @@ rien stocker en plus que ses réglages (`reglages.plan`, synchronisés) :
   mise de côté pour les cotisations (12 % des ventes d'articles achetés, à
   régler), ce que tu peux te verser (30 % du bénéfice les 3 premiers mois, puis
   50 %) et ce qui reste pour racheter, traduit en nombre d'articles au coût
-  prévu (10 €, réglable) jusqu'au 5e achat, puis à la vraie moyenne.
+  prévu (14 €, port compris, réglable) jusqu'au 5e achat, puis à la vraie moyenne.
 - **Le chemin** : marge moyenne par vente → ventes par jour nécessaires →
   annonces à garder en ligne (ventes par jour × délai moyen de vente).
 - **Feuille de route** : Lancement, Test et réglages, Spécialisation,
@@ -67,6 +67,12 @@ dans les 14 derniers jours, a un bouton « −10 % » (arrondi à l'euro, alerte
 le plancher). Chaque baisse est gardée (`baisses` : date, avant, après) et
 s'affiche dans la fiche (« Historique du prix »), et sur la carte d'un article
 vendu (« après 2 baisses »). Le prix est à changer aussi sur Vinted.
+
+## Frais (onglet Achats)
+
+Emballages, boosts, envois à sa charge : « Ajouter un frais » en bas de l'onglet
+Achats (quoi, montant, date, catégorie). Ils comptent dans le bénéfice net, le
+Bilan et la caisse du plan.
 
 ## Déclaration URSSAF (Bilan)
 

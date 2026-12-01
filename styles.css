@@ -800,3 +800,12 @@ form.objectif { cursor: default; gap: 12px; }
 .urssaf-periode small { color: var(--texte-3); font-size: .8rem; }
 .urssaf-etat { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
 .urssaf-etat .bouton-texte { min-height: 0; padding: 2px 0; font-size: .78rem; }
+/* Frais */
+.titre-frais { margin-top: 24px; }
+.titre-frais .titre-section { margin: 0; }
+.liste-frais { list-style: none; padding: 6px 16px; }
+.liste-frais li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bordure); }
+.liste-frais li:last-child { border-bottom: 0; }
+.liste-frais strong { display: block; }
+.liste-frais small { color: var(--texte-3); font-size: .8rem; }
+.liste-frais .num { font-family: var(--police-chiffres); font-weight: 700; }

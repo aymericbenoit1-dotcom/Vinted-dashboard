@@ -1443,8 +1443,57 @@ function rendreAchats() {
           </button>`;
         }).join('')}</div>`;
     }).join('') : '<p class="vide carte">Aucun achat pour l’instant. Quand tu ajoutes un « Nouvel article » acheté pour revendre, il apparaît ici avec ce qu’il t’a coûté.</p>'}`;
+  vue.insertAdjacentHTML('beforeend', sectionFrais());
   vue.querySelectorAll('[data-article]').forEach((b) => b.addEventListener('click', () => ouvrirArticle(donnees.articles.find((a) => a.id === b.dataset.article))));
+  $('#ajouter-frais').addEventListener('click', () => ouvrirFrais());
+  vue.querySelectorAll('[data-supprimer-frais]').forEach((b) => b.addEventListener('click', () => {
+    const f = donnees.depenses.find((x) => x.id === b.dataset.supprimerFrais);
+    if (!f || !confirm(`Supprimer « ${f.libelle} » (${euros(f.montant)}) ?`)) return;
+    donnees.depenses = donnees.depenses.filter((x) => x !== f);
+    sauver();
+    toast('Frais supprimé');
+  }));
 }
+
+// ---------- Frais : emballages, boosts, envois… ----------
+const CATEGORIES_FRAIS = ['Emballages', 'Boosts / mise en avant', 'Envois', 'Autre'];
+
+function sectionFrais() {
+  const liste = [...donnees.depenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const total = liste.reduce((s, x) => s + (x.montant || 0), 0);
+  return `<div class="carte-tete titre-frais"><h2 class="titre-section">Frais <small>· ${euros(total)}</small></h2><button type="button" class="secondaire petit" id="ajouter-frais">${icone('plus')}Ajouter un frais</button></div>
+    ${liste.length ? `<ul class="liste-frais carte">${liste.slice(0, 30).map((f) => `<li>
+      <span><strong>${esc(f.libelle || 'Frais')}</strong><small>${dateFr(f.date)}${f.categorie ? ` · ${esc(f.categorie)}` : ''}</small></span>
+      <span class="num">${euros(f.montant)}</span>
+      <button type="button" class="icone-seule" data-supprimer-frais="${esc(f.id)}" aria-label="Supprimer ${esc(f.libelle)}">${icone('poubelle')}</button>
+    </li>`).join('')}</ul>` : '<p class="vide carte">Pas encore de frais. Pochettes, boosts, envois à ta charge : ajoute-les ici pour un bénéfice juste.</p>'}`;
+}
+
+function ouvrirFrais() {
+  const f = $('#form-frais');
+  f.reset();
+  f.date.value = ref();
+  f.categorie.value = 'Emballages';
+  const zone = $('#choix-categorie-frais');
+  const dessiner = () => {
+    zone.innerHTML = CATEGORIES_FRAIS.map((c) => `<button type="button" class="puce-choix ${c === f.categorie.value ? 'actif' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+    zone.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { f.categorie.value = b.dataset.cat; dessiner(); }));
+  };
+  dessiner();
+  $('#dialogue-frais').showModal();
+  setTimeout(() => f.libelle.focus(), 50);
+}
+
+$('#form-frais').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  quitterExempleSiBesoin();
+  donnees.depenses.push({ id: nouvelId(), date: f.date.value, libelle: f.libelle.value.trim(), categorie: f.categorie.value, montant: Number(f.montant.value) });
+  sauver();
+  fermerDialogue($('#dialogue-frais'));
+  toast(`Frais ajouté : ${euros(Number(f.montant.value))}`);
+});
 
 // ---------- Petits utilitaires d'interface ----------
 function toast(texte) {

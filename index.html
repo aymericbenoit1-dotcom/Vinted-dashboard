@@ -163,6 +163,25 @@
     </form>
   </dialog>
 
+  <dialog id="dialogue-frais" class="feuille petite" aria-labelledby="titre-frais">
+    <form id="form-frais" class="feuille-form">
+      <header class="feuille-tete">
+        <button type="button" class="bouton-texte" data-fermer>Annuler</button>
+        <h2 id="titre-frais">Nouveau frais</h2>
+        <button type="submit" class="principal petit">Enregistrer</button>
+      </header>
+      <div class="feuille-corps">
+        <label>Quoi<input name="libelle" required autocomplete="off" placeholder="ex. Pochettes d’emballage" enterkeyhint="next"></label>
+        <div class="duo">
+          <label>Montant<span class="champ-euro"><input name="montant" type="number" step="0.01" min="0" inputmode="decimal" required placeholder="0,00"></span></label>
+          <label>Le<input name="date" type="date" required></label>
+        </div>
+        <div><span class="etiquette-champ">Catégorie</span><input type="hidden" name="categorie"><div class="puces-choix" id="choix-categorie-frais"></div></div>
+        <p class="note">Emballages, boosts, envois à ta charge… Ils comptent dans ton bénéfice net et dans la caisse du plan.</p>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dialogue-vente" class="feuille petite">
     <form id="form-vente" class="feuille-form">
       <header class="feuille-tete">
