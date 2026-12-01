@@ -84,8 +84,10 @@ Bilan et la caisse du plan.
 ## Déclaration URSSAF (Bilan)
 
 Pour une micro-entreprise d'achat-revente (`js/urssaf.js`, réglages
-`reglages.urssaf`, synchronisés) : début de l'activité, déclaration mensuelle ou
-trimestrielle, taux (12,3 % par défaut, indicatif). Le chiffre d'affaires à
+`reglages.urssaf`, synchronisés) : déclaration mensuelle, démarrée avec le plan
+(même date de début) ; seul le taux se règle (12,3 % par défaut, indicatif).
+« Arrêter le suivi » le coupe (il ne redémarre plus avec le plan) ; « Reprendre
+le suivi » le relance. Le chiffre d'affaires à
 déclarer ne compte que les articles achetés pour revendre, à la date de vente.
 Échéance, cotisations estimées, « Copier le montant », « C'est déclaré », et un
 rappel 7 jours avant puis la veille. Rien n'est envoyé à l'URSSAF.

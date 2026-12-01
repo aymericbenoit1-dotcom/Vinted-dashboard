@@ -1391,7 +1391,7 @@ function rendrePlan() {
     // date de début tant qu'aucune période n'a été déclarée.
     const u = donnees.reglages.urssaf;
     const declarees = u && u.declares && Object.keys(u.declares).length;
-    if (!donnees.exemple && (!u || !u.debut || (u.auto && !declarees))) {
+    if (!donnees.exemple && !(u && u.arrete) && (!u || !u.debut || (u.auto && !declarees))) {
       donnees.reglages.urssaf = { periodicite: 'mensuelle', taux: U.TAUX_DEFAUT, declares: {}, ...(u && u.debut ? u : {}), debut: donnees.reglages.plan.debut, auto: true, maj: new Date().toISOString() };
     }
     sauver();
@@ -1567,23 +1567,18 @@ const STATUTS_URSSAF = { en_cours: 'en cours', a_declarer: 'à déclarer', en_re
 function carteUrssaf() {
   const u = U.reglagesUrssaf(donnees.reglages);
   const r = ref();
+  // Déclaration mensuelle, démarrée avec le plan : seul le taux se règle.
   const reglages = `<form id="form-urssaf" class="form-urssaf">
-      <div class="duo">
-        <label>Début de la micro-entreprise<input name="debut" type="date" value="${u.debut || r}" required></label>
-        <label>Taux de cotisation<span class="champ-pct"><input name="taux" type="number" min="0" max="50" step="0.1" inputmode="decimal" value="${u.taux}"></span></label>
-      </div>
-      <input type="hidden" name="periodicite" value="${u.periodicite}">
-      <div class="choix-statut" role="radiogroup" aria-label="Périodicité">
-        <button type="button" data-periodicite="mensuelle" class="${u.periodicite === 'mensuelle' ? 'actif' : ''}">Chaque mois</button>
-        <button type="button" data-periodicite="trimestrielle" class="${u.periodicite === 'trimestrielle' ? 'actif' : ''}">Chaque trimestre</button>
-      </div>
-      <div class="actions"><button type="submit" class="principal">${u.actif ? 'Enregistrer' : 'Activer'}</button>${u.actif ? '<button type="button" class="bouton-texte danger-texte" id="couper-urssaf">Désactiver</button>' : ''}</div>
+      <label>Taux de cotisation<span class="champ-pct"><input name="taux" type="number" min="0" max="50" step="0.1" inputmode="decimal" value="${u.taux}"></span></label>
+      <div class="actions"><button type="submit" class="principal petit">Enregistrer</button><button type="button" class="bouton-texte petit danger-texte" id="couper-urssaf">Arrêter le suivi</button></div>
     </form>`;
-  const note = '<p class="note">Seules les ventes d’articles achetés pour revendre comptent (pas tes affaires ni les articles confiés), à la date de vente. Taux indicatif de 12,3 % pour la vente de marchandises, plus 1 % si tu as choisi le versement libératoire de l’impôt : vérifie sur autoentrepreneur.urssaf.fr. Resold n’envoie rien : la déclaration se fait sur le site de l’URSSAF.</p>';
+  const note = '<p class="note">Déclaration chaque mois, avant la fin du mois suivant. Seules les ventes d’articles achetés pour revendre comptent (pas tes affaires ni les articles confiés), à la date de vente. Taux indicatif de 12,3 % pour la vente de marchandises, plus 1 % si tu as choisi le versement libératoire de l’impôt : vérifie sur autoentrepreneur.urssaf.fr. Resold n’envoie rien : la déclaration se fait sur le site de l’URSSAF.</p>';
   if (!u.actif) {
     return `<div class="carte urssaf sans-impression"><h2>Déclaration URSSAF</h2>
-      <p class="plan-explique">Quand tu seras micro-entrepreneur : le chiffre d’affaires à déclarer, l’échéance, et un rappel 7 jours avant puis la veille.</p>
-      ${reglages}${note}</div>`;
+      <p class="plan-explique">Chaque mois : le chiffre d’affaires Vinted à déclarer, la date limite et un rappel. Le suivi démarre avec ton plan.</p>
+      ${donnees.reglages.urssaf && donnees.reglages.urssaf.arrete && donnees.reglages.plan
+        ? '<button type="button" class="secondaire petit" id="reprendre-urssaf">Reprendre le suivi</button>'
+        : '<button type="button" class="secondaire petit" id="urssaf-vers-plan">Ouvrir le plan</button>'}</div>`;
   }
   const ps = U.periodes(donnees, donnees.reglages, r);
   const aFaire = ps.filter((p) => p.statut === 'a_declarer' || p.statut === 'en_retard').reverse()[0];
@@ -1617,20 +1612,21 @@ function brancherUrssaf() {
   };
   const f = $('#form-urssaf');
   if (f) {
-    f.querySelectorAll('[data-periodicite]').forEach((b) => b.addEventListener('click', () => {
-      f.periodicite.value = b.dataset.periodicite;
-      f.querySelectorAll('[data-periodicite]').forEach((x) => x.classList.toggle('actif', x === b));
-    }));
     f.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!f.debut.value) return;
-      enregistrerUrssaf({ debut: f.debut.value, periodicite: f.periodicite.value, taux: f.taux.value === '' ? U.TAUX_DEFAUT : Number(f.taux.value), auto: false });
-      toast('Déclaration URSSAF suivie');
+      enregistrerUrssaf({ taux: f.taux.value === '' ? U.TAUX_DEFAUT : Number(f.taux.value) });
+      toast('Taux enregistré');
     });
   }
+  if ($('#reprendre-urssaf')) $('#reprendre-urssaf').addEventListener('click', () => {
+    donnees.reglages.urssaf = { periodicite: 'mensuelle', taux: U.TAUX_DEFAUT, declares: {}, debut: donnees.reglages.plan.debut, auto: true, maj: new Date().toISOString() };
+    sauver();
+    toast('Suivi URSSAF repris');
+  });
+  if ($('#urssaf-vers-plan')) $('#urssaf-vers-plan').addEventListener('click', () => $('#ouvrir-plan').click());
   if ($('#couper-urssaf')) $('#couper-urssaf').addEventListener('click', () => {
-    if (!confirm('Désactiver le suivi URSSAF ? Les périodes déclarées sont oubliées.')) return;
-    donnees.reglages.urssaf = { maj: new Date().toISOString() };
+    if (!confirm('Arrêter le suivi URSSAF ? Les mois déclarés sont oubliés.')) return;
+    donnees.reglages.urssaf = { arrete: true, maj: new Date().toISOString() };
     sauver();
   });
   document.querySelectorAll('[data-declarer]').forEach((b) => b.addEventListener('click', () => {
