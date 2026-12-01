@@ -1246,7 +1246,7 @@ function rendrePlan() {
   if (!plan.actif && donnees.exemple) {
     tete = `<div class="plan-etat"><strong>Aperçu sur les données d’exemple</strong><span>Comme si le plan avait commencé le ${dateFr(plan.debut)}. Les chiffres sont fictifs.</span></div>`;
   } else if (!plan.actif) {
-    tete = `<div class="plan-etat"><strong>Plan pas encore démarré</strong><span>Tu vois ce qu’il donnera. Les compteurs partiront du jour où tu démarres.</span><button type="button" class="principal petit" id="demarrer-plan">Démarrer aujourd’hui</button></div>`;
+    tete = `<div class="plan-etat"><strong>Plan pas encore démarré</strong><span>Tu vois ce qu’il donnera. Les compteurs partiront du jour où tu démarres, et le suivi de ta déclaration URSSAF (chaque mois) aussi.</span><button type="button" class="principal petit" id="demarrer-plan">Démarrer aujourd’hui</button></div>`;
   }
 
   vue.innerHTML = `
@@ -1387,6 +1387,13 @@ function rendrePlan() {
   const enregistrerPlan = (valeurs) => {
     const { actif, ...base } = P.planDe(donnees.reglages, r);
     donnees.reglages.plan = { ...base, ...valeurs, maj: new Date().toISOString() };
+    // Le suivi URSSAF démarre avec le plan (déclaration mensuelle), et suit sa
+    // date de début tant qu'aucune période n'a été déclarée.
+    const u = donnees.reglages.urssaf;
+    const declarees = u && u.declares && Object.keys(u.declares).length;
+    if (!donnees.exemple && (!u || !u.debut || (u.auto && !declarees))) {
+      donnees.reglages.urssaf = { periodicite: 'mensuelle', taux: U.TAUX_DEFAUT, declares: {}, ...(u && u.debut ? u : {}), debut: donnees.reglages.plan.debut, auto: true, maj: new Date().toISOString() };
+    }
     sauver();
   };
   $('#fermer-plan').addEventListener('click', () => { etat.vue = etat.avantPlan || 'tableau'; rendre(); });
@@ -1617,7 +1624,7 @@ function brancherUrssaf() {
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!f.debut.value) return;
-      enregistrerUrssaf({ debut: f.debut.value, periodicite: f.periodicite.value, taux: f.taux.value === '' ? U.TAUX_DEFAUT : Number(f.taux.value) });
+      enregistrerUrssaf({ debut: f.debut.value, periodicite: f.periodicite.value, taux: f.taux.value === '' ? U.TAUX_DEFAUT : Number(f.taux.value), auto: false });
       toast('Déclaration URSSAF suivie');
     });
   }
