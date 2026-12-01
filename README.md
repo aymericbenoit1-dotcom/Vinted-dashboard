@@ -17,12 +17,16 @@ compte.
 3. **Vendu** : bouton sur la carte, on saisit le prix final négocié
    (suggestions −10 / −20 / −30 %). Il passe dans **Articles → Vendus**.
 
-Onglets : Tableau de bord · Plan · Articles (En vente / Vendus) · Achats (tout ce qui
+Onglets : Tableau de bord · Articles (En vente / Vendus) · Achats (tout ce qui
 a été acheté pour revendre, et ce que c'est devenu) · Bilan · Synchro & données.
 Une erreur ? Corbeille sur la carte, ou « Supprimer » / « Annuler la vente »
 dans la fiche de l'article.
 
-## Mon plan (onglet Plan)
+## Mon plan (bouton « Plan » en haut à droite)
+
+Pas d'onglet : le bouton ouvre la page du plan, « Retour » ramène à l'onglet
+d'avant. Tant qu'il n'est pas démarré, la page montre un aperçu (en mode
+exemple, comme s'il avait commencé il y a 60 jours).
 
 Le cap du business, recalculé à chaque ouverture d'après les données, sans
 rien stocker en plus que ses réglages (`reglages.plan`, synchronisés) :

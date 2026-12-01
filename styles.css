@@ -675,28 +675,14 @@ form.objectif { cursor: default; gap: 12px; }
 .conseil-prix strong { color: var(--texte); }
 .conseil-prix.alerte, .conseil-prix.alerte strong { color: var(--attention); }
 .alerte-plancher { font-size: .84rem; color: var(--attention); text-align: center; margin: 0; }
-.plan-depart { border-color: color-mix(in srgb, var(--accent) 40%, var(--bordure)); background: linear-gradient(135deg, var(--accent-doux), var(--surface) 70%); }
-.plan-depart p { color: var(--texte-2); margin: 0 0 14px; }
-.plan-depart strong { color: var(--texte); }
 .plan-cap-corps { display: flex; align-items: center; gap: 18px; }
 .plan-cap-corps .demi-jauge { width: 120px; height: 68px; }
 .plan-cap-corps .kpi-valeur { margin: 0; }
 .paliers { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 18px 0 10px; }
 .paliers li { border: 1px solid var(--bordure); border-radius: var(--rayon-petit); padding: 8px 6px; text-align: center; color: var(--texte-3); }
-.paliers li strong { font-family: var(--police-chiffres); font-size: .95rem; }
-.paliers li small { font-size: .72rem; }
 .paliers li.fait { background: var(--accent-doux); border-color: transparent; color: var(--accent); }
 .paliers li.en-cours { border-color: var(--accent); color: var(--texte); }
 .plan-suggestion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--bordure); font-size: .9rem; color: var(--texte-2); }
-.plan-suggestion strong { color: var(--texte); }
-.plan-compteur { display: flex; align-items: baseline; gap: 10px; }
-.plan-compteur .kpi-valeur { margin: 0; }
-.plan-compteur small { font-size: .55em; color: var(--texte-3); }
-.plan-compteur.petit { margin-top: 12px; font-size: .95rem; }
-.plan-compteur.petit strong { font-family: var(--police-chiffres); }
-.plan-consigne { margin: 14px 0 0; font-size: .9rem; color: var(--texte-2); }
-.plan-chemin { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--texte-2); font-size: .92rem; }
-.plan-chemin strong { color: var(--texte); }
 .phases { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 8px; }
 .phase details { border: 1px solid var(--bordure); border-radius: var(--rayon-petit); padding: 10px 12px; }
 .phase.actuelle details { border-color: var(--accent); }
@@ -742,4 +728,53 @@ form.objectif { cursor: default; gap: 12px; }
   .plan-cap-corps { gap: 12px; }
   .plan-cap-corps .demi-jauge { width: 96px; height: 54px; }
   .regles div { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* Plan : bouton d'en-tête, page */
+.bouton-plan {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px 4px 9px; border-radius: 99px;
+  background: var(--surface); border: 1px solid var(--bordure-forte); color: var(--texte); font-size: .84rem; font-weight: 700;
+}
+.bouton-plan svg { width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; }
+.bouton-plan.actif { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
+.bouton-plan.actif svg { stroke: currentColor; }
+.plan-entete { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 16px 0 12px; }
+.plan-entete h2 { font-family: var(--police-chiffres); font-size: 1.05rem; }
+.plan-entete .bouton-texte { justify-self: start; padding-left: 0; }
+.plan-entete .note { justify-self: end; }
+.plan-etat { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 12px 16px; margin-bottom: 16px; border-radius: var(--rayon-petit); border: 1px dashed var(--bordure-forte); font-size: .88rem; color: var(--texte-2); }
+.plan-etat strong { color: var(--texte); }
+.plan-etat button { margin-top: 6px; }
+.plan-but { margin: 6px 0 14px; color: var(--texte-2); }
+.plan-but strong { font-family: var(--police-chiffres); color: var(--texte); font-size: 1.15rem; }
+.paliers li { display: flex; flex-direction: column; gap: 2px; }
+.paliers li small { font-size: .66rem; text-transform: uppercase; letter-spacing: .06em; }
+.paliers li strong { font-family: var(--police-chiffres); font-size: .95rem; }
+.plan-phrase { margin: 0; font-size: .9rem; color: var(--texte-2); }
+.plan-phrase strong, .plan-suggestion strong { color: var(--texte); }
+.plan-suggestion small { display: block; color: var(--texte-3); font-size: .78rem; }
+.plan-bref { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.plan-bref .carte { margin: 0; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.plan-bref .libelle { font-size: .66rem; }
+.plan-bref .kpi-valeur { font-size: 1.35rem; margin: 2px 0 0; }
+.plan-bref .kpi-valeur small { font-size: .6em; color: var(--texte-3); }
+.plan-bref .plan-phase-nom { font-family: inherit; font-size: 1rem; white-space: normal; line-height: 1.2; }
+.plan-explique { margin: -6px 0 12px; color: var(--texte-3); font-size: .84rem; }
+.plan-faire { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--texte-2); font-size: .92rem; }
+.plan-faire strong { color: var(--texte); }
+.plan-faire li.fait { color: var(--accent); list-style: "✓  "; }
+.plan-caisse td small { display: block; color: var(--texte-3); font-size: .76rem; }
+.plan-caisse tr.total td { font-weight: 800; color: var(--texte); border-top: 1px solid var(--bordure-forte); }
+.plan-caisse td.num { white-space: nowrap; vertical-align: top; }
+.plan-calcul { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 0; counter-reset: etape; }
+.plan-calcul li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; border-bottom: 1px solid var(--bordure); }
+.plan-calcul li:last-child { border-bottom: 0; }
+.plan-calcul span { color: var(--texte-2); font-size: .9rem; }
+.plan-calcul strong { font-family: var(--police-chiffres); text-align: right; }
+.plan-calcul small { grid-column: 1 / -1; color: var(--texte-3); font-size: .78rem; }
+@media (max-width: 640px) {
+  .entete-haut .themes { order: 3; width: 100%; }
+  .plan-bref { gap: 8px; }
+  .plan-bref .carte { padding: 12px 10px; }
+  .plan-bref .kpi-valeur { font-size: 1.1rem; }
 }

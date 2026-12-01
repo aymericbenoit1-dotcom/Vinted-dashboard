@@ -119,9 +119,18 @@ function rendreThemes() {
 document.querySelectorAll('.onglets button').forEach((b) => {
   b.addEventListener('click', () => { etat.vue = b.dataset.vue; rendre(); });
 });
+// Le plan s'ouvre par le bouton en haut à droite (pas d'onglet), et se referme sur l'onglet d'avant.
+$('#ouvrir-plan').addEventListener('click', () => {
+  if (etat.vue === 'plan') { etat.vue = etat.avantPlan || 'tableau'; rendre(); return; }
+  etat.avantPlan = etat.vue;
+  etat.vue = 'plan';
+  rendre();
+  window.scrollTo(0, 0);
+});
 
 function rendre() {
   document.querySelectorAll('.onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === etat.vue));
+  $('#ouvrir-plan').classList.toggle('actif', etat.vue === 'plan');
   document.querySelectorAll('.vue').forEach((v) => { v.hidden = v.id !== `vue-${etat.vue}`; });
   rendreBandeau();
   rendreListes();
@@ -937,10 +946,6 @@ function partFormulaire() {
   return v === '' ? 0.2 : Math.max(0, Math.min(100, Number(v))) / 100;
 }
 
-function planActuel() {
-  return P.planDe(donnees.reglages, ref());
-}
-
 function articleDuFormulaire() {
   const f = $('#form-article');
   const num = (c) => (f[c].value === '' ? null : Number(f[c].value));
@@ -1135,6 +1140,22 @@ $('#form-vente').addEventListener('submit', (e) => {
 });
 
 // ---------- Mon plan : le cap, calculé à partir des données ----------
+// Ouvert par le bouton « Plan » en haut à droite. Pas démarré : aperçu (en mode
+// exemple, comme s'il avait commencé il y a 60 jours, pour voir à quoi il ressemble).
+const JOURS_APERCU_EXEMPLE = 60;
+
+function planActuel() {
+  const plan = P.planDe(donnees.reglages, ref());
+  if (!plan.actif && donnees.exemple) plan.debut = C.ajouterJoursIso(ref(), -JOURS_APERCU_EXEMPLE);
+  return plan;
+}
+
+/** 50 € · 12,50 € : pas de « ,00 » inutile. */
+function eurosNet(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+  return Math.abs(Math.round(v * 100) - Math.round(v) * 100) < 1 ? eurosRond(Math.round(v)) : euros(v);
+}
+
 function rendrePlan() {
   const vue = $('#vue-plan');
   const r = ref();
@@ -1147,74 +1168,101 @@ function rendrePlan() {
   const objMois = C.objectifDe(donnees.reglages, mois);
   const suggere = P.objectifMoisSuggere(donnees, plan, r);
   const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
-  const barre = (x, cible) => `<div class="jauge"><span style="width:${Math.round(Math.min(1, cible > 0 ? x / cible : 0) * 100)}%"></span></div>`;
-  const parJour = (v) => `${euros(Math.round(v * 100) / 100)}/jour`;
-  const ligne = (lib, val, classe = '') => `<tr class="${classe}"><td>${lib}</td><td class="num">${val}</td></tr>`;
-  const nbAchat = Math.min(b.articlesAchetables, Math.max(0, ry.cibleJour - ry.jour));
-  const consigne = ry.jour >= ry.cibleJour
-    ? `Les ${ry.cibleJour} annonces du jour sont en ligne. Bien joué.`
-    : b.articlesAchetables > 0
-      ? `Encore ${ry.cibleJour - ry.jour} à publier aujourd’hui. Ta caisse permet ${b.articlesAchetables} achat${b.articlesAchetables > 1 ? 's' : ''} de plus${nbAchat < ry.cibleJour - ry.jour ? ' : complète avec des articles confiés ou à toi' : ''}.`
-      : `Encore ${ry.cibleJour - ry.jour} à publier aujourd’hui. Caisse vide pour l’instant : publie ce que tu as déjà (articles à toi ou confiés), le max possible.`;
+  const E = eurosNet;
+  const parJour = (v) => `${E(Math.round(v * 100) / 100)}/jour`;
+  const barre = (x, cible) => `<div class="jauge"><span style="width:${Math.round(Math.min(1, cible > 0 ? Math.max(0, x) / cible : 0) * 100)}%"></span></div>`;
+  const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
+  const phase = ph.liste[ph.actuelle];
+  const resteJour = Math.max(0, ry.cibleJour - ry.jour);
+  const manque = pr.suivant !== null ? Math.max(0, pr.suivant - pr.trente.parJour) : 0;
+
+  // Bandeau d'état : démarré, aperçu en exemple, ou pas encore démarré.
+  let tete = '';
+  if (!plan.actif && donnees.exemple) {
+    tete = `<div class="plan-etat"><strong>Aperçu sur les données d’exemple</strong><span>Comme si le plan avait commencé le ${dateFr(plan.debut)}. Les chiffres sont fictifs.</span></div>`;
+  } else if (!plan.actif) {
+    tete = `<div class="plan-etat"><strong>Plan pas encore démarré</strong><span>Tu vois ce qu’il donnera. Les compteurs partiront du jour où tu démarres.</span><button type="button" class="principal petit" id="demarrer-plan">Démarrer aujourd’hui</button></div>`;
+  }
 
   vue.innerHTML = `
-    ${plan.actif ? '' : `<div class="carte plan-depart">
-      <h2>Ton plan</h2>
-      <p>Un cap clair : <strong>${plan.objectifJour} € de bénéfice par jour</strong> (${euros(plan.objectifJour * 30)} sur 30 jours), ${plan.annoncesJour} annonces par jour, un budget de départ de ${euros(plan.budget)}. Tout se règle en bas de la page.</p>
-      <button type="button" class="principal" id="demarrer-plan">Démarrer aujourd’hui</button>
-    </div>`}
+    <div class="plan-entete">
+      <button type="button" class="bouton-texte" id="fermer-plan">‹ Retour</button>
+      <h2>Mon plan</h2>
+      <span class="note">${plan.actif ? `depuis le ${dateFr(plan.debut)}` : ''}</span>
+    </div>
+    ${tete}
 
-    <div class="carte plan-cap">
-      <div class="carte-tete"><h2>Objectif ${plan.objectifJour} €/jour</h2><span class="statut">${ph.liste[ph.actuelle].nom}</span></div>
+    <section class="carte plan-cap">
+      <span class="libelle">Objectif</span>
+      <p class="plan-but"><strong>${E(plan.objectifJour)}</strong> de bénéfice net par jour, soit ${E(plan.objectifJour * 30)} par mois.</p>
       <div class="plan-cap-corps">
         ${demiJauge(pr.ratio)}
         <div>
+          <span class="kpi-sous discret">Tu en es à</span>
           <div class="kpi-valeur ${pr.trente.parJour < 0 ? 'negatif' : ''}">${parJour(pr.trente.parJour)}</div>
-          <div class="kpi-sous">bénéfice net moyen sur ${pr.trente.jours} jour${pr.trente.jours > 1 ? 's' : ''} · ${parJour(pr.sept.parJour)} sur les ${pr.sept.jours} derniers</div>
+          <span class="kpi-sous discret">moyenne sur ${pl(pr.trente.jours, 'jour')}${pr.trente.jours < 30 ? ' (depuis le début du plan)' : ''}</span>
         </div>
       </div>
-      <ol class="paliers">${pr.paliers.map((p, i) => `<li class="${i < pr.palierAtteint ? 'fait' : i === pr.palierAtteint ? 'en-cours' : ''}"><strong>${p} €</strong><small>/jour</small></li>`).join('')}</ol>
-      <p class="note">${pr.suivant === null ? 'Objectif tenu sur 30 jours. Prochaine étape : le relever dans les réglages.' : `Prochain palier : ${pr.suivant} €/jour en moyenne sur 30 jours.`} Moyenne calculée depuis le début du plan (${dateFr(plan.debut)}).</p>
-      ${objMois && objMois.montant >= suggere ? '' : `<div class="plan-suggestion"><span>Objectif de ${nomMois} conseillé : <strong>${euros(suggere)}</strong> de bénéfice${objMois ? ` (tu as mis ${euros(objMois.montant)})` : ''}.</span><button type="button" class="secondaire petit" id="appliquer-objectif">Appliquer</button></div>`}
-    </div>
+      <ol class="paliers" aria-label="Paliers">${pr.paliers.map((p, i) => `<li class="${i < pr.palierAtteint ? 'fait' : i === pr.palierAtteint ? 'en-cours' : ''}"><small>Palier ${i + 1}</small><strong>${p} €</strong></li>`).join('')}</ol>
+      <p class="plan-phrase">${pr.suivant === null ? `Objectif tenu. Tu peux le relever dans « Modifier le plan ».` : `Prochain palier : <strong>${pr.suivant} €/jour</strong>. Il manque ${parJour(manque)}.`}</p>
+      ${objMois && objMois.montant >= suggere ? '' : `<div class="plan-suggestion"><span>Objectif de ${nomMois} conseillé : <strong>${E(suggere)}</strong>${objMois ? `<small>Tu as mis ${E(objMois.montant)}.</small>` : '<small>Le palier suivant, tenu tout le mois.</small>'}</span><button type="button" class="secondaire petit" id="appliquer-objectif">Appliquer</button></div>`}
+    </section>
 
-    <div class="deux-colonnes">
+    <div class="plan-bref">
       <div class="carte">
-        <h2>Aujourd’hui</h2>
-        <div class="plan-compteur"><span class="kpi-valeur">${ry.jour}<small> / ${ry.cibleJour}</small></span><span class="kpi-sous">annonces publiées</span></div>
+        <span class="libelle">Annonces du jour</span>
+        <div class="kpi-valeur">${ry.jour}<small> / ${ry.cibleJour}</small></div>
         ${barre(ry.jour, ry.cibleJour)}
-        <div class="plan-compteur petit"><span><strong>${ry.semaine}</strong> / ${ry.cibleSemaine}</span><span class="kpi-sous">cette semaine (${ry.joursSemaine} j)</span></div>
-        ${barre(ry.semaine, ry.cibleSemaine)}
-        <p class="plan-consigne">${consigne}</p>
+        <span class="kpi-sous discret">sem. ${ry.semaine}/${ry.cibleSemaine}</span>
       </div>
-
       <div class="carte">
-        <h2>Ta caisse</h2>
-        <table class="tableau compact"><tbody>
-          ${ligne('Budget de départ', euros(b.budget))}
-          ${ligne('Encaissé (ta part)', `+ ${euros(b.encaisse)}`)}
-          ${ligne('Achats', `− ${euros(b.achats)}`)}
-          ${b.frais ? ligne('Frais', `− ${euros(b.frais)}`) : ''}
-          ${ligne('<strong>En caisse</strong>', `<strong>${euros(b.caisse)}</strong>`, b.caisse < 0 ? 'negatif' : '')}
-          ${plan.miseDeCote ? ligne(`À mettre de côté (${plan.miseDeCote} % des ventes d’articles achetés)`, euros(b.miseDeCote)) : ''}
-          ${ligne(`Pour toi (${Math.round((1 - b.tauxReinvest) * 100)} % du bénéfice)`, euros(b.pourToi))}
-          ${ligne('<strong>Pour racheter</strong>', `<strong class="fort">${euros(b.pourAcheter)}</strong>`)}
-        </tbody></table>
-        <p class="note">${b.articlesAchetables > 0 ? `De quoi acheter environ ${b.articlesAchetables} article${b.articlesAchetables > 1 ? 's' : ''} à ${euros(b.coutMoyen)}${b.coutMoyenEstime ? ' (coût estimé, en attendant tes premiers achats)' : ' (ton coût moyen)'}.` : 'Rien à racheter pour l’instant : vends d’abord ce qui est en ligne.'}${b.reverse ? ` ${euros(b.reverse)} reversés pour les articles confiés.` : ''}</p>
+        <span class="libelle">Pour racheter</span>
+        <div class="kpi-valeur ${b.pourAcheter > 0 ? 'fort' : ''}">${eurosRond(Math.floor(b.pourAcheter))}</div>
+        <span class="kpi-sous discret">${b.articlesAchetables > 0 ? `≈ ${pl(b.articlesAchetables, 'article')}` : 'rien pour l’instant'}</span>
+      </div>
+      <div class="carte">
+        <span class="libelle">Phase ${ph.actuelle + 1} sur 4</span>
+        <div class="kpi-valeur plan-phase-nom">${phase.nom}</div>
+        <span class="kpi-sous discret">${phase.etapes.filter((e) => e.fait).length} / ${phase.etapes.length} étapes</span>
       </div>
     </div>
 
-    <div class="carte">
-      <h2>Le chemin vers ${plan.objectifJour} €/jour</h2>
-      ${pr.margeMoyenne > 0 ? `<ul class="plan-chemin">
-        <li><strong>${euros(pr.margeMoyenne)}</strong> de marge par vente en moyenne (${pr.nbVentesRef} dernière${pr.nbVentesRef > 1 ? 's' : ''} vente${pr.nbVentesRef > 1 ? 's' : ''}).</li>
-        <li>Il faut donc <strong>${fmtNb.format(pr.ventesJourNecessaires)} vente${pr.ventesJourNecessaires >= 2 ? 's' : ''} par jour</strong>, soit ${Math.round(pr.ventesJourNecessaires * 30)} par mois.</li>
-        ${pr.enLigneNecessaires !== null ? `<li>Avec ${jours(pr.delaiMoyen)} en moyenne pour vendre, il faut <strong>${pr.enLigneNecessaires} annonces en ligne</strong> en même temps. Tu en as ${ry.enLigne}.</li>` : ''}
-        <li>Pour y arriver plus vite : monter la marge par vente (meilleurs achats, prix plus haut) réduit d’autant le nombre de ventes nécessaires.</li>
-      </ul>` : '<p class="note">Après tes premières ventes, Resold calcule ici combien de ventes par jour et combien d’annonces en ligne il te faut pour atteindre l’objectif.</p>'}
-    </div>
+    <section class="carte">
+      <h2>À faire aujourd’hui</h2>
+      <ul class="plan-faire">
+        ${resteJour ? `<li>Publier <strong>${pl(resteJour, 'annonce')}</strong>${b.articlesAchetables < resteJour ? ' : commence par ce que tu as déjà (à toi ou confié)' : ''}.</li>` : `<li class="fait">Les ${ry.cibleJour} annonces du jour sont en ligne.</li>`}
+        ${b.articlesAchetables > 0 ? `<li>Tu peux acheter jusqu’à <strong>${E(b.pourAcheter)}</strong> de stock. Vérifie chaque achat avec le calculateur plus bas.</li>` : '<li>Pas d’achat pour l’instant : la caisse se reconstitue avec les ventes.</li>'}
+        ${(() => { const n = donnees.articles.filter((a) => a.statut === 'en_vente' && C.dateDebutVente(a) && C.joursEntre(C.dateDebutVente(a), r) >= 30).length; return n ? `<li>${pl(n, 'annonce')} en ligne depuis 30 jours ou plus : baisser le prix de 10 à 15 %, ou republier après 60 jours.</li>` : ''; })()}
+      </ul>
+    </section>
 
-    <div class="carte">
+    <section class="carte">
+      <h2>Ta caisse</h2>
+      <p class="plan-explique">L’argent du business, depuis le ${dateFr(plan.debut)}.</p>
+      <table class="tableau compact plan-caisse"><tbody>
+        <tr><td>Budget de départ</td><td class="num">${E(b.budget)}</td></tr>
+        <tr><td>Ventes encaissées <small>ta part</small></td><td class="num">+ ${E(b.encaisse)}</td></tr>
+        <tr><td>Achats de stock</td><td class="num">− ${E(b.achats)}</td></tr>
+        ${b.frais ? `<tr><td>Frais</td><td class="num">− ${E(b.frais)}</td></tr>` : ''}
+        <tr class="total"><td>En caisse</td><td class="num ${b.caisse < 0 ? 'negatif' : ''}">${E(b.caisse)}</td></tr>
+        ${plan.miseDeCote ? `<tr><td>À mettre de côté <small>cotisations, ${plan.miseDeCote} % des ventes d’articles achetés</small></td><td class="num">− ${E(b.miseDeCote)}</td></tr>` : ''}
+        <tr><td>Pour toi <small>${Math.round((1 - b.tauxReinvest) * 100)} % du bénéfice, le reste est réinvesti</small></td><td class="num">− ${E(b.pourToi)}</td></tr>
+        <tr class="total"><td>Pour racheter</td><td class="num fort">${E(b.pourAcheter)}</td></tr>
+      </tbody></table>
+      ${b.reverse ? `<p class="note">${E(b.reverse)} reversés pour les articles confiés (non comptés).</p>` : ''}
+    </section>
+
+    <section class="carte">
+      <h2>Le calcul pour ${E(plan.objectifJour)}/jour</h2>
+      ${pr.margeMoyenne > 0 ? `<ol class="plan-calcul">
+        <li><span>Marge moyenne par vente</span><strong>${E(pr.margeMoyenne)}</strong><small>sur tes ${pl(pr.nbVentesRef, 'dernière vente').replace('dernière ventes', 'dernières ventes')}</small></li>
+        <li><span>Ventes nécessaires</span><strong>${fmtNb.format(pr.ventesJourNecessaires)} / jour</strong><small>${E(plan.objectifJour)} ÷ ${E(pr.margeMoyenne)}</small></li>
+        ${pr.enLigneNecessaires !== null ? `<li><span>Annonces à garder en ligne</span><strong>${pr.enLigneNecessaires}</strong><small>${fmtNb.format(pr.ventesJourNecessaires)} ventes × ${jours(pr.delaiMoyen)} pour vendre · tu en as ${ry.enLigne}</small></li>` : ''}
+      </ol>
+      <p class="note">Chaque euro de marge en plus par vente réduit le nombre de ventes nécessaires.</p>` : '<p class="note">Après tes premières ventes : la marge moyenne, le nombre de ventes par jour et le nombre d’annonces en ligne qu’il te faut.</p>'}
+    </section>
+
+    <section class="carte">
       <h2>Feuille de route</h2>
       <ol class="phases">${ph.liste.map((x, i) => `<li class="phase ${i < ph.actuelle ? 'faite' : i === ph.actuelle ? 'actuelle' : ''}">
         <details ${i === ph.actuelle ? 'open' : ''}>
@@ -1222,11 +1270,12 @@ function rendrePlan() {
           <ul class="etapes">${x.etapes.map((e) => `<li class="${e.fait ? 'fait' : ''}"><span class="coche" aria-hidden="true">${e.fait ? '✓' : ''}</span><span>${esc(e.texte)}${e.detail ? ` <small>${esc(e.detail)}</small>` : ''}</span></li>`).join('')}</ul>
         </details>
       </li>`).join('')}</ol>
-      <p class="note">Les étapes se cochent toutes seules d’après tes ventes. Les seuils sont des règles du plan, pas des garanties.</p>
-    </div>
+      <p class="note">Les étapes se cochent seules d’après tes ventes.</p>
+    </section>
 
-    <div class="carte" id="calculateur">
+    <section class="carte" id="calculateur">
       <h2>Est-ce que j’achète ?</h2>
+      <p class="plan-explique">Avant un achat Shein ou ailleurs : le prix, et ce que des articles identiques se sont vendus sur Vinted.</p>
       <div class="duo">
         <label>Prix de l’article<span class="champ-euro"><input id="calc-prix" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
         <label>Revente estimée<span class="champ-euro"><input id="calc-revente" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0,00"></span></label>
@@ -1235,14 +1284,14 @@ function rendrePlan() {
         <label>Frais de port<span class="champ-euro"><input id="calc-port" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
         <label>Protection acheteur<span class="champ-euro"><input id="calc-protection" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
       </div>
-      <div id="calc-resultat" class="calc-resultat"><p class="note">Regarde le prix des mêmes articles déjà vendus sur Vinted pour estimer la revente.</p></div>
-    </div>
+      <div id="calc-resultat" class="calc-resultat"></div>
+    </section>
 
-    <div class="carte">
-      <h2>Les règles du plan</h2>
+    <section class="carte">
+      <h2>Les règles</h2>
       <dl class="regles">${P.regles(plan).map((x) => `<div><dt>${x.titre}</dt><dd>${x.texte}</dd></div>`).join('')}</dl>
-      <p class="note">Cotisations d’une micro-entreprise d’achat-revente : environ 12 % du chiffre d’affaires, à vérifier sur autoentrepreneur.urssaf.fr. Les ventes de tes propres affaires n’en font pas partie.</p>
-    </div>
+      <p class="note">Cotisations d’une micro-entreprise d’achat-revente : environ 12 % du chiffre d’affaires, à vérifier sur autoentrepreneur.urssaf.fr. Les ventes de tes propres affaires n’en font pas partie. Ces seuils sont des règles du plan, pas des garanties.</p>
+    </section>
 
     <details class="carte reglages-plan">
       <summary><h2>Modifier le plan</h2></summary>
@@ -1252,7 +1301,7 @@ function rendrePlan() {
           <label>Budget de départ<span class="champ-euro"><input name="budget" type="number" min="0" step="1" inputmode="numeric" value="${plan.budget}"></span></label>
         </div>
         <div class="duo">
-          <label>Objectif de bénéfice par jour<span class="champ-euro"><input name="objectifJour" type="number" min="1" step="1" inputmode="numeric" value="${plan.objectifJour}"></span></label>
+          <label>Bénéfice visé par jour<span class="champ-euro"><input name="objectifJour" type="number" min="1" step="1" inputmode="numeric" value="${plan.objectifJour}"></span></label>
           <label>Annonces par jour<input name="annoncesJour" type="number" min="1" step="1" inputmode="numeric" value="${plan.annoncesJour}"></label>
         </div>
         <div class="duo">
@@ -1260,20 +1309,20 @@ function rendrePlan() {
           <label>Mise de côté cotisations<span class="champ-pct"><input name="miseDeCote" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="${plan.miseDeCote}"></span></label>
         </div>
         <div class="duo">
-          <label>Réinvesti les 3 premiers mois<span class="champ-pct"><input name="reinvestDebut" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestDebut}"></span></label>
+          <label>Réinvesti, 3 premiers mois<span class="champ-pct"><input name="reinvestDebut" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestDebut}"></span></label>
           <label>Réinvesti ensuite<span class="champ-pct"><input name="reinvestEnsuite" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestEnsuite}"></span></label>
         </div>
-        <button type="submit" class="principal">Enregistrer le plan</button>
+        <button type="submit" class="principal">${plan.actif ? 'Enregistrer le plan' : 'Enregistrer et démarrer'}</button>
       </form>
     </details>`;
 
   const enregistrerPlan = (valeurs) => {
-    donnees.reglages.plan = { ...P.planDe(donnees.reglages, r), ...valeurs, maj: new Date().toISOString() };
-    delete donnees.reglages.plan.actif;
+    const { actif, ...base } = P.planDe(donnees.reglages, r);
+    donnees.reglages.plan = { ...base, ...valeurs, maj: new Date().toISOString() };
     sauver();
   };
+  $('#fermer-plan').addEventListener('click', () => { etat.vue = etat.avantPlan || 'tableau'; rendre(); });
   if ($('#demarrer-plan')) $('#demarrer-plan').addEventListener('click', () => {
-    quitterExempleSiBesoin();
     enregistrerPlan({ debut: r });
     toast('Plan démarré : c’est parti');
   });
@@ -1281,7 +1330,7 @@ function rendrePlan() {
     donnees.reglages.objectifs = donnees.reglages.objectifs || {};
     donnees.reglages.objectifs[mois] = { type: 'benefice', montant: suggere, maj: new Date().toISOString() };
     sauver();
-    toast(`Objectif de ${nomMois} : ${euros(suggere)}`);
+    toast(`Objectif de ${nomMois} : ${E(suggere)}`);
   });
   $('#form-plan').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1290,7 +1339,8 @@ function rendrePlan() {
     for (const c of ['budget', 'objectifJour', 'annoncesJour', 'coefficient', 'miseDeCote', 'reinvestDebut', 'reinvestEnsuite']) {
       if (f[c].value !== '' && Number(f[c].value) >= 0) v[c] = Number(f[c].value);
     }
-    if (f.debut.value) v.debut = f.debut.value;
+    v.debut = f.debut.value || r;
+    if (donnees.exemple && !confirm('Tu es en mode exemple : le plan sera enregistré, mais les chiffres resteront fictifs tant que tu n’auras pas quitté l’exemple. Continuer ?')) return;
     enregistrerPlan(v);
     toast('Plan enregistré');
   });
@@ -1298,18 +1348,19 @@ function rendrePlan() {
     const val = (id) => ($(id).value === '' ? 0 : Number($(id).value));
     const res = P.verdictAchat({ prix: val('#calc-prix'), port: val('#calc-port'), protection: val('#calc-protection'), revente: val('#calc-revente') }, plan.coefficient);
     const zone = $('#calc-resultat');
-    if (!res) { zone.innerHTML = '<p class="note">Regarde le prix des mêmes articles déjà vendus sur Vinted pour estimer la revente.</p>'; return; }
+    if (!res) { zone.innerHTML = `<p class="note">Bon achat : revente d’au moins ×${String(plan.coefficient).replace('.', ',')} le coût et 8 € de marge.</p>`; return; }
     const mots = { oui: 'Achète', limite: 'À la limite', non: 'Passe ton tour' };
     zone.innerHTML = `<div class="verdict verdict-${res.verdict}"><strong>${mots[res.verdict]}</strong><span>${res.raison}</span></div>
       <div class="calc-chiffres">
-        <span><small>Coût total</small>${euros(res.cout)}</span>
-        <span><small>Marge</small>${res.marge >= 0 ? '+' : ''}${euros(res.marge)}</span>
+        <span><small>Coût total</small>${E(res.cout)}</span>
+        <span><small>Marge</small>${res.marge >= 0 ? '+' : ''}${E(res.marge)}</span>
         <span><small>Coefficient</small>×${fmtNb.format(res.coefficient)}</span>
-        <span><small>Afficher à</small>${euros(res.affiche)}</span>
-        <span><small>Plancher</small>${euros(res.plancher)}</span>
+        <span><small>Afficher à</small>${E(res.affiche)}</span>
+        <span><small>Plancher</small>${E(res.plancher)}</span>
       </div>`;
   };
   vue.querySelectorAll('#calculateur input').forEach((i) => i.addEventListener('input', calc));
+  calc();
 }
 
 // ---------- Achats : tout ce que tu as acheté pour revendre ----------
