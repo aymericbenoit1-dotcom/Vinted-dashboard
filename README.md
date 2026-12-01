@@ -89,6 +89,8 @@ trimestrielle, taux (12,3 % par défaut, indicatif). Le chiffre d'affaires à
 déclarer ne compte que les articles achetés pour revendre, à la date de vente.
 Échéance, cotisations estimées, « Copier le montant », « C'est déclaré », et un
 rappel 7 jours avant puis la veille. Rien n'est envoyé à l'URSSAF.
+Le suivi démarre tout seul avec le plan (déclaration mensuelle, même date de
+début tant qu'aucune période n'est déclarée) ; il se règle aussi à la main.
 
 ## Notifications (au nom de Resold)
 
