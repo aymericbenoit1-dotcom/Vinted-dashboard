@@ -41,7 +41,8 @@ rien stocker en plus que ses réglages (`reglages.plan`, synchronisés) :
 - **Ta caisse** : budget de départ + encaissé (ta part) − achats − frais ; la
   mise de côté pour les cotisations (12 % des ventes d'articles achetés, à
   régler), ce que tu peux te verser (30 % du bénéfice les 3 premiers mois, puis
-  50 %) et ce qui reste pour racheter.
+  50 %) et ce qui reste pour racheter, traduit en nombre d'articles au coût
+  prévu (10 €, réglable) jusqu'au 5e achat, puis à la vraie moyenne.
 - **Le chemin** : marge moyenne par vente → ventes par jour nécessaires →
   annonces à garder en ligne (ventes par jour × délai moyen de vente).
 - **Feuille de route** : Lancement, Test et réglages, Spécialisation,
@@ -147,6 +148,11 @@ compte GitHub de l'utilisateur (fichier `vinted-pro.json`), avec un jeton
 GitHub limité au droit `gist`, collé sur chaque appareil. Pas de serveur, rien à
 payer. Fusion par enregistrement : la modification la plus récente gagne, les
 suppressions se propagent (`js/sync.js`).
+
+## Pas de zoom
+
+L'application ne se zoome pas comme un site (viewport, `touch-action`, gestes
+bloqués, champs à 16 px pour éviter le zoom automatique de l'iPhone).
 
 ## Où sont les données ?
 

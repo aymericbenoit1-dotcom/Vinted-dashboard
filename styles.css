@@ -63,6 +63,8 @@
 [data-theme="clair"] { --negatif: #c4302b; --attention: #9a6400; }
 
 * { box-sizing: border-box; }
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* pas de zoom au pincement ni au double appui */
+input, select, textarea { font-size: 16px !important; } /* 16 px : pas de zoom automatique sur iPhone */
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {

@@ -62,7 +62,7 @@ test('caisse du plan', () => {
   assert.equal(b.benefice, 27.5);
   assert.equal(b.pourToi, 7.05);
   assert.equal(b.pourAcheter, 53.95);
-  assert.equal(b.articlesAchetables, 6); // coût moyen (12,5 + 12,5 + 1) ÷ 3
+  assert.equal(b.articlesAchetables, 5); // moins de 5 achats : coût prévu de 10 €
   assert.equal(P.tauxReinvest(plan, '2027-03-01'), 0.5);
 });
 

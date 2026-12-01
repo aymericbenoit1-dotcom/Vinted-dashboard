@@ -29,6 +29,7 @@ export function planParDefaut(ref) {
     reinvestDebut: 70,   // % du bénéfice réinvesti les 3 premiers mois
     reinvestEnsuite: 50, // % ensuite
     miseDeCote: 12,      // % du CA des articles achetés, pour les cotisations
+    coutAchat: 10,       // € : coût prévu d'un article, tant qu'il y a moins de 5 achats
   };
 }
 
@@ -115,9 +116,10 @@ export function budgetPlan(donnees, plan, ref) {
   const pourToi = Math.max(0, Math.min(caisse - miseDeCote, (benefice - miseDeCote) * (1 - reinvest)));
   const pourAcheter = Math.max(0, caisse - miseDeCote - pourToi);
 
-  // Coût moyen d'un article acheté (les derniers achats), 5 € par défaut.
+  // Coût d'un article : la moyenne des 20 derniers achats dès qu'il y en a 5,
+  // sinon le coût prévu dans les réglages.
   const couts = articles.filter((a) => a.origine !== 'perso' && a.prixAchat > 0).sort((x, y) => (y.dateAchat || '').localeCompare(x.dateAchat || '')).slice(0, 20).map((a) => a.prixAchat);
-  const coutMoyen = couts.length ? couts.reduce((s, x) => s + x, 0) / couts.length : 5;
+  const coutMoyen = couts.length >= 5 ? couts.reduce((s, x) => s + x, 0) / couts.length : Math.max(1, plan.coutAchat);
   return {
     budget: plan.budget,
     encaisse: arrondi(encaisse),
@@ -131,7 +133,7 @@ export function budgetPlan(donnees, plan, ref) {
     pourToi: arrondi(pourToi),
     pourAcheter: arrondi(pourAcheter),
     coutMoyen: arrondi(coutMoyen),
-    coutMoyenEstime: !couts.length,
+    coutMoyenEstime: couts.length < 5,
     articlesAchetables: Math.floor(pourAcheter / coutMoyen + 1e-9),
   };
 }

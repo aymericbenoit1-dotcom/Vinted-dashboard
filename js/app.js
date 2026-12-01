@@ -115,6 +115,17 @@ function rendreThemes() {
   });
 }
 
+// ---------- Pas de zoom : l'application ne se pince pas comme un site ----------
+// Safari iOS ignore parfois user-scalable=no : on bloque aussi ses gestes.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let dernierToucher = 0;
+document.addEventListener('touchend', (e) => {
+  const t = Date.now();
+  if (t - dernierToucher < 300 && !e.target.closest('input, textarea, select')) e.preventDefault(); // double appui
+  dernierToucher = t;
+}, { passive: false });
+
 // ---------- Navigation ----------
 document.querySelectorAll('.onglets button').forEach((b) => {
   b.addEventListener('click', () => { etat.vue = b.dataset.vue; rendre(); });
@@ -1218,7 +1229,7 @@ function rendrePlan() {
       <div class="carte">
         <span class="libelle">Pour racheter</span>
         <div class="kpi-valeur ${b.pourAcheter > 0 ? 'fort' : ''}">${eurosRond(Math.floor(b.pourAcheter))}</div>
-        <span class="kpi-sous discret">${b.articlesAchetables > 0 ? `≈ ${pl(b.articlesAchetables, 'article')}` : 'rien pour l’instant'}</span>
+        <span class="kpi-sous discret">${b.articlesAchetables > 0 ? `≈ ${pl(b.articlesAchetables, 'article')} à ${E(b.coutMoyen)}` : 'rien pour l’instant'}</span>
       </div>
       <div class="carte">
         <span class="libelle">Phase ${ph.actuelle + 1} sur 4</span>
@@ -1312,6 +1323,8 @@ function rendrePlan() {
           <label>Réinvesti, 3 premiers mois<span class="champ-pct"><input name="reinvestDebut" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestDebut}"></span></label>
           <label>Réinvesti ensuite<span class="champ-pct"><input name="reinvestEnsuite" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestEnsuite}"></span></label>
         </div>
+        <label>Coût prévu d’un article acheté<span class="champ-euro"><input name="coutAchat" type="number" min="1" step="0.5" inputmode="decimal" value="${plan.coutAchat}"></span>
+          <small>Sert à estimer combien d’articles tu peux racheter, jusqu’à tes 5 premiers achats. Ensuite, c’est ta vraie moyenne.</small></label>
         <button type="submit" class="principal">${plan.actif ? 'Enregistrer le plan' : 'Enregistrer et démarrer'}</button>
       </form>
     </details>`;
@@ -1336,7 +1349,7 @@ function rendrePlan() {
     e.preventDefault();
     const f = e.target;
     const v = {};
-    for (const c of ['budget', 'objectifJour', 'annoncesJour', 'coefficient', 'miseDeCote', 'reinvestDebut', 'reinvestEnsuite']) {
+    for (const c of ['budget', 'objectifJour', 'annoncesJour', 'coefficient', 'miseDeCote', 'reinvestDebut', 'reinvestEnsuite', 'coutAchat']) {
       if (f[c].value !== '' && Number(f[c].value) >= 0) v[c] = Number(f[c].value);
     }
     v.debut = f.debut.value || r;
