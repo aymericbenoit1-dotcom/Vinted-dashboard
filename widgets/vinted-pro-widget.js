@@ -1,14 +1,15 @@
 // Resold — widget pour l'application Scriptable (iPhone).
 // (Anciennement « Vinted Pro — widget » : ce marqueur reste, il sert aux mises à jour.)
 // Lit les données synchronisées par Resold (Gist privé « vinted-pro.json »
-// sur ton compte GitHub) et affiche l'essentiel : bénéfice du mois, ventes,
-// articles en vente, évolution sur 6 mois, dernières ventes.
+// sur ton compte GitHub) et affiche le plan : bénéfice par jour face à
+// l'objectif, objectif du mois en arc, annonces du jour, ce qu'il reste à
+// racheter, annonces en ligne ; en grand, la liste du jour et les dernières ventes.
 //
 // Tailles : petit, moyen, grand. Paramètre du widget (facultatif) : couleur
 // d'accent — rose (défaut), violet, vert, bleu, ambre.
 // Lancé depuis Scriptable (pas en widget) : configuration et aperçus.
 
-const VERSION_WIDGET = 1;
+const VERSION_WIDGET = 2;
 const URL_APP = 'https://aymericbenoit1-dotcom.github.io/Vinted-dashboard/';
 const FICHIER = 'vinted-pro.json';
 const CLE_JETON = 'vinted-pro-jeton';
@@ -133,6 +134,7 @@ function calculer(d) {
     valeurEnVente: enVente.reduce((s, a) => s + n(a.prixAffiche), 0),
     investiEnVente: enVente.reduce((s, a) => s + n(a.prixAchat), 0),
     dernieres: [...vendus].sort((a, b) => b.dateVente.localeCompare(a.dateVente)).slice(0, 4),
+    plan: calculerPlan(d, articles, depenses, aujIso),
     nomMois: MOIS_LONG[auj.getMonth()],
     objectif: (() => {
       // L'objectif du mois fixé dans Resold (bénéfice net ou chiffre d'affaires).
@@ -143,6 +145,54 @@ function calculer(d) {
       const valeur = o.type === 'ca' ? ceMois.ca : ceMois.benefice;
       return { type: o.type === 'ca' ? 'ca' : 'benefice', cible: o.montant, valeur, ratio: Math.max(0, valeur / o.montant) };
     })(),
+  };
+}
+
+// ---------- Le plan (mêmes calculs que js/plan.js dans Resold) ----------
+const PLAN_DEFAUT = { budget: 50, objectifJour: 50, annoncesJour: 5, coefficient: 3, reinvestDebut: 70, reinvestEnsuite: 50, miseDeCote: 12, coutAchat: 10 };
+const decalerIso = (iso, j) => { const [a, m, x] = iso.split('-').map(Number); return isoJour(new Date(a, m - 1, x + j)); };
+const ecartJours = (a, b) => { const [a1, m1, j1] = a.split('-').map(Number); const [a2, m2, j2] = b.split('-').map(Number); return Math.round((Date.UTC(a2, m2 - 1, j2) - Date.UTC(a1, m1 - 1, j1)) / 86400000); };
+
+function calculerPlan(d, articles, depenses, auj) {
+  const r = (d.reglages && d.reglages.plan) || {};
+  const plan = { ...PLAN_DEFAUT };
+  for (const c of Object.keys(PLAN_DEFAUT)) if (Number.isFinite(r[c]) && r[c] >= 0) plan[c] = r[c];
+  plan.debut = typeof r.debut === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.debut) ? r.debut : auj;
+  const dans = (x, debut) => !!x && x >= debut && x <= auj;
+  // Bénéfice net moyen par jour sur 30 jours (bornés au début du plan).
+  let debut30 = decalerIso(auj, -29);
+  if (debut30 < plan.debut) debut30 = plan.debut;
+  const jours = Math.max(1, ecartJours(debut30, auj) + 1);
+  const v30 = articles.filter((a) => a.statut === 'vendu' && dans(a.dateVente, debut30));
+  const dep30 = depenses.filter((x) => dans(x.date, debut30)).reduce((s, x) => s + n(x.montant), 0);
+  const parJour = (v30.reduce((s, a) => s + marge(a), 0) - dep30) / jours;
+  // La caisse : budget + encaissé − achats − frais, moins la mise de côté et ta part.
+  const vendus = articles.filter((a) => a.statut === 'vendu' && dans(a.dateVente, plan.debut));
+  const depPlan = depenses.filter((x) => dans(x.date, plan.debut)).reduce((s, x) => s + n(x.montant), 0);
+  const encaisse = vendus.reduce((s, a) => s + n(a.prixVente) * part(a), 0);
+  const totalAchat = (x) => n(x.montantArticles) + n(x.fraisPort) + n(x.fraisProtection);
+  const achats = (Array.isArray(d.achats) ? d.achats : []).filter((x) => dans(x.date, plan.debut)).reduce((s, x) => s + totalAchat(x), 0);
+  const frais = depPlan + vendus.reduce((s, a) => s + n(a.frais), 0);
+  const miseDeCote = vendus.filter((a) => a.origine !== 'perso').reduce((s, a) => s + n(a.prixVente), 0) * plan.miseDeCote / 100;
+  const caisse = plan.budget + encaisse - achats - frais;
+  const benefice = vendus.reduce((s, a) => s + marge(a), 0) - depPlan;
+  const [a0, m0, j0] = plan.debut.split('-').map(Number);
+  const reinvest = (auj < isoJour(new Date(a0, m0 - 1 + 3, j0)) ? plan.reinvestDebut : plan.reinvestEnsuite) / 100;
+  const pourToi = Math.max(0, Math.min(caisse - miseDeCote, (benefice - miseDeCote) * (1 - reinvest)));
+  const pourAcheter = Math.max(0, caisse - miseDeCote - pourToi);
+  const couts = articles.filter((a) => a.origine !== 'perso' && a.prixAchat > 0).sort((x, y) => (y.dateAchat || '').localeCompare(x.dateAchat || '')).slice(0, 20).map((a) => a.prixAchat);
+  const coutMoyen = couts.length >= 5 ? couts.reduce((s, x) => s + x, 0) / couts.length : Math.max(1, plan.coutAchat);
+  const enLigne = articles.filter((a) => a.statut === 'en_vente' || a.statut === 'en_stock');
+  return {
+    objectifJour: plan.objectifJour,
+    parJour,
+    ratioJour: plan.objectifJour > 0 ? Math.max(0, parJour) / plan.objectifJour : 0,
+    annonces: articles.filter((a) => a.dateMiseEnLigne === auj).length,
+    cibleAnnonces: plan.annoncesJour,
+    pourAcheter,
+    achetables: Math.floor(pourAcheter / coutMoyen + 1e-9),
+    enLigne: enLigne.length,
+    aBaisser: enLigne.filter((a) => { const dd = a.dateMiseEnLigne || a.dateAchat; return dd && ecartJours(dd, auj) >= 30; }).length,
   };
 }
 
@@ -222,29 +272,47 @@ function dessinerJauge(largeur, ratio) {
   return dc.getImage();
 }
 
-/** Barres du bénéfice sur 6 mois, le mois en cours en couleur. */
-function dessinerBarres(six, largeur, hauteur) {
+/** Jauge en arc de cercle (demi-cercle), le pourcentage au centre. */
+function dessinerArc(largeur, ratio, centre) {
+  const h = Math.round(largeur * 0.6);
   const dc = new DrawContext();
-  dc.size = new Size(largeur, hauteur);
+  dc.size = new Size(largeur, h);
   dc.opaque = false;
   dc.respectScreenScale = true;
-  const max = Math.max(1, ...six.map((m) => m.benefice));
-  const hBarres = hauteur - 14;
-  const pas = largeur / six.length;
-  const lb = Math.min(16, pas * 0.55);
-  dc.setFont(Font.semiboldSystemFont(9));
-  dc.setTextAlignedCenter();
-  six.forEach((m, i) => {
-    const h = Math.max(3, (Math.max(0, m.benefice) / max) * hBarres);
-    const x = i * pas + (pas - lb) / 2;
+  const ep = Math.max(6, Math.round(largeur * 0.085));
+  const R = largeur / 2 - ep / 2 - 1;
+  const cx = largeur / 2;
+  const cy = R + ep / 2 + 1;
+  const arc = (de, a, couleur) => {
     const p = new Path();
-    p.addRoundedRect(new Rect(x, hBarres - h, lb, h), 4, 4);
+    const pas = 48;
+    for (let i = 0; i <= pas; i++) {
+      const t = Math.PI * (1 - (de + (a - de) * i / pas));
+      const pt = new Point(cx + R * Math.cos(t), cy - R * Math.sin(t));
+      if (i === 0) p.move(pt); else p.addLine(pt);
+    }
     dc.addPath(p);
-    dc.setFillColor(i === six.length - 1 ? C_ACCENT : new Color('#ffffff', 0.16));
-    dc.fillPath();
-    dc.setTextColor(i === six.length - 1 ? C_TEXTE : C_TEXTE3);
-    dc.drawTextInRect(MOIS_COURT[Number(m.cle.slice(5, 7)) - 1], new Rect(i * pas, hBarres + 2, pas, 12));
-  });
+    dc.setStrokeColor(couleur);
+    dc.setLineWidth(ep);
+    dc.strokePath();
+    // Bouts arrondis.
+    for (const f of [de, a]) {
+      const t = Math.PI * (1 - f);
+      const b = new Path();
+      b.addEllipse(new Rect(cx + R * Math.cos(t) - ep / 2, cy - R * Math.sin(t) - ep / 2, ep, ep));
+      dc.addPath(b);
+      dc.setFillColor(couleur);
+      dc.fillPath();
+    }
+  };
+  arc(0, 1, new Color('#ffffff', 0.12));
+  const r = Math.max(0, Math.min(1, ratio || 0));
+  if (r > 0.005) arc(0, r, C_ACCENT);
+  dc.setFont(Font.heavyRoundedSystemFont(Math.round(largeur * 0.2)));
+  dc.setTextColor(C_TEXTE);
+  dc.setTextAlignedCenter();
+  const tt = Math.round(largeur * 0.25);
+  dc.drawTextInRect(centre, new Rect(0, cy - tt * 0.95, largeur, tt));
   return dc.getImage();
 }
 
@@ -265,96 +333,163 @@ function pastille(pile, etiquette, valeur, accent) {
 }
 
 // ---------- Widgets ----------
+// Le plan à gauche (bénéfice par jour face à l'objectif, en barre), l'objectif
+// du mois à droite (en arc), puis trois cases : annonces du jour, à racheter,
+// annonces en ligne.
+const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
+const MOIS_MAJ = () => MOIS_COURT[new Date().getMonth()].toUpperCase();
+
+function blocJour(pile, k, largeur, grand) {
+  const p = k.plan;
+  const g = pile.addStack();
+  g.layoutVertically();
+  texte(g, 'PAR JOUR · 30 J', 9, 'gras', C_TEXTE3);
+  g.addSpacer(2);
+  const l = g.addStack();
+  l.bottomAlignContent();
+  texte(l, euros(Math.round(p.parJour)), grand ? 26 : 22, 'titre', p.parJour < 0 ? C_NEGATIF : C_TEXTE, { min: 0.5 });
+  l.addSpacer(3);
+  texte(l, `/ ${euros(p.objectifJour)}`, 11, 'moyen', C_TEXTE3);
+  g.addSpacer(5);
+  const j = g.addImage(dessinerJauge(largeur, p.ratioJour));
+  j.imageSize = new Size(largeur, 6);
+  g.addSpacer(4);
+  texte(g, p.ratioJour >= 1 ? 'Objectif tenu 🎉' : `${Math.round(p.ratioJour * 100)} % de l’objectif`, 10, 'moyen', p.ratioJour >= 1 ? C_ACCENT : C_TEXTE2);
+  return g;
+}
+
+function blocMois(pile, k, largeur) {
+  const o = k.objectif;
+  const d = pile.addStack();
+  d.layoutVertically();
+  const t = d.addStack();
+  t.addSpacer();
+  texte(t, `OBJECTIF ${MOIS_MAJ()}`, 9, 'gras', C_TEXTE3);
+  t.addSpacer();
+  d.addSpacer(3);
+  const i = d.addStack();
+  i.addSpacer();
+  const img = i.addImage(dessinerArc(largeur, o ? o.ratio : 0, o ? `${Math.round(o.ratio * 100)}%` : '—'));
+  img.imageSize = new Size(largeur, Math.round(largeur * 0.6));
+  i.addSpacer();
+  d.addSpacer(2);
+  const b = d.addStack();
+  b.addSpacer();
+  if (o) texte(b, `${euros(o.valeur)} / ${euros(o.cible)}`, 10, 'moyen', o.ratio >= 1 ? C_ACCENT : C_TEXTE2);
+  else texte(b, 'Pas d’objectif', 10, 'moyen', C_TEXTE3);
+  b.addSpacer();
+  return d;
+}
+
+function casesPlan(w, k) {
+  const p = k.plan;
+  const bas = w.addStack();
+  pastille(bas, 'ANNONCES', `${p.annonces} / ${p.cibleAnnonces}`, p.annonces >= p.cibleAnnonces);
+  bas.addSpacer();
+  pastille(bas, 'À RACHETER', euros(Math.floor(p.pourAcheter)), true);
+  bas.addSpacer();
+  pastille(bas, 'EN LIGNE', String(p.enLigne), false);
+}
+
 function widgetPetit(k, info) {
   const w = new ListWidget();
   fond(w);
-  w.setPadding(14, 14, 14, 14);
+  w.setPadding(12, 14, 12, 14);
   entete(w, info);
   w.addSpacer();
+  // L'objectif du mois en arc, avec son montant à côté.
   const o = k.objectif;
-  const valeur = o ? o.valeur : k.ceMois.benefice;
-  texte(w, o ? (o.ratio >= 1 ? 'OBJECTIF ATTEINT 🎉' : `OBJECTIF · ${k.nomMois.toUpperCase()}`) : `BÉNÉFICE · ${k.nomMois.toUpperCase()}`, 9, 'gras', o && o.ratio >= 1 ? C_ACCENT : C_TEXTE3);
-  w.addSpacer(2);
-  texte(w, euros(valeur), 28, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
-  w.addSpacer(4);
-  const j = w.addImage(dessinerJauge(130, o ? o.ratio : 0));
-  j.imageSize = new Size(130, 6);
-  w.addSpacer(6);
+  const haut = w.addStack();
+  haut.centerAlignContent();
+  const img = haut.addImage(dessinerArc(62, o ? o.ratio : 0, o ? `${Math.round(o.ratio * 100)}%` : '—'));
+  img.imageSize = new Size(62, 37);
+  haut.addSpacer(8);
+  const m = haut.addStack();
+  m.layoutVertically();
+  texte(m, MOIS_MAJ(), 9, 'gras', C_TEXTE3);
+  texte(m, euros(o ? o.valeur : k.ceMois.benefice), 15, 'titre', C_TEXTE, { min: 0.5 });
+  texte(m, o ? `/ ${euros(o.cible)}` : 'sans objectif', 9, 'moyen', C_TEXTE3);
+  w.addSpacer();
+  // Le bénéfice par jour en barre.
+  const p = k.plan;
   const l = w.addStack();
-  if (o) texte(l, `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 11, 'moyen', o.ratio >= 1 ? C_ACCENT : C_TEXTE2);
-  else texte(l, 'Pas d’objectif', 11, 'moyen', C_TEXTE3);
+  l.bottomAlignContent();
+  texte(l, 'PAR JOUR', 9, 'gras', C_TEXTE3);
   l.addSpacer();
-  texte(l, `${k.enVente} en vente`, 11, 'moyen', C_ACCENT);
+  texte(l, `${euros(Math.round(p.parJour))} / ${euros(p.objectifJour)}`, 11, 'gras', C_TEXTE);
+  w.addSpacer(4);
+  const j = w.addImage(dessinerJauge(127, p.ratioJour));
+  j.imageSize = new Size(127, 6);
+  w.addSpacer(7);
+  const b = w.addStack();
+  texte(b, `${p.annonces}/${p.cibleAnnonces} annonces`, 10, 'moyen', p.annonces >= p.cibleAnnonces ? C_ACCENT : C_TEXTE2);
+  b.addSpacer();
+  texte(b, euros(Math.floor(p.pourAcheter)), 10, 'gras', C_ACCENT);
   return w;
+}
+
+function contenuMoyen(w, k, info) {
+  entete(w, info);
+  w.addSpacer(8);
+  const corps = w.addStack();
+  corps.centerAlignContent();
+  blocJour(corps, k, 150, true);
+  corps.addSpacer();
+  blocMois(corps, k, 92);
+  w.addSpacer();
+  casesPlan(w, k);
 }
 
 function widgetMoyen(k, info) {
   const w = new ListWidget();
   fond(w);
   w.setPadding(14, 16, 14, 16);
-  entete(w, info);
-  w.addSpacer(6);
-  const corps = w.addStack();
-  corps.bottomAlignContent();
-  const g = corps.addStack();
-  g.layoutVertically();
-  const o = k.objectif;
-  const valeur = o ? o.valeur : k.ceMois.benefice;
-  const libelleType = o && o.type === 'ca' ? 'CA' : 'BÉNÉFICE';
-  texte(g, `${libelleType} · ${k.nomMois.toUpperCase()}`, 9, 'gras', C_TEXTE3);
-  g.addSpacer(1);
-  texte(g, euros(valeur), 26, 'titre', valeur < 0 ? C_NEGATIF : C_TEXTE, { min: 0.45 });
-  // La jauge de l'objectif du mois, toujours là (vide sans objectif).
-  g.addSpacer(3);
-  const jg = g.addImage(dessinerJauge(140, o ? o.ratio : 0));
-  jg.imageSize = new Size(140, 6);
-  g.addSpacer(3);
-  const sous = g.addStack();
-  if (o) {
-    texte(sous, o.ratio >= 1 ? `Objectif atteint 🎉 ${Math.round(o.ratio * 100)} %` : `${Math.round(o.ratio * 100)} % de ${euros(o.cible)}`, 10, 'moyen', C_ACCENT);
-    texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
-  } else {
-    texte(sous, 'Pas d’objectif ce mois', 10, 'moyen', C_TEXTE3);
-    texte(sous, ' · ', 10, 'moyen', C_TEXTE3);
-  }
-  texte(sous, `${k.ceMois.nb} vente${k.ceMois.nb > 1 ? 's' : ''}`, 10, 'moyen', C_TEXTE2);
-  corps.addSpacer();
-  const img = corps.addImage(dessinerBarres(k.six, 128, 58));
-  img.imageSize = new Size(128, 58);
-  w.addSpacer();
-  // Les trois pastilles occupent toute la largeur.
-  const bas = w.addStack();
-  pastille(bas, 'EN VENTE', String(k.enVente), true);
-  bas.addSpacer();
-  pastille(bas, 'VALEUR', euros(k.valeurEnVente), false);
-  bas.addSpacer();
-  pastille(bas, `CA ${MOIS_COURT[new Date().getMonth()].toUpperCase()}`, euros(k.ceMois.ca), false);
+  contenuMoyen(w, k, info);
   return w;
 }
 
 function widgetGrand(k, info) {
-  const w = widgetMoyen(k, info);
+  const w = new ListWidget();
+  fond(w);
+  w.setPadding(16, 16, 16, 16);
+  entete(w, info);
+  w.addSpacer(10);
+  const corps = w.addStack();
+  corps.centerAlignContent();
+  blocJour(corps, k, 150, true);
+  corps.addSpacer();
+  blocMois(corps, k, 100);
   w.addSpacer(12);
-  texte(w, 'DERNIÈRES VENTES', 9, 'gras', C_TEXTE3);
-  w.addSpacer(6);
-  if (!k.dernieres.length) texte(w, 'Pas encore de vente.', 12, 'normal', C_TEXTE2);
-  for (const a of k.dernieres) {
+  casesPlan(w, k);
+  w.addSpacer(14);
+  // À faire aujourd'hui, comme en haut de la page du plan.
+  const p = k.plan;
+  texte(w, 'À FAIRE AUJOURD’HUI', 9, 'gras', C_ACCENT);
+  w.addSpacer(5);
+  const tache = (fait, txt) => {
     const l = w.addStack();
     l.centerAlignContent();
-    const t = l.addStack();
-    t.layoutVertically();
-    texte(t, a.titre || 'Article', 13, 'moyen', C_TEXTE);
-    const [, mo, jo] = a.dateVente.split('-');
-    texte(t, `${Number(jo)} ${MOIS[Number(mo) - 1]}${a.marque ? ` · ${a.marque}` : ''}`, 10, 'normal', C_TEXTE3);
+    texte(l, fait ? '✓' : '○', 12, 'gras', fait ? C_ACCENT : C_TEXTE3);
+    l.addSpacer(8);
+    texte(l, txt, 12, 'moyen', fait ? C_TEXTE3 : C_TEXTE);
+    w.addSpacer(4);
+  };
+  const reste = Math.max(0, p.cibleAnnonces - p.annonces);
+  tache(!reste, reste ? `Publier ${pl(reste, 'annonce')}` : `Les ${p.cibleAnnonces} annonces du jour sont en ligne`);
+  tache(false, p.achetables > 0 ? `Racheter jusqu’à ${euros(Math.floor(p.pourAcheter))} (≈ ${pl(p.achetables, 'article')})` : 'Pas d’achat : la caisse se reconstitue');
+  if (p.aBaisser) tache(false, `${pl(p.aBaisser, 'annonce')} à baisser (30 jours et plus)`);
+  w.addSpacer(8);
+  texte(w, 'DERNIÈRES VENTES', 9, 'gras', C_TEXTE3);
+  w.addSpacer(4);
+  if (!k.dernieres.length) texte(w, 'Pas encore de vente.', 12, 'normal', C_TEXTE2);
+  for (const a of k.dernieres.slice(0, p.aBaisser ? 2 : 3)) {
+    const l = w.addStack();
+    l.centerAlignContent();
+    texte(l, a.titre || 'Article', 12, 'moyen', C_TEXTE);
     l.addSpacer();
-    const p = l.addStack();
-    p.layoutVertically();
-    const prix = texte(p, euros(n(a.prixVente)), 13, 'gras', C_TEXTE);
-    prix.rightAlignText();
     const m = marge(a);
-    const mt = texte(p, `${m >= 0 ? '+' : ''}${euros(m)}`, 10, 'moyen', m >= 0 ? C_ACCENT : C_NEGATIF);
-    mt.rightAlignText();
-    w.addSpacer(6);
+    texte(l, `${euros(n(a.prixVente))}  ${m >= 0 ? '+' : ''}${euros(m)}`, 11, 'gras', m >= 0 ? C_ACCENT : C_NEGATIF);
+    w.addSpacer(3);
   }
   w.addSpacer();
   return w;

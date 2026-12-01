@@ -91,6 +91,12 @@ le même code GitHub. Installation : coller `widgets/installer-scriptable.js`
 dans un nouveau script Scriptable et l'exécuter (relancer pour mettre à jour).
 Paramètre du widget : `rose`, `violet`, `vert`, `bleu` ou `ambre`.
 
+Il affiche le plan (mêmes calculs que `js/plan.js`) : à gauche le bénéfice net
+moyen par jour sur 30 jours face à l'objectif par jour, en barre ; à droite
+l'objectif du mois, en arc ; dessous, annonces du jour, à racheter, annonces en
+ligne. Le grand ajoute « À faire aujourd'hui » et les dernières ventes ; le petit
+resserre l'arc, la barre, les annonces et ce qu'il reste à racheter.
+
 Tant que les notifications de l'application ne sont pas activées, le widget
 envoie les siennes (au nom de Scriptable, à chaque rafraîchissement) : objectif atteint, presque atteint ou en retard, annonces à
 surveiller (30 j) ou à relancer (60 j), bilan de la semaine et du mois, record
