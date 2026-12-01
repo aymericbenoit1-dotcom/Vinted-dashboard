@@ -666,3 +666,80 @@ form.objectif { cursor: default; gap: 12px; }
 .ligne-interrupteur[aria-pressed="true"] .interrupteur { background: var(--accent); }
 .ligne-interrupteur[aria-pressed="true"] .interrupteur::after { transform: translateX(18px); }
 .etat-ligne { margin: 6px 0; }
+
+/* ---------- Mon plan ---------- */
+.champ-pct { position: relative; display: block; }
+.champ-pct input { padding-right: 30px; }
+.champ-pct::after { content: "%"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--texte-3); font-size: .95rem; pointer-events: none; }
+.conseil-prix { font-size: .84rem; color: var(--texte-2); margin: 2px 0 0; }
+.conseil-prix strong { color: var(--texte); }
+.conseil-prix.alerte, .conseil-prix.alerte strong { color: var(--attention); }
+.alerte-plancher { font-size: .84rem; color: var(--attention); text-align: center; margin: 0; }
+.plan-depart { border-color: color-mix(in srgb, var(--accent) 40%, var(--bordure)); background: linear-gradient(135deg, var(--accent-doux), var(--surface) 70%); }
+.plan-depart p { color: var(--texte-2); margin: 0 0 14px; }
+.plan-depart strong { color: var(--texte); }
+.plan-cap-corps { display: flex; align-items: center; gap: 18px; }
+.plan-cap-corps .demi-jauge { width: 120px; height: 68px; }
+.plan-cap-corps .kpi-valeur { margin: 0; }
+.paliers { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 18px 0 10px; }
+.paliers li { border: 1px solid var(--bordure); border-radius: var(--rayon-petit); padding: 8px 6px; text-align: center; color: var(--texte-3); }
+.paliers li strong { font-family: var(--police-chiffres); font-size: .95rem; }
+.paliers li small { font-size: .72rem; }
+.paliers li.fait { background: var(--accent-doux); border-color: transparent; color: var(--accent); }
+.paliers li.en-cours { border-color: var(--accent); color: var(--texte); }
+.plan-suggestion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--bordure); font-size: .9rem; color: var(--texte-2); }
+.plan-suggestion strong { color: var(--texte); }
+.plan-compteur { display: flex; align-items: baseline; gap: 10px; }
+.plan-compteur .kpi-valeur { margin: 0; }
+.plan-compteur small { font-size: .55em; color: var(--texte-3); }
+.plan-compteur.petit { margin-top: 12px; font-size: .95rem; }
+.plan-compteur.petit strong { font-family: var(--police-chiffres); }
+.plan-consigne { margin: 14px 0 0; font-size: .9rem; color: var(--texte-2); }
+.plan-chemin { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--texte-2); font-size: .92rem; }
+.plan-chemin strong { color: var(--texte); }
+.phases { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.phase details { border: 1px solid var(--bordure); border-radius: var(--rayon-petit); padding: 10px 12px; }
+.phase.actuelle details { border-color: var(--accent); }
+.phase summary { display: flex; gap: 12px; align-items: center; cursor: pointer; list-style: none; }
+.phase summary::-webkit-details-marker { display: none; }
+.phase summary small { display: block; color: var(--texte-3); font-size: .8rem; }
+.phase-num { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800; font-size: .85rem; border: 1.5px solid var(--bordure-forte); color: var(--texte-2); }
+.phase.actuelle .phase-num { border-color: var(--accent); color: var(--accent); }
+.phase.faite .phase-num { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
+.phase.faite strong { color: var(--texte-2); }
+.etapes { list-style: none; padding: 10px 0 2px 40px; margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: .9rem; }
+.etapes li { display: flex; gap: 10px; align-items: flex-start; color: var(--texte-2); }
+.etapes li.fait { color: var(--texte-3); }
+.etapes li.fait > span:last-child { text-decoration: line-through; }
+.etapes small { color: var(--texte-3); }
+.coche { width: 18px; height: 18px; border-radius: 6px; flex: none; border: 1.5px solid var(--bordure-forte); display: grid; place-items: center; font-size: .7rem; font-weight: 800; margin-top: 1px; }
+.etapes li.fait .coche { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
+.calc-resultat { margin-top: 12px; }
+.verdict { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--rayon-petit); border: 1px solid var(--bordure); }
+.verdict strong { font-size: 1.05rem; }
+.verdict span { color: var(--texte-2); font-size: .88rem; }
+.verdict-oui { border-color: var(--accent); background: var(--accent-doux); }
+.verdict-oui strong { color: var(--accent); }
+.verdict-limite { border-color: var(--attention); }
+.verdict-limite strong { color: var(--attention); }
+.verdict-non { border-color: var(--negatif); }
+.verdict-non strong { color: var(--negatif); }
+.calc-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+.calc-chiffres span { font-family: var(--police-chiffres); font-weight: 700; font-size: .95rem; }
+.calc-chiffres small { display: block; font-family: inherit; font-weight: 600; font-size: .72rem; color: var(--texte-3); text-transform: uppercase; letter-spacing: .06em; }
+.regles { margin: 0 0 10px; display: flex; flex-direction: column; gap: 10px; }
+.regles div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; font-size: .9rem; }
+.regles dt { font-weight: 800; color: var(--accent); }
+.regles dd { margin: 0; color: var(--texte-2); }
+.reglages-plan summary { cursor: pointer; list-style: none; }
+.reglages-plan summary::-webkit-details-marker { display: none; }
+.reglages-plan summary h2 { margin: 0; }
+.reglages-plan summary h2::after { content: " ›"; }
+.reglages-plan[open] summary h2 { margin-bottom: 14px; }
+.reglages-plan form { display: flex; flex-direction: column; gap: 12px; }
+.plan-cap .carte-tete { margin-bottom: 10px; }
+@media (max-width: 640px) {
+  .plan-cap-corps { gap: 12px; }
+  .plan-cap-corps .demi-jauge { width: 96px; height: 54px; }
+  .regles div { grid-template-columns: 1fr; gap: 2px; }
+}

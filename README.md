@@ -17,10 +17,45 @@ compte.
 3. **Vendu** : bouton sur la carte, on saisit le prix final négocié
    (suggestions −10 / −20 / −30 %). Il passe dans **Articles → Vendus**.
 
-Onglets : Tableau de bord · Articles (En vente / Vendus) · Achats (tout ce qui
+Onglets : Tableau de bord · Plan · Articles (En vente / Vendus) · Achats (tout ce qui
 a été acheté pour revendre, et ce que c'est devenu) · Bilan · Synchro & données.
 Une erreur ? Corbeille sur la carte, ou « Supprimer » / « Annuler la vente »
 dans la fiche de l'article.
+
+## Mon plan (onglet Plan)
+
+Le cap du business, recalculé à chaque ouverture d'après les données, sans
+rien stocker en plus que ses réglages (`reglages.plan`, synchronisés) :
+
+- **Objectif par jour** (50 € de bénéfice net par défaut) : moyenne des 30
+  derniers jours (depuis le début du plan), paliers à 20, 40, 70 et 100 %
+  (10, 20, 35, 50 €), et un objectif du mois conseillé, à appliquer d'un
+  toucher (le palier suivant tenu tout le mois, jamais moins que le rythme
+  déjà tenu).
+- **Aujourd'hui** : annonces publiées face au rythme visé (5 par jour), et ce
+  que la caisse permet d'acheter en plus.
+- **Ta caisse** : budget de départ + encaissé (ta part) − achats − frais ; la
+  mise de côté pour les cotisations (12 % des ventes d'articles achetés, à
+  régler), ce que tu peux te verser (30 % du bénéfice les 3 premiers mois, puis
+  50 %) et ce qui reste pour racheter.
+- **Le chemin** : marge moyenne par vente → ventes par jour nécessaires →
+  annonces à garder en ligne (ventes par jour × délai moyen de vente).
+- **Feuille de route** : Lancement, Test et réglages, Spécialisation,
+  Croissance ; les étapes se cochent seules.
+- **Est-ce que j'achète ?** : prix, port, protection, revente estimée →
+  verdict (×3 et 8 € de marge : oui ; ×2 et 5 € : limite ; sinon non), prix
+  à afficher et plancher.
+- **Règles du plan** et réglages.
+
+Les seuils sont des règles du plan, réglables, pas des garanties.
+
+Dans la fiche d'un article acheté, le plan conseille le prix affiché
+(coût × 3, au moins coût + 8 €) et le plancher (coût × 2, au moins coût + 5 €) ;
+la feuille « Vendu » prévient quand une offre passe sous le plancher.
+
+**Articles confiés** : « Je l'avais déjà » → « Confié », avec la part que tu
+gardes (20 % par défaut). Seule cette part compte dans la marge, le bénéfice,
+les notifications et le widget ; le reste est affiché comme reversé.
 
 ## Notifications (au nom de Resold)
 
@@ -159,6 +194,7 @@ styles.css          thème clair / sombre, mobile
 js/app.js           interface (onglets, formulaires, import)
 js/calculs.js       tous les calculs, fonctions pures
 js/achats.js        achats, lots, répartition du coût
+js/plan.js          le plan : caisse, rythme, paliers, phases, prix conseillés
 js/sync.js          synchronisation (Gist GitHub)
 js/animations.js    animations (transform/opacity, coupées si « réduire les animations »)
 js/csv.js           lecture / écriture CSV (format Excel français)

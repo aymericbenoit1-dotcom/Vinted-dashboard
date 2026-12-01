@@ -21,7 +21,8 @@ const MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juill
 const MOIS_COURT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const pad = (x) => String(x).padStart(2, '0');
 const n = (v) => (Number.isFinite(v) ? v : 0);
-const marge = (a) => n(a.prixVente) - n(a.prixAchat) - n(a.frais);
+const part = (a) => (a.origine === 'perso' && Number.isFinite(a.partGardee) ? Math.max(0, Math.min(100, a.partGardee)) / 100 : 1);
+const marge = (a) => n(a.prixVente) * part(a) - n(a.prixAchat) - n(a.frais);
 
 export const isoJour = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** Un instant à l'heure locale du téléphone : jour ISO + heure. */

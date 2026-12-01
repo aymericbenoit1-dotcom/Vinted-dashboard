@@ -28,6 +28,7 @@
     </div>
     <nav class="onglets" aria-label="Sections">
       <button type="button" data-vue="tableau" class="actif">Tableau de bord</button>
+      <button type="button" data-vue="plan">Plan</button>
       <button type="button" data-vue="articles">Articles</button>
       <button type="button" data-vue="achats">Achats</button>
       <button type="button" data-vue="bilan">Bilan</button>
@@ -43,6 +44,7 @@
 
   <main>
     <section id="vue-tableau" class="vue"></section>
+    <section id="vue-plan" class="vue" hidden></section>
     <section id="vue-articles" class="vue" hidden></section>
     <section id="vue-achats" class="vue" hidden></section>
     <section id="vue-bilan" class="vue" hidden></section>
@@ -73,6 +75,17 @@
           <div><span class="etiquette-champ">Catégorie</span><input type="hidden" name="categorie"><div class="puces-choix choix-categorie"></div></div>
         </section>
 
+        <section class="bloc" id="bloc-part" hidden>
+          <h3>À qui est l’article ?</h3>
+          <input type="hidden" name="proprietaire" value="moi">
+          <div class="choix-statut" role="radiogroup" aria-label="Propriétaire de l'article">
+            <button type="button" role="radio" data-proprietaire="moi">À moi</button>
+            <button type="button" role="radio" data-proprietaire="confie">Confié</button>
+          </div>
+          <label id="champ-part" hidden>Part que tu gardes<span class="champ-pct"><input name="partGardee" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="20"></span>
+            <small>Un article qu’on t’a confié (ex. les vêtements de ta copine) : le reste lui revient, il ne compte ni dans ta marge ni dans ton bénéfice.</small></label>
+        </section>
+
         <section class="bloc bandelette-achat" id="bloc-achat">
           <h3>Ton achat</h3>
           <div class="duo">
@@ -96,6 +109,7 @@
             <label>Prix de vente<span class="champ-euro"><input name="prixAffiche" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
             <label>Mis en ligne le<input name="dateMiseEnLigne" type="date"></label>
           </div>
+          <p class="conseil-prix" id="conseil-prix" hidden></p>
         </section>
 
         <section class="bloc champs-vente" hidden>
@@ -165,6 +179,7 @@
           <label>Frais<span class="champ-euro"><input name="frais" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
         </div>
         <div class="apercu-marge" id="vente-marge"></div>
+        <p class="alerte-plancher" id="vente-plancher" hidden></p>
         <button type="submit" class="principal gros" id="valider-vente">Valider la vente</button>
       </div>
     </form>

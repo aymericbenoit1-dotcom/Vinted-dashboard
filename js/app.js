@@ -11,6 +11,7 @@ import { TYPES_NOTIFS, planning } from './notifications.js';
 import { SERVEUR_NOTIFS } from './config.js';
 import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
 import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce } from './annonce.js';
+import * as P from './plan.js';
 
 let donnees = charger();
 // D'anciennes versions perdaient l'indicateur « exemple » à la fermeture :
@@ -126,7 +127,7 @@ function rendre() {
   rendreListes();
   rendreEtatSync();
   verifierObjectif();
-  ({ tableau: rendreTableau, articles: rendreArticles, achats: rendreAchats, bilan: rendreBilan, donnees: rendreDonnees })[etat.vue]();
+  ({ tableau: rendreTableau, plan: rendrePlan, articles: rendreArticles, achats: rendreAchats, bilan: rendreBilan, donnees: rendreDonnees })[etat.vue]();
   // Animations d'arrivée seulement quand on change d'onglet ou de période,
   // pas à chaque frappe dans une recherche.
   const vue = $(`#vue-${etat.vue}`);
@@ -830,6 +831,9 @@ function ouvrirArticle(art = null) {
   f.id.value = art ? art.id : '';
   $('#titre-dialogue-article').textContent = art ? 'Modifier l’article' : 'Nouvel article';
   f.origine.value = art && art.origine === 'perso' ? 'perso' : 'achat';
+  const confie = !!(art && art.origine === 'perso' && Number.isFinite(art.partGardee) && art.partGardee < 100);
+  f.proprietaire.value = confie ? 'confie' : 'moi';
+  f.partGardee.value = confie ? art.partGardee : '';
   for (const c of ['titre', 'marque', 'taille', 'categorie', 'notes']) f[c].value = art ? art[c] || '' : '';
   const num = (v) => (Number.isFinite(v) ? v : '');
   f.prixPaye.value = num(lot ? art.prixAchat : achat ? achat.montantArticles : art ? art.prixAchat : null);
@@ -897,13 +901,44 @@ function majFormulaireArticle() {
     b.setAttribute('aria-checked', String(actif));
   });
   $('#bloc-achat').hidden = perso;
+  $('#bloc-part').hidden = !perso;
+  const confie = perso && f.proprietaire.value === 'confie';
+  f.querySelectorAll('[data-proprietaire]').forEach((b) => {
+    const actif = b.dataset.proprietaire === f.proprietaire.value;
+    b.classList.toggle('actif', actif);
+    b.setAttribute('aria-checked', String(actif));
+  });
+  $('#champ-part').hidden = !confie;
   dessinerSources();
   majAnnonce();
   const cout = coutFormulaire();
   $('#total-achat').innerHTML = `Coût total <strong>${fmtEuro.format(cout)}</strong>`;
   const vendu = !$('.champs-vente', f).hidden;
   const prix = vendu ? f.prixVente.value : f.prixAffiche.value;
-  apercuMarge($('#apercu-marge'), perso ? 0 : cout, prix === '' ? null : Number(prix), f.frais.value === '' ? 0 : Number(f.frais.value), vendu);
+  const part = confie ? partFormulaire() : 1;
+  apercuMarge($('#apercu-marge'), perso ? 0 : cout, prix === '' ? null : Number(prix) * part, f.frais.value === '' ? 0 : Number(f.frais.value), vendu);
+  // Prix conseillés par le plan (articles achetés seulement).
+  const conseil = P.prixConseilles(perso ? 0 : cout, planActuel().coefficient);
+  const zone = $('#conseil-prix');
+  zone.hidden = !conseil;
+  if (conseil) {
+    const affiche = f.prixAffiche.value === '' ? null : Number(f.prixAffiche.value);
+    const sous = affiche !== null && affiche < conseil.plancher;
+    zone.classList.toggle('alerte', sous);
+    zone.innerHTML = `${sous ? 'Sous ton plancher. ' : ''}Plan : afficher <strong>${euros(conseil.affiche)}</strong>, ne pas descendre sous <strong>${euros(conseil.plancher)}</strong>.${affiche === conseil.affiche ? '' : ` <button type="button" class="bouton-texte petit" id="appliquer-prix">Mettre ${euros(conseil.affiche)}</button>`}`;
+    const b = $('#appliquer-prix');
+    if (b) b.addEventListener('click', () => { f.prixAffiche.value = conseil.affiche; majFormulaireArticle(); });
+  }
+}
+
+/** Part gardée saisie (en fraction), 20 % par défaut pour un article confié. */
+function partFormulaire() {
+  const v = $('#form-article').partGardee.value;
+  return v === '' ? 0.2 : Math.max(0, Math.min(100, Number(v))) / 100;
+}
+
+function planActuel() {
+  return P.planDe(donnees.reglages, ref());
 }
 
 function articleDuFormulaire() {
@@ -959,6 +994,10 @@ $('#form-article').querySelectorAll('[data-origine]').forEach((b) => b.addEventL
   $('#form-article').origine.value = b.dataset.origine;
   majFormulaireArticle();
 }));
+$('#form-article').querySelectorAll('[data-proprietaire]').forEach((b) => b.addEventListener('click', () => {
+  $('#form-article').proprietaire.value = b.dataset.proprietaire;
+  majFormulaireArticle();
+}));
 $('#form-article').addEventListener('input', majFormulaireArticle);
 
 $('#annuler-vente').addEventListener('click', () => {
@@ -1012,12 +1051,16 @@ $('#form-article').addEventListener('submit', (e) => {
   }
   const achat = achatDe(art);
   if (f.origine.value === 'perso') {
-    // Article déjà possédé : pas d'achat, pas de coût.
+    // Article déjà possédé : pas d'achat, pas de coût. Confié : on garde une part.
     art.prixAchat = 0;
     art.dateAchat = null;
+    if (f.proprietaire.value === 'confie') art.partGardee = Math.round(partFormulaire() * 100);
+    else delete art.partGardee;
   } else if (estUnLot(achat)) {
+    delete art.partGardee;
     art.prixAchat = nombre('prixPaye');
   } else {
+    delete art.partGardee;
     const a = achat || { id: nouvelId(), vendeur: '', notes: '' };
     Object.assign(a, {
       date: f.dateAchat.value || null,
@@ -1044,7 +1087,7 @@ function ouvrirVente(art) {
   f.reset();
   f.id.value = art.id;
   $('#vente-titre').textContent = art.titre;
-  $('#vente-rappel').textContent = [Number.isFinite(art.prixAffiche) ? `Prix de vente ${euros(art.prixAffiche)}` : '', art.origine !== 'perso' && Number.isFinite(art.prixAchat) ? `acheté ${euros(art.prixAchat)}` : ''].filter(Boolean).join(' · ');
+  $('#vente-rappel').textContent = [Number.isFinite(art.prixAffiche) ? `Prix de vente ${euros(art.prixAffiche)}` : '', art.origine !== 'perso' && Number.isFinite(art.prixAchat) ? `acheté ${euros(art.prixAchat)}` : '', C.partGardee(art) < 1 ? `tu gardes ${Math.round(C.partGardee(art) * 100)} %` : ''].filter(Boolean).join(' · ');
   f.prixVente.value = art.prixAffiche ?? '';
   f.dateVente.value = ref();
   f.frais.value = art.frais ?? '';
@@ -1067,7 +1110,11 @@ function majVente() {
   if (!art) return;
   const v = f.prixVente.value === '' ? null : Number(f.prixVente.value);
   $('#vente-suggestions').querySelectorAll('[data-prix]').forEach((b) => b.classList.toggle('actif', v !== null && Number(b.dataset.prix) === v));
-  apercuMarge($('#vente-marge'), art.prixAchat, v, f.frais.value === '' ? 0 : Number(f.frais.value), true);
+  apercuMarge($('#vente-marge'), art.prixAchat, v === null ? null : v * C.partGardee(art), f.frais.value === '' ? 0 : Number(f.frais.value), true);
+  const conseil = art.origine === 'perso' ? null : P.prixConseilles(art.prixAchat, planActuel().coefficient);
+  const alerte = $('#vente-plancher');
+  alerte.hidden = !(conseil && v !== null && v < conseil.plancher);
+  if (!alerte.hidden) alerte.textContent = `Sous ton plancher de ${euros(conseil.plancher)} (×2 le coût). Contre-propose plutôt, sauf si l’annonce dort depuis longtemps.`;
 }
 $('#form-vente').addEventListener('input', majVente);
 
@@ -1086,6 +1133,184 @@ $('#form-vente').addEventListener('submit', (e) => {
   toast(`Vendu ${fmtEuro.format(art.prixVente)} · marge ${fmtEuro.format(C.margeArticle(art))}`);
   feuDArtifice();
 });
+
+// ---------- Mon plan : le cap, calculé à partir des données ----------
+function rendrePlan() {
+  const vue = $('#vue-plan');
+  const r = ref();
+  const plan = planActuel();
+  const b = P.budgetPlan(donnees, plan, r);
+  const ry = P.rythme(donnees, plan, r);
+  const pr = P.progression(donnees, plan, r);
+  const ph = P.phases(donnees, plan, r);
+  const mois = r.slice(0, 7);
+  const objMois = C.objectifDe(donnees.reglages, mois);
+  const suggere = P.objectifMoisSuggere(donnees, plan, r);
+  const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
+  const barre = (x, cible) => `<div class="jauge"><span style="width:${Math.round(Math.min(1, cible > 0 ? x / cible : 0) * 100)}%"></span></div>`;
+  const parJour = (v) => `${euros(Math.round(v * 100) / 100)}/jour`;
+  const ligne = (lib, val, classe = '') => `<tr class="${classe}"><td>${lib}</td><td class="num">${val}</td></tr>`;
+  const nbAchat = Math.min(b.articlesAchetables, Math.max(0, ry.cibleJour - ry.jour));
+  const consigne = ry.jour >= ry.cibleJour
+    ? `Les ${ry.cibleJour} annonces du jour sont en ligne. Bien joué.`
+    : b.articlesAchetables > 0
+      ? `Encore ${ry.cibleJour - ry.jour} à publier aujourd’hui. Ta caisse permet ${b.articlesAchetables} achat${b.articlesAchetables > 1 ? 's' : ''} de plus${nbAchat < ry.cibleJour - ry.jour ? ' : complète avec des articles confiés ou à toi' : ''}.`
+      : `Encore ${ry.cibleJour - ry.jour} à publier aujourd’hui. Caisse vide pour l’instant : publie ce que tu as déjà (articles à toi ou confiés), le max possible.`;
+
+  vue.innerHTML = `
+    ${plan.actif ? '' : `<div class="carte plan-depart">
+      <h2>Ton plan</h2>
+      <p>Un cap clair : <strong>${plan.objectifJour} € de bénéfice par jour</strong> (${euros(plan.objectifJour * 30)} sur 30 jours), ${plan.annoncesJour} annonces par jour, un budget de départ de ${euros(plan.budget)}. Tout se règle en bas de la page.</p>
+      <button type="button" class="principal" id="demarrer-plan">Démarrer aujourd’hui</button>
+    </div>`}
+
+    <div class="carte plan-cap">
+      <div class="carte-tete"><h2>Objectif ${plan.objectifJour} €/jour</h2><span class="statut">${ph.liste[ph.actuelle].nom}</span></div>
+      <div class="plan-cap-corps">
+        ${demiJauge(pr.ratio)}
+        <div>
+          <div class="kpi-valeur ${pr.trente.parJour < 0 ? 'negatif' : ''}">${parJour(pr.trente.parJour)}</div>
+          <div class="kpi-sous">bénéfice net moyen sur ${pr.trente.jours} jour${pr.trente.jours > 1 ? 's' : ''} · ${parJour(pr.sept.parJour)} sur les ${pr.sept.jours} derniers</div>
+        </div>
+      </div>
+      <ol class="paliers">${pr.paliers.map((p, i) => `<li class="${i < pr.palierAtteint ? 'fait' : i === pr.palierAtteint ? 'en-cours' : ''}"><strong>${p} €</strong><small>/jour</small></li>`).join('')}</ol>
+      <p class="note">${pr.suivant === null ? 'Objectif tenu sur 30 jours. Prochaine étape : le relever dans les réglages.' : `Prochain palier : ${pr.suivant} €/jour en moyenne sur 30 jours.`} Moyenne calculée depuis le début du plan (${dateFr(plan.debut)}).</p>
+      ${objMois && objMois.montant >= suggere ? '' : `<div class="plan-suggestion"><span>Objectif de ${nomMois} conseillé : <strong>${euros(suggere)}</strong> de bénéfice${objMois ? ` (tu as mis ${euros(objMois.montant)})` : ''}.</span><button type="button" class="secondaire petit" id="appliquer-objectif">Appliquer</button></div>`}
+    </div>
+
+    <div class="deux-colonnes">
+      <div class="carte">
+        <h2>Aujourd’hui</h2>
+        <div class="plan-compteur"><span class="kpi-valeur">${ry.jour}<small> / ${ry.cibleJour}</small></span><span class="kpi-sous">annonces publiées</span></div>
+        ${barre(ry.jour, ry.cibleJour)}
+        <div class="plan-compteur petit"><span><strong>${ry.semaine}</strong> / ${ry.cibleSemaine}</span><span class="kpi-sous">cette semaine (${ry.joursSemaine} j)</span></div>
+        ${barre(ry.semaine, ry.cibleSemaine)}
+        <p class="plan-consigne">${consigne}</p>
+      </div>
+
+      <div class="carte">
+        <h2>Ta caisse</h2>
+        <table class="tableau compact"><tbody>
+          ${ligne('Budget de départ', euros(b.budget))}
+          ${ligne('Encaissé (ta part)', `+ ${euros(b.encaisse)}`)}
+          ${ligne('Achats', `− ${euros(b.achats)}`)}
+          ${b.frais ? ligne('Frais', `− ${euros(b.frais)}`) : ''}
+          ${ligne('<strong>En caisse</strong>', `<strong>${euros(b.caisse)}</strong>`, b.caisse < 0 ? 'negatif' : '')}
+          ${plan.miseDeCote ? ligne(`À mettre de côté (${plan.miseDeCote} % des ventes d’articles achetés)`, euros(b.miseDeCote)) : ''}
+          ${ligne(`Pour toi (${Math.round((1 - b.tauxReinvest) * 100)} % du bénéfice)`, euros(b.pourToi))}
+          ${ligne('<strong>Pour racheter</strong>', `<strong class="fort">${euros(b.pourAcheter)}</strong>`)}
+        </tbody></table>
+        <p class="note">${b.articlesAchetables > 0 ? `De quoi acheter environ ${b.articlesAchetables} article${b.articlesAchetables > 1 ? 's' : ''} à ${euros(b.coutMoyen)}${b.coutMoyenEstime ? ' (coût estimé, en attendant tes premiers achats)' : ' (ton coût moyen)'}.` : 'Rien à racheter pour l’instant : vends d’abord ce qui est en ligne.'}${b.reverse ? ` ${euros(b.reverse)} reversés pour les articles confiés.` : ''}</p>
+      </div>
+    </div>
+
+    <div class="carte">
+      <h2>Le chemin vers ${plan.objectifJour} €/jour</h2>
+      ${pr.margeMoyenne > 0 ? `<ul class="plan-chemin">
+        <li><strong>${euros(pr.margeMoyenne)}</strong> de marge par vente en moyenne (${pr.nbVentesRef} dernière${pr.nbVentesRef > 1 ? 's' : ''} vente${pr.nbVentesRef > 1 ? 's' : ''}).</li>
+        <li>Il faut donc <strong>${fmtNb.format(pr.ventesJourNecessaires)} vente${pr.ventesJourNecessaires >= 2 ? 's' : ''} par jour</strong>, soit ${Math.round(pr.ventesJourNecessaires * 30)} par mois.</li>
+        ${pr.enLigneNecessaires !== null ? `<li>Avec ${jours(pr.delaiMoyen)} en moyenne pour vendre, il faut <strong>${pr.enLigneNecessaires} annonces en ligne</strong> en même temps. Tu en as ${ry.enLigne}.</li>` : ''}
+        <li>Pour y arriver plus vite : monter la marge par vente (meilleurs achats, prix plus haut) réduit d’autant le nombre de ventes nécessaires.</li>
+      </ul>` : '<p class="note">Après tes premières ventes, Resold calcule ici combien de ventes par jour et combien d’annonces en ligne il te faut pour atteindre l’objectif.</p>'}
+    </div>
+
+    <div class="carte">
+      <h2>Feuille de route</h2>
+      <ol class="phases">${ph.liste.map((x, i) => `<li class="phase ${i < ph.actuelle ? 'faite' : i === ph.actuelle ? 'actuelle' : ''}">
+        <details ${i === ph.actuelle ? 'open' : ''}>
+          <summary><span class="phase-num">${i < ph.actuelle ? '✓' : i + 1}</span><span><strong>${x.nom}</strong><small>${x.but}</small></span></summary>
+          <ul class="etapes">${x.etapes.map((e) => `<li class="${e.fait ? 'fait' : ''}"><span class="coche" aria-hidden="true">${e.fait ? '✓' : ''}</span><span>${esc(e.texte)}${e.detail ? ` <small>${esc(e.detail)}</small>` : ''}</span></li>`).join('')}</ul>
+        </details>
+      </li>`).join('')}</ol>
+      <p class="note">Les étapes se cochent toutes seules d’après tes ventes. Les seuils sont des règles du plan, pas des garanties.</p>
+    </div>
+
+    <div class="carte" id="calculateur">
+      <h2>Est-ce que j’achète ?</h2>
+      <div class="duo">
+        <label>Prix de l’article<span class="champ-euro"><input id="calc-prix" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
+        <label>Revente estimée<span class="champ-euro"><input id="calc-revente" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0,00"></span></label>
+      </div>
+      <div class="duo">
+        <label>Frais de port<span class="champ-euro"><input id="calc-port" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
+        <label>Protection acheteur<span class="champ-euro"><input id="calc-protection" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
+      </div>
+      <div id="calc-resultat" class="calc-resultat"><p class="note">Regarde le prix des mêmes articles déjà vendus sur Vinted pour estimer la revente.</p></div>
+    </div>
+
+    <div class="carte">
+      <h2>Les règles du plan</h2>
+      <dl class="regles">${P.regles(plan).map((x) => `<div><dt>${x.titre}</dt><dd>${x.texte}</dd></div>`).join('')}</dl>
+      <p class="note">Cotisations d’une micro-entreprise d’achat-revente : environ 12 % du chiffre d’affaires, à vérifier sur autoentrepreneur.urssaf.fr. Les ventes de tes propres affaires n’en font pas partie.</p>
+    </div>
+
+    <details class="carte reglages-plan">
+      <summary><h2>Modifier le plan</h2></summary>
+      <form id="form-plan">
+        <div class="duo">
+          <label>Début du plan<input name="debut" type="date" value="${plan.debut}"></label>
+          <label>Budget de départ<span class="champ-euro"><input name="budget" type="number" min="0" step="1" inputmode="numeric" value="${plan.budget}"></span></label>
+        </div>
+        <div class="duo">
+          <label>Objectif de bénéfice par jour<span class="champ-euro"><input name="objectifJour" type="number" min="1" step="1" inputmode="numeric" value="${plan.objectifJour}"></span></label>
+          <label>Annonces par jour<input name="annoncesJour" type="number" min="1" step="1" inputmode="numeric" value="${plan.annoncesJour}"></label>
+        </div>
+        <div class="duo">
+          <label>Coefficient visé (×)<input name="coefficient" type="number" min="1" step="0.5" inputmode="decimal" value="${plan.coefficient}"></label>
+          <label>Mise de côté cotisations<span class="champ-pct"><input name="miseDeCote" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="${plan.miseDeCote}"></span></label>
+        </div>
+        <div class="duo">
+          <label>Réinvesti les 3 premiers mois<span class="champ-pct"><input name="reinvestDebut" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestDebut}"></span></label>
+          <label>Réinvesti ensuite<span class="champ-pct"><input name="reinvestEnsuite" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestEnsuite}"></span></label>
+        </div>
+        <button type="submit" class="principal">Enregistrer le plan</button>
+      </form>
+    </details>`;
+
+  const enregistrerPlan = (valeurs) => {
+    donnees.reglages.plan = { ...P.planDe(donnees.reglages, r), ...valeurs, maj: new Date().toISOString() };
+    delete donnees.reglages.plan.actif;
+    sauver();
+  };
+  if ($('#demarrer-plan')) $('#demarrer-plan').addEventListener('click', () => {
+    quitterExempleSiBesoin();
+    enregistrerPlan({ debut: r });
+    toast('Plan démarré : c’est parti');
+  });
+  if ($('#appliquer-objectif')) $('#appliquer-objectif').addEventListener('click', () => {
+    donnees.reglages.objectifs = donnees.reglages.objectifs || {};
+    donnees.reglages.objectifs[mois] = { type: 'benefice', montant: suggere, maj: new Date().toISOString() };
+    sauver();
+    toast(`Objectif de ${nomMois} : ${euros(suggere)}`);
+  });
+  $('#form-plan').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const v = {};
+    for (const c of ['budget', 'objectifJour', 'annoncesJour', 'coefficient', 'miseDeCote', 'reinvestDebut', 'reinvestEnsuite']) {
+      if (f[c].value !== '' && Number(f[c].value) >= 0) v[c] = Number(f[c].value);
+    }
+    if (f.debut.value) v.debut = f.debut.value;
+    enregistrerPlan(v);
+    toast('Plan enregistré');
+  });
+  const calc = () => {
+    const val = (id) => ($(id).value === '' ? 0 : Number($(id).value));
+    const res = P.verdictAchat({ prix: val('#calc-prix'), port: val('#calc-port'), protection: val('#calc-protection'), revente: val('#calc-revente') }, plan.coefficient);
+    const zone = $('#calc-resultat');
+    if (!res) { zone.innerHTML = '<p class="note">Regarde le prix des mêmes articles déjà vendus sur Vinted pour estimer la revente.</p>'; return; }
+    const mots = { oui: 'Achète', limite: 'À la limite', non: 'Passe ton tour' };
+    zone.innerHTML = `<div class="verdict verdict-${res.verdict}"><strong>${mots[res.verdict]}</strong><span>${res.raison}</span></div>
+      <div class="calc-chiffres">
+        <span><small>Coût total</small>${euros(res.cout)}</span>
+        <span><small>Marge</small>${res.marge >= 0 ? '+' : ''}${euros(res.marge)}</span>
+        <span><small>Coefficient</small>×${fmtNb.format(res.coefficient)}</span>
+        <span><small>Afficher à</small>${euros(res.affiche)}</span>
+        <span><small>Plancher</small>${euros(res.plancher)}</span>
+      </div>`;
+  };
+  vue.querySelectorAll('#calculateur input').forEach((i) => i.addEventListener('input', calc));
+}
 
 // ---------- Achats : tout ce que tu as acheté pour revendre ----------
 function rendreAchats() {

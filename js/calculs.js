@@ -112,8 +112,13 @@ export function delaiVente(art) {
   return j >= 0 ? j : null;
 }
 
+/** Part de la vente qui revient à l'utilisateur (un article prêté par quelqu'un d'autre : il en reverse une partie). */
+export function partGardee(art) {
+  return art.origine === 'perso' && Number.isFinite(art.partGardee) ? Math.max(0, Math.min(100, art.partGardee)) / 100 : 1;
+}
+
 export function margeArticle(art) {
-  return n(art.prixVente) - n(art.prixAchat) - n(art.frais);
+  return n(art.prixVente) * partGardee(art) - n(art.prixAchat) - n(art.frais);
 }
 
 export function mediane(valeurs) {
@@ -140,7 +145,9 @@ export function indicateurs(articles, depenses, periode, ref) {
   const ca = somme(vendus, (a) => a.prixVente);
   const coutAchat = somme(vendus, (a) => a.prixAchat);
   const fraisArticles = somme(vendus, (a) => a.frais);
-  const margeVentes = ca - coutAchat - fraisArticles;
+  // Part reversée sur les articles confiés (vêtements prêtés) : ni marge ni bénéfice.
+  const partReversee = somme(vendus, (a) => n(a.prixVente) * (1 - partGardee(a)));
+  const margeVentes = ca - partReversee - coutAchat - fraisArticles;
   const depensesPeriode = somme(depenses.filter((d) => dansPeriode(d.date, periode)), (d) => d.montant);
   const beneficeNet = margeVentes - depensesPeriode;
   const achatsPeriode = somme(articles.filter((a) => dansPeriode(a.dateAchat, periode)), (a) => a.prixAchat);
@@ -164,6 +171,7 @@ export function indicateurs(articles, depenses, periode, ref) {
     ca,
     coutAchat,
     fraisArticles,
+    partReversee,
     margeVentes,
     depenses: depensesPeriode,
     beneficeNet,
@@ -379,7 +387,7 @@ export function objectifDuMois(articles, depenses, objectif, ref) {
 }
 
 // ---------- Chiffres par jour, semaine, mois et au total ----------
-function ajouterJoursIso(iso, n) {
+export function ajouterJoursIso(iso, n) {
   const [a, m, j] = iso.split('-').map(Number);
   return new Date(Date.UTC(a, m - 1, j + n)).toISOString().slice(0, 10);
 }

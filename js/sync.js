@@ -8,7 +8,7 @@
 
 export const TYPES = ['articles', 'achats', 'depenses'];
 export const FICHIER_GIST = 'vinted-pro.json';
-const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp'];
+const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp', 'plan'];
 
 const empreinte = (rec) => {
   const { maj, ...reste } = rec;

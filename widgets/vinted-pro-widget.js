@@ -51,7 +51,8 @@ function euros(v, centimes = false) {
   return `${signe}${milliers(Math.round(a))} €`;
 }
 const n = (v) => (Number.isFinite(v) ? v : 0);
-const marge = (a) => n(a.prixVente) - n(a.prixAchat) - n(a.frais);
+const part = (a) => (a.origine === 'perso' && Number.isFinite(a.partGardee) ? Math.max(0, Math.min(100, a.partGardee)) / 100 : 1);
+const marge = (a) => n(a.prixVente) * part(a) - n(a.prixAchat) - n(a.frais);
 
 // ---------- Données ----------
 function cheminCache() {
