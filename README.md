@@ -90,7 +90,7 @@ Pour une micro-entreprise d'achat-revente (`js/urssaf.js`, réglages
 le suivi » le relance. Le chiffre d'affaires à
 déclarer ne compte que les articles achetés pour revendre, à la date de vente.
 Échéance, cotisations estimées, « Copier le montant », « C'est déclaré », et un
-rappel 7 jours avant puis la veille. Rien n'est envoyé à l'URSSAF.
+rappels 7, 3 et 1 jour avant l'échéance (10 h) et le jour même (9 h). Rien n'est envoyé à l'URSSAF.
 Le suivi démarre tout seul avec le plan (déclaration mensuelle, même date de
 début tant qu'aucune période n'est déclarée) ; il se règle aussi à la main.
 

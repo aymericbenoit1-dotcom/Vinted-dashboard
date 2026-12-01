@@ -140,7 +140,9 @@ test('notifications : ta journée et URSSAF', async () => {
   assert.equal(journees[0].cle, 'journee-2026-12-04');
   assert.match(journees[0].corps, /^5 annonces à publier · .* pour racheter .* · 1 annonce à baisser\.$/);
   const u = p.filter((x) => x.type === 'urssaf');
-  assert.deepEqual(u.map((x) => x.cle), ['urssaf-2026-12-7', 'urssaf-2026-12-1']);
+  assert.deepEqual(u.map((x) => x.cle), ['urssaf-2026-12-7', 'urssaf-2026-12-3', 'urssaf-2026-12-1', 'urssaf-2026-12-0']);
+  assert.equal(new Date(u[3].quand).getDate(), 31);
+  assert.match(u[3].titre, /aujourd/);
   assert.ok(u[0].corps.startsWith('Décembre 2026 : 30') && u[0].corps.includes('avant le 31 janvier 2027'), u[0].corps);
   assert.equal(planning({ ...d, reglages: {} }, { maintenant: new Date(2026, 11, 3, 9, 0) }).filter((x) => x.type === 'journee').length, 0);
 });

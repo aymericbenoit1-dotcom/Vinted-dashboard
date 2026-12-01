@@ -20,7 +20,7 @@ export const TYPES_NOTIFS = {
   records: 'Records battus',
   activite: 'Rappel après 7 jours sans activité',
   journee: 'Ta journée, chaque matin à 8 h 30 (plan démarré)',
-  urssaf: 'Déclaration URSSAF (7 jours et la veille de l’échéance)',
+  urssaf: 'Déclaration URSSAF (7, 3 et 1 jour avant, et le jour même)',
 };
 
 const MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -185,18 +185,21 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
     }
   }
 
-  // Déclaration URSSAF : 7 jours avant l'échéance et la veille, à 10 h.
+  // Déclaration URSSAF : 7, 3 et 1 jour avant l'échéance à 10 h, puis le jour
+  // même à 9 h (même à 0 €, la déclaration reste obligatoire).
   for (const p of periodes(d, d.reglages, auj)) {
     if (p.declaree || p.statut === 'en_retard') continue;
-    for (const avant of [7, 1]) {
+    for (const avant of [7, 3, 1, 0]) {
       const jour = decaler(p.echeance, -avant);
-      const quand = instant(jour, 10);
+      const quand = instant(jour, avant ? 10 : 9);
       if (quand <= t || quand < depuis) continue;
       const [a, m, j] = p.echeance.split('-').map(Number);
       ajouter({
         type: 'urssaf', cle: `urssaf-${p.cle}-${avant}`, quand,
-        titre: avant === 1 ? '🧾 : Déclaration URSSAF demain' : '🧾 : Déclaration URSSAF',
-        corps: `${majuscule(p.libelle)} : ${euros(p.ca)} de chiffre d’affaires à déclarer avant le ${j} ${MOIS_LONG[m - 1]} ${a} (environ ${euros(p.cotisations)} de cotisations).`,
+        titre: avant === 0 ? '🚨 : Déclaration URSSAF aujourd’hui' : avant === 1 ? '🧾 : Déclaration URSSAF demain' : `🧾 : Déclaration URSSAF dans ${avant} jours`,
+        corps: avant === 0
+          ? `Dernier jour pour déclarer ${p.libelle} : ${euros(p.ca)} de chiffre d’affaires Vinted (environ ${euros(p.cotisations)} de cotisations). Pense à ajouter tes e-books.`
+          : `${majuscule(p.libelle)} : ${euros(p.ca)} de chiffre d’affaires à déclarer avant le ${j} ${MOIS_LONG[m - 1]} ${a} (environ ${euros(p.cotisations)} de cotisations).`,
       });
     }
   }
