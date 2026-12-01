@@ -757,7 +757,7 @@ async function menu() {
   }
   const a = new Alert();
   a.title = 'Resold';
-  a.message = 'Aperçu du widget, ou réglages.';
+  a.message = `Widget version ${VERSION_WIDGET} (plan). Aperçu du widget, ou réglages.`;
   a.addAction('Aperçu petit');
   a.addAction('Aperçu moyen');
   a.addAction('Aperçu grand');
