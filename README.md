@@ -68,6 +68,13 @@ le plancher). Chaque baisse est gardée (`baisses` : date, avant, après) et
 s'affiche dans la fiche (« Historique du prix »), et sur la carte d'un article
 vendu (« après 2 baisses »). Le prix est à changer aussi sur Vinted.
 
+## Photos des articles
+
+Dans la fiche d'un article, « Ajouter une photo » (appareil photo ou galerie).
+La photo est réduite en vignette (360 px, JPEG) et gardée sur l'appareil dans
+IndexedDB (`js/photos.js`, base `resold-photos`) : ni réseau, ni synchro, ni
+sauvegarde. Elle s'affiche sur la carte de l'article et dans la feuille « Vendu ».
+
 ## Frais (onglet Achats)
 
 Emballages, boosts, envois à sa charge : « Ajouter un frais » en bas de l'onglet
@@ -231,6 +238,8 @@ styles.css          thème clair / sombre, mobile
 js/app.js           interface (onglets, formulaires, import)
 js/calculs.js       tous les calculs, fonctions pures
 js/achats.js        achats, lots, répartition du coût
+js/photos.js        vignettes des articles (IndexedDB, sur l'appareil)
+js/urssaf.js        déclaration URSSAF (périodes, CA, échéances)
 js/plan.js          le plan : caisse, rythme, paliers, phases, prix conseillés
 js/sync.js          synchronisation (Gist GitHub)
 js/animations.js    animations (transform/opacity, coupées si « réduire les animations »)

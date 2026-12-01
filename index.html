@@ -67,6 +67,14 @@
         </div>
 
         <section class="bloc">
+          <div class="zone-photo">
+            <img id="apercu-photo" alt="" hidden>
+            <div class="zone-photo-actions">
+              <label class="bouton secondaire petit bouton-fichier"><span id="libelle-photo">Ajouter une photo</span><input type="file" accept="image/*" id="champ-photo" hidden></label>
+              <button type="button" class="bouton-texte petit danger-texte" id="retirer-photo" hidden>Retirer</button>
+              <small>Gardée sur cet appareil, pour reconnaître l’article.</small>
+            </div>
+          </div>
           <label>Titre<input name="titre" required autocomplete="off" placeholder="ex. Veste en velours" enterkeyhint="next"></label>
           <div class="duo">
             <label>Marque<input name="marque" list="liste-marques" autocomplete="off" enterkeyhint="next"></label>
@@ -191,7 +199,7 @@
       </header>
       <div class="feuille-corps">
         <input type="hidden" name="id">
-        <div class="vente-article"><strong id="vente-titre"></strong><span id="vente-rappel"></span></div>
+        <div class="vente-article"><img id="vente-photo" class="vignette" alt="" hidden><span><strong id="vente-titre"></strong><span id="vente-rappel"></span></span></div>
         <label class="prix-geant">Prix de vente final<span class="champ-euro"><input name="prixVente" type="number" step="0.01" min="0" inputmode="decimal" required placeholder="0,00" enterkeyhint="done"></span></label>
         <div class="puces-choix" id="vente-suggestions"></div>
         <div class="duo">

@@ -13,6 +13,7 @@ import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
 import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce } from './annonce.js';
 import * as P from './plan.js';
 import * as U from './urssaf.js';
+import { toutesLesPhotos, enregistrerPhoto, supprimerPhoto, reduirePhoto } from './photos.js';
 
 let donnees = charger();
 // D'anciennes versions perdaient l'indicateur « exemple » à la fermeture :
@@ -53,6 +54,11 @@ function esc(v) {
 }
 
 const ref = () => C.aujourdhui();
+
+// Photos des articles (sur l'appareil) : chargées une fois, puis tenues à jour.
+let photos = new Map();
+toutesLesPhotos().then((m) => { photos = m; if (m.size) rendre(); });
+const vignette = (id, classe = 'vignette') => (photos.has(id) ? `<img class="${classe}" src="${photos.get(id)}" alt="">` : '');
 const $ = (sel, racine = document) => racine.querySelector(sel);
 
 // ---------- Persistance ----------
@@ -738,7 +744,7 @@ function carteArticle(a, r) {
       : `En ligne depuis ${age} jour${age > 1 ? 's' : ''}`;
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
-      <span class="carte-article-haut"><span class="carte-article-titre">${esc(a.titre)}${perso ? ' <span class="badge-perso">déjà à moi</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
+      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ' <span class="badge-perso">déjà à moi</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
@@ -848,6 +854,7 @@ function rendreArticles() {
 function supprimerArticle(art) {
   if (!art || !confirm(`Supprimer « ${art.titre} » ? Il disparaîtra aussi des statistiques (achat et vente compris).`)) return false;
   donnees.articles = donnees.articles.filter((a) => a.id !== art.id);
+  if (photos.delete(art.id)) supprimerPhoto(art.id).catch(() => {});
   assurerAchats(donnees, nouvelId); // retire l'achat devenu vide
   sauver();
   toast('Article supprimé');
@@ -894,6 +901,8 @@ function ouvrirArticle(art = null) {
   const baisses = art && Array.isArray(art.baisses) ? art.baisses : [];
   $('#historique-prix').hidden = !baisses.length;
   $('#historique-prix').textContent = baisses.length ? `Historique du prix : ${[eurosNet(baisses[0].avant), ...baisses.map((b) => `${eurosNet(b.apres)} (${dateFr(b.date)})`)].join(' → ')}${art.statut === 'vendu' ? ` → vendu ${eurosNet(art.prixVente)}` : ''}` : '';
+  etat.photoEnAttente = undefined; // undefined : inchangée ; null : retirée ; texte : nouvelle
+  majPhotoFormulaire(art ? photos.get(art.id) || null : null);
   $('#supprimer-article').hidden = !art;
   $('.plus', f).open = !!(art && (art.frais || art.notes));
   // L'annonce : état, couleur, matière, mesures, défauts.
@@ -913,6 +922,23 @@ function ouvrirArticle(art = null) {
   if (!dlg.open) dlg.showModal();
   $('.feuille-corps', f).scrollTop = 0;
 }
+
+function majPhotoFormulaire(url) {
+  $('#apercu-photo').hidden = !url;
+  if (url) $('#apercu-photo').src = url;
+  $('#libelle-photo').textContent = url ? 'Changer la photo' : 'Ajouter une photo';
+  $('#retirer-photo').hidden = !url;
+}
+$('#champ-photo').addEventListener('change', async (e) => {
+  const fichier = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!fichier) return;
+  try {
+    etat.photoEnAttente = await reduirePhoto(fichier);
+    majPhotoFormulaire(etat.photoEnAttente);
+  } catch { toast('Photo illisible'); }
+});
+$('#retirer-photo').addEventListener('click', () => { etat.photoEnAttente = null; majPhotoFormulaire(null); });
 
 function dessinerSources() {
   const f = $('#form-article');
@@ -1114,6 +1140,9 @@ $('#form-article').addEventListener('submit', (e) => {
     art.dateAchat = a.date;
   }
   if (nouveau) donnees.articles.push(art);
+  if (etat.photoEnAttente) { photos.set(art.id, etat.photoEnAttente); enregistrerPhoto(art.id, etat.photoEnAttente).catch(() => toast('Photo non enregistrée (stockage plein ?)')); }
+  else if (etat.photoEnAttente === null && photos.delete(art.id)) supprimerPhoto(art.id).catch(() => {});
+  etat.photoEnAttente = undefined;
   assurerAchats(donnees, nouvelId);
   sauver();
   fermerDialogue($('#dialogue-article'));
@@ -1126,6 +1155,8 @@ function ouvrirVente(art) {
   f.reset();
   f.id.value = art.id;
   $('#vente-titre').textContent = art.titre;
+  $('#vente-photo').hidden = !photos.has(art.id);
+  if (photos.has(art.id)) $('#vente-photo').src = photos.get(art.id);
   $('#vente-rappel').textContent = [Number.isFinite(art.prixAffiche) ? `Prix de vente ${euros(art.prixAffiche)}` : '', art.origine !== 'perso' && Number.isFinite(art.prixAchat) ? `acheté ${euros(art.prixAchat)}` : '', C.partGardee(art) < 1 ? `tu gardes ${Math.round(C.partGardee(art) * 100)} %` : ''].filter(Boolean).join(' · ');
   f.prixVente.value = art.prixAffiche ?? '';
   f.dateVente.value = ref();

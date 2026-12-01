@@ -809,3 +809,17 @@ form.objectif { cursor: default; gap: 12px; }
 .liste-frais strong { display: block; }
 .liste-frais small { color: var(--texte-3); font-size: .8rem; }
 .liste-frais .num { font-family: var(--police-chiffres); font-weight: 700; }
+/* Photos des articles */
+.vignette { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none; border: 1px solid var(--bordure); background: var(--surface-2); }
+.carte-article-haut .vignette { margin-right: 2px; }
+.carte-article-haut .carte-article-titre { margin-right: auto; }
+.zone-photo { display: flex; align-items: center; gap: 14px; }
+#apercu-photo { width: 84px; height: 84px; border-radius: 16px; object-fit: cover; border: 1px solid var(--bordure); flex: none; }
+.zone-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.zone-photo-actions small { width: 100%; color: var(--texte-3); font-size: .76rem; }
+.bouton-fichier { display: inline-flex; align-items: center; cursor: pointer; }
+.vente-article { display: flex; align-items: center; gap: 12px; }
+.vente-article > span { display: flex; flex-direction: column; min-width: 0; }
+.vente-article { flex-direction: row; justify-content: center; }
+.vente-article > span { color: inherit; font-size: inherit; display: flex; flex-direction: column; gap: 2px; }
+.feuille label.bouton-fichier { display: inline-flex; flex-direction: row; font-size: .82rem; color: var(--texte); }
