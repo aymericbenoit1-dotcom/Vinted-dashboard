@@ -530,3 +530,17 @@ export function prixBaisse(prix, taux = 0.1) {
   const p = Math.round(prix * (1 - taux));
   return Math.max(1, p >= prix ? prix - 1 : p);
 }
+
+/**
+ * Nombre de jours d'une période pour une moyenne par jour : bornée à
+ * aujourd'hui ; ouverte (« Tout »), elle part de la première donnée.
+ */
+export function joursDePeriode(articles, depenses, periode, ref) {
+  let debut = periode.debut;
+  if (!debut) {
+    const dates = [...articles.flatMap((a) => [a.dateVente, a.dateAchat, a.dateMiseEnLigne]), ...depenses.map((d) => d.date)].filter(Boolean).sort();
+    debut = dates[0] || ref;
+  }
+  const fin = periode.fin && periode.fin < ref ? periode.fin : ref;
+  return Math.max(1, joursEntre(debut, fin) + 1);
+}

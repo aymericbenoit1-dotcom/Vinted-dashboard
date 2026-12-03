@@ -242,8 +242,8 @@ const PERIODES = [
 ];
 
 const AIDES = {
-  ca: 'Somme des prix de vente des articles vendus sur la période.',
-  benefice: 'Prix de vente − prix d’achat (port et protection compris) − frais de vente des articles vendus sur la période. La marge est rapportée au chiffre d’affaires ; « ×2,9 » = prix de vente ÷ prix d’achat, en moyenne, sur les ventes dont le prix d’achat est connu.',
+  ca: 'Somme des prix de vente des articles vendus sur la période. Moyenne par jour : chiffre d’affaires ÷ nombre de jours de la période (jusqu’à aujourd’hui ; pour « Tout », depuis ta première donnée).',
+  benefice: 'Prix de vente − prix d’achat (port et protection compris) − frais de vente des articles vendus sur la période. Moyenne par jour : bénéfice ÷ nombre de jours de la période. La marge est rapportée au chiffre d’affaires ; « ×2,9 » = prix de vente ÷ prix d’achat, en moyenne, sur les ventes dont le prix d’achat est connu.',
   panier: 'Chiffre d’affaires ÷ nombre de ventes.',
   delai: 'Jours entre la mise en ligne (à défaut l’achat) et la vente. La médiane est moins sensible aux articles restés très longtemps.',
   taux: 'Ventes de la période ÷ (ventes de la période + articles encore en vente à la fin de la période).',
@@ -438,6 +438,7 @@ function rendreTableau() {
   const s = C.stock(donnees.articles, r);
   const nbEnLigne = donnees.articles.filter((a) => C.dansPeriode(a.dateMiseEnLigne, periode)).length;
   const nbAchetes = donnees.articles.filter((a) => C.dansPeriode(a.dateAchat, periode)).length;
+  const nbJours = C.joursDePeriode(donnees.articles, donnees.depenses, periode, r);
 
   let mois = C.moisDePeriode(donnees.articles, donnees.depenses, periode, r);
   if (mois.length < 3) {
@@ -455,6 +456,7 @@ function rendreTableau() {
 
   // Bénéfice : la grande carte.
   const lignesBenef = [
+    `<div class="kpi-sous">Moyenne <span class="fort">${euros(k.beneficeNet / nbJours)}</span> par jour${nbJours > 1 ? ` sur ${nbJours} jours` : ''}</div>`,
     `<div class="kpi-sous">Marge <span class="fort">${pct(k.tauxBeneficeNet)}</span></div>`,
     jauge(k.tauxBeneficeNet),
     k.coefficient !== null ? `<div class="kpi-sous"><span class="fort-neutre">×${fmtCoef.format(k.coefficient)}</span> en moyenne</div>` : '',
@@ -511,8 +513,8 @@ function rendreTableau() {
     </div>
 
     <div class="kpis">
-      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), anim: { v: k.ca, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')}` })}
-      ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), anim: { v: k.panierMoyen, f: 'euro' }, sous: `marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
+      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), anim: { v: k.ca, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')} · moyenne <span class="fort">${euros(k.ca / nbJours)}</span> par jour` })}
+      ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), anim: { v: k.panierMoyen, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')} · marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
       ${kpi({ cle: 'delai', libelle: 'Délai de vente', icone: 'horloge', valeur: jours(k.delaiMedian), sous: `médiane · moyenne <span class="fort">${jours(k.delaiMoyen)}</span>` })}
       ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), anim: { v: k.tauxVente, f: 'pct' }, extra: jauge(k.tauxVente) })}
       ${kpi({ cle: 'stockEnVente', libelle: 'En vente', icone: 'boite', valeur: String(s.nb), anim: { v: s.nb, f: 'nb' }, sous: `${euros(s.valeurAffichee)} affichés` })}

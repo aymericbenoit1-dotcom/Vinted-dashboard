@@ -147,3 +147,9 @@ test('notifications : ta journée et URSSAF', async () => {
   assert.ok(u[0].corps.startsWith('Décembre 2026 : 30') && u[0].corps.includes('avant le 31 janvier 2027'), u[0].corps);
   assert.equal(planning({ ...d, reglages: {} }, { maintenant: new Date(2026, 11, 3, 9, 0) }).filter((x) => x.type === 'journee').length, 0);
 });
+
+test('jours d’une période pour la moyenne par jour', () => {
+  assert.equal(C.joursDePeriode([], [], { debut: '2026-12-01', fin: '2026-12-31' }, '2026-12-03'), 3);
+  assert.equal(C.joursDePeriode([], [], { debut: '2026-11-04', fin: '2026-12-03' }, '2026-12-03'), 30);
+  assert.equal(C.joursDePeriode([art({ dateVente: '2026-11-24' })], [], { debut: null, fin: null }, '2026-12-03'), 10);
+});
