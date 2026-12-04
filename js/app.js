@@ -452,7 +452,7 @@ function rendreTableau() {
   const serie = C.serieMensuelle(donnees.articles, donnees.depenses, mois);
   const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
   const temps = C.resumeTemporel(donnees.articles, donnees.depenses, r);
-  const vueChiffres = etat.vueChiffres || 'mois';
+  const vueChiffres = etat.vueChiffres || 'jours';
 
   // Bénéfice : la grande carte.
   const lignesBenef = [
