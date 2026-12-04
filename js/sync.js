@@ -127,12 +127,16 @@ async function api(jeton, chemin, options = {}) {
 
 /** Retrouve le Gist de l'application sur le compte, ou le crée. */
 export async function trouverOuCreerGist(jeton, contenuInitial) {
+  // S'il y en a plusieurs (synchro recréée), le plus récemment modifié : le
+  // widget fait le même choix, pour lire les mêmes données.
+  const siens = [];
   for (let page = 1; page <= 5; page++) {
     const liste = await api(jeton, `/gists?per_page=100&page=${page}`);
-    const trouve = liste.find((g) => g.files && g.files[FICHIER_GIST]);
-    if (trouve) return trouve.id;
+    siens.push(...liste.filter((g) => g.files && g.files[FICHIER_GIST]));
     if (liste.length < 100) break;
   }
+  siens.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+  if (siens.length) return siens[0].id;
   const cree = await api(jeton, '/gists', {
     method: 'POST',
     body: JSON.stringify({

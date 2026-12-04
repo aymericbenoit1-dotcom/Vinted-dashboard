@@ -9,7 +9,7 @@
 // d'accent — rose (défaut), violet, vert, bleu, ambre.
 // Lancé depuis Scriptable (pas en widget) : configuration et aperçus.
 
-const VERSION_WIDGET = 4;
+const VERSION_WIDGET = 5;
 const URL_APP = 'https://aymericbenoit1-dotcom.github.io/Vinted-dashboard/';
 const FICHIER = 'vinted-pro.json';
 const CLE_JETON = 'vinted-pro-jeton';
@@ -76,19 +76,24 @@ async function chargerDonnees() {
   if (!jeton) return { erreur: 'configurer' };
   const { fm, chemin } = cheminCache();
   try {
+    // À chaque fois, on cherche le Gist de Resold le plus récemment modifié :
+    // un identifiant gardé en mémoire pouvait pointer vers un ancien Gist
+    // (synchro recréée), et le widget restait alors figé sur de vieilles données.
     let id = Keychain.contains(CLE_GIST) ? Keychain.get(CLE_GIST) : null;
-    if (!id) {
-      const liste = await appelGitHub(jeton, 'https://api.github.com/gists?per_page=100');
-      const trouve = Array.isArray(liste) ? liste.find((g) => g.files && g.files[FICHIER]) : null;
-      if (!trouve) return { erreur: 'Active la synchro dans Resold (onglet Synchro & données), puis patiente une minute.' };
-      id = trouve.id;
-      Keychain.set(CLE_GIST, id);
+    try {
+      const liste = await appelGitHub(jeton, `https://api.github.com/gists?per_page=100&_=${Date.now()}`);
+      const siens = (Array.isArray(liste) ? liste : []).filter((g) => g.files && g.files[FICHIER])
+        .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+      if (siens.length) { id = siens[0].id; Keychain.set(CLE_GIST, id); }
+      else if (!id) return { erreur: 'Active la synchro dans Resold (onglet Synchro & données), puis patiente une minute.' };
+    } catch (e) {
+      if (!id) throw e;
     }
-    const gist = await appelGitHub(jeton, `https://api.github.com/gists/${id}`);
+    const gist = await appelGitHub(jeton, `https://api.github.com/gists/${id}?_=${Date.now()}`);
     const f = gist.files && gist.files[FICHIER];
     if (!f) { Keychain.remove(CLE_GIST); throw new Error('Données introuvables'); }
     let texte = f.content;
-    if (f.truncated) texte = await new Request(f.raw_url).loadString();
+    if (f.truncated) texte = await new Request(`${f.raw_url}?_=${Date.now()}`).loadString();
     const donnees = JSON.parse(texte);
     fm.writeString(chemin, JSON.stringify({ le: new Date().toISOString(), donnees }));
     // Si les notifications de l'application sont activées (au nom de Resold),
