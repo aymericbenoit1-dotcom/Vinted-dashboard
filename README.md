@@ -58,9 +58,12 @@ Dans la fiche d'un article acheté, le plan conseille le prix affiché
 (coût × 3, au moins coût + 8 €) et le plancher (coût × 2, au moins coût + 5 €) ;
 la feuille « Vendu » prévient quand une offre passe sous le plancher.
 
-**Articles confiés** : « Je l'avais déjà » → « Confié », avec la part que tu
-gardes (20 % par défaut). Seule cette part compte dans la marge, le bénéfice,
-les notifications et le widget ; le reste est affiché comme reversé.
+**Articles confiés** : le choix « Confié » a été retiré de la fiche. Une part
+gardée déjà enregistrée (`partGardee`) reste comptée dans la marge.
+
+**Générateur d'annonce** : sans titre saisi, il part de la catégorie
+(« Pulls & sweats » → « Pull »), puis la marque, la taille et la couleur. Les
+mesures à plat ont été retirées de la fiche.
 
 **Baisser un prix** : une annonce en ligne depuis 30 jours ou plus, sans baisse
 dans les 14 derniers jours, a un bouton « −10 % » (arrondi à l'euro, alerte sous

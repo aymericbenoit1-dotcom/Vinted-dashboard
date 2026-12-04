@@ -823,3 +823,7 @@ form.objectif { cursor: default; gap: 12px; }
 .vente-article { flex-direction: row; justify-content: center; }
 .vente-article > span { color: inherit; font-size: inherit; display: flex; flex-direction: column; gap: 2px; }
 .feuille label.bouton-fichier { display: inline-flex; flex-direction: row; font-size: .82rem; color: var(--texte); }
+/* Rédiger l'annonce : des espaces entre les champs */
+#bloc-annonce > :not(summary) { display: block; margin-top: 14px; }
+#bloc-annonce > .duo { display: grid; }
+#bloc-annonce > input[type="hidden"] { display: none; }

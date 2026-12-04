@@ -83,16 +83,6 @@
           <div><span class="etiquette-champ">Catégorie</span><input type="hidden" name="categorie"><div class="puces-choix choix-categorie"></div></div>
         </section>
 
-        <section class="bloc" id="bloc-part" hidden>
-          <h3>À qui est l’article ?</h3>
-          <input type="hidden" name="proprietaire" value="moi">
-          <div class="choix-statut" role="radiogroup" aria-label="Propriétaire de l'article">
-            <button type="button" role="radio" data-proprietaire="moi">À moi</button>
-            <button type="button" role="radio" data-proprietaire="confie">Confié</button>
-          </div>
-          <label id="champ-part" hidden>Part que tu gardes<span class="champ-pct"><input name="partGardee" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="20"></span>
-            <small>Un article qu’on t’a confié (ex. les vêtements de ta copine) : le reste lui revient, il ne compte ni dans ta marge ni dans ton bénéfice.</small></label>
-        </section>
 
         <section class="bloc bandelette-achat" id="bloc-achat">
           <h3>Ton achat</h3>
@@ -145,14 +135,6 @@
           <div class="duo">
             <label>Couleur<input name="couleur" autocomplete="off" placeholder="ex. bleu marine"></label>
             <label>Matière<input name="matiere" autocomplete="off" placeholder="ex. coton"></label>
-          </div>
-          <div><span class="etiquette-champ">Mesures à plat (cm)</span>
-            <div class="mesures">
-              <label>Longueur<input name="mLongueur" type="number" min="0" step="0.5" inputmode="decimal"></label>
-              <label>Largeur<input name="mLargeur" type="number" min="0" step="0.5" inputmode="decimal"></label>
-              <label>Manche<input name="mManche" type="number" min="0" step="0.5" inputmode="decimal"></label>
-              <label>Entrejambe<input name="mEntrejambe" type="number" min="0" step="0.5" inputmode="decimal"></label>
-            </div>
           </div>
           <label>Défauts à signaler<input name="defauts" autocomplete="off" placeholder="ex. une petite tache sur la manche"></label>
           <div class="apercu-annonce">

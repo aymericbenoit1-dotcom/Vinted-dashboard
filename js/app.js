@@ -10,7 +10,7 @@ import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGis
 import { TYPES_NOTIFS, planning } from './notifications.js';
 import { SERVEUR_NOTIFS } from './config.js';
 import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
-import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce } from './annonce.js';
+import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce, annoncePossible } from './annonce.js';
 import * as P from './plan.js';
 import * as U from './urssaf.js';
 import { toutesLesPhotos, enregistrerPhoto, supprimerPhoto, reduirePhoto } from './photos.js';
@@ -880,9 +880,6 @@ function ouvrirArticle(art = null) {
   f.id.value = art ? art.id : '';
   $('#titre-dialogue-article').textContent = art ? 'Modifier l’article' : 'Nouvel article';
   f.origine.value = art && art.origine === 'perso' ? 'perso' : 'achat';
-  const confie = !!(art && art.origine === 'perso' && Number.isFinite(art.partGardee) && art.partGardee < 100);
-  f.proprietaire.value = confie ? 'confie' : 'moi';
-  f.partGardee.value = confie ? art.partGardee : '';
   for (const c of ['titre', 'marque', 'taille', 'categorie', 'notes']) f[c].value = art ? art[c] || '' : '';
   const num = (v) => (Number.isFinite(v) ? v : '');
   f.prixPaye.value = num(lot ? art.prixAchat : achat ? achat.montantArticles : art ? art.prixAchat : null);
@@ -911,15 +908,10 @@ function ouvrirArticle(art = null) {
   f.etat.value = (art && art.etat) || '';
   f.couleur.value = (art && art.couleur) || '';
   f.matiere.value = (art && art.matiere) || '';
-  const mes = (art && art.mesures) || {};
-  f.mLongueur.value = mes.longueur ?? '';
-  f.mLargeur.value = mes.largeur ?? '';
-  f.mManche.value = mes.manche ?? '';
-  f.mEntrejambe.value = mes.entrejambe ?? '';
   f.defauts.value = (art && art.defauts) || '';
   f.phraseFin.value = donnees.reglages.phraseFin ? donnees.reglages.phraseFin.texte : PHRASE_FIN_DEFAUT;
   $('#bloc-annonce').open = false;
-  choixCategorie($('.choix-categorie', f), f.categorie);
+  choixCategorie($('.choix-categorie', f), f.categorie, majAnnonce);
   majFormulaireArticle();
   if (!dlg.open) dlg.showModal();
   $('.feuille-corps', f).scrollTop = 0;
@@ -972,21 +964,14 @@ function majFormulaireArticle() {
     b.setAttribute('aria-checked', String(actif));
   });
   $('#bloc-achat').hidden = perso;
-  $('#bloc-part').hidden = !perso;
-  const confie = perso && f.proprietaire.value === 'confie';
-  f.querySelectorAll('[data-proprietaire]').forEach((b) => {
-    const actif = b.dataset.proprietaire === f.proprietaire.value;
-    b.classList.toggle('actif', actif);
-    b.setAttribute('aria-checked', String(actif));
-  });
-  $('#champ-part').hidden = !confie;
+  const artEdite = donnees.articles.find((a) => a.id === f.id.value);
+  const part = perso && artEdite ? C.partGardee(artEdite) : 1;
   dessinerSources();
   majAnnonce();
   const cout = coutFormulaire();
   $('#total-achat').innerHTML = `Coût total <strong>${fmtEuro.format(cout)}</strong>`;
   const vendu = !$('.champs-vente', f).hidden;
   const prix = vendu ? f.prixVente.value : f.prixAffiche.value;
-  const part = confie ? partFormulaire() : 1;
   apercuMarge($('#apercu-marge'), perso ? 0 : cout, prix === '' ? null : Number(prix) * part, f.frais.value === '' ? 0 : Number(f.frais.value), vendu);
   // Prix conseillés par le plan (articles achetés seulement).
   const conseil = P.prixConseilles(perso ? 0 : cout, planActuel().coefficient);
@@ -1002,19 +987,13 @@ function majFormulaireArticle() {
   }
 }
 
-/** Part gardée saisie (en fraction), 20 % par défaut pour un article confié. */
-function partFormulaire() {
-  const v = $('#form-article').partGardee.value;
-  return v === '' ? 0.2 : Math.max(0, Math.min(100, Number(v))) / 100;
-}
 
 function articleDuFormulaire() {
   const f = $('#form-article');
   const num = (c) => (f[c].value === '' ? null : Number(f[c].value));
   return {
-    titre: f.titre.value, marque: f.marque.value, taille: f.taille.value,
+    titre: f.titre.value, marque: f.marque.value, taille: f.taille.value, categorie: f.categorie.value,
     etat: f.etat.value, couleur: f.couleur.value.trim(), matiere: f.matiere.value.trim(), defauts: f.defauts.value.trim(),
-    mesures: { longueur: num('mLongueur'), largeur: num('mLargeur'), manche: num('mManche'), entrejambe: num('mEntrejambe') },
   };
 }
 
@@ -1027,8 +1006,11 @@ function majAnnonce() {
     majAnnonce();
   }));
   const a = articleDuFormulaire();
-  $('#annonce-titre').textContent = a.titre.trim() ? titreAnnonce(a) : 'Ajoute un titre à l’article.';
-  $('#annonce-description').textContent = a.titre.trim() ? descriptionAnnonce(a, { phraseFin: f.phraseFin.value }) : '';
+  const possible = annoncePossible(a);
+  $('#annonce-titre').textContent = possible ? titreAnnonce(a) : 'Choisis une catégorie ou écris un titre en haut de la fiche.';
+  $('#annonce-description').textContent = possible ? descriptionAnnonce(a, { phraseFin: f.phraseFin.value }) : '';
+  $('#copier-titre').disabled = !possible;
+  $('#copier-description').disabled = !possible;
 }
 
 async function copier(texte, quoi) {
@@ -1059,10 +1041,6 @@ function apercuMarge(zone, achat, vente, frais, vendu) {
 
 $('#form-article').querySelectorAll('[data-origine]').forEach((b) => b.addEventListener('click', () => {
   $('#form-article').origine.value = b.dataset.origine;
-  majFormulaireArticle();
-}));
-$('#form-article').querySelectorAll('[data-proprietaire]').forEach((b) => b.addEventListener('click', () => {
-  $('#form-article').proprietaire.value = b.dataset.proprietaire;
   majFormulaireArticle();
 }));
 $('#form-article').addEventListener('input', majFormulaireArticle);
@@ -1106,7 +1084,6 @@ $('#form-article').addEventListener('submit', (e) => {
     couleur: f.couleur.value.trim(),
     matiere: f.matiere.value.trim(),
     defauts: f.defauts.value.trim(),
-    mesures: articleDuFormulaire().mesures,
   });
   // La phrase de fin vaut pour toutes les annonces (et se synchronise).
   const phrase = f.phraseFin.value.trim();
@@ -1121,8 +1098,6 @@ $('#form-article').addEventListener('submit', (e) => {
     // Article déjà possédé : pas d'achat, pas de coût. Confié : on garde une part.
     art.prixAchat = 0;
     art.dateAchat = null;
-    if (f.proprietaire.value === 'confie') art.partGardee = Math.round(partFormulaire() * 100);
-    else delete art.partGardee;
   } else if (estUnLot(achat)) {
     delete art.partGardee;
     art.prixAchat = nombre('prixPaye');

@@ -23,9 +23,25 @@ const nombre = (v) => (Number.isFinite(v) && v > 0 ? String(v).replace('.', ',')
 // Les tirets et symboles du titre saisi deviennent des espaces.
 const sansSymboles = (t) => propre(String(t || '').replace(/[–—\-|/•·:;_+*]+/g, ' '));
 
+// Sans titre saisi, le nom de l'article vient de sa catégorie.
+const NOMS_CATEGORIES = {
+  'hauts': 'Haut', 'pulls & sweats': 'Pull', 'vestes & manteaux': 'Veste', 'pantalons & jeans': 'Pantalon',
+  'robes & jupes': 'Robe', 'chaussures': 'Chaussures', 'sacs': 'Sac', 'accessoires': 'Accessoire',
+};
+/** Le nom de base : le titre saisi, sinon la catégorie (« Pulls & sweats » → « Pull »). */
+export function nomArticle(a) {
+  const titre = sansSymboles(a.titre);
+  if (titre) return titre;
+  const cat = propre(a.categorie);
+  return NOMS_CATEGORIES[cat.toLowerCase()] || sansSymboles(cat.replace(/&/g, ' et '));
+}
+
+/** Peut-on rédiger une annonce ? Il faut au moins un titre ou une catégorie. */
+export const annoncePossible = (a) => !!nomArticle(a);
+
 /** Titre : « Veste en velours Kaporal taille M bleu marine », sans tiret ni répétition. */
 export function titreAnnonce(a) {
-  const base = sansSymboles(a.titre);
+  const base = nomArticle(a);
   const morceaux = [base];
   if (a.marque && !contient(base, a.marque)) morceaux.push(propre(a.marque));
   if (a.taille && !/taille/i.test(base)) morceaux.push(`taille ${propre(a.taille)}`);
@@ -38,8 +54,9 @@ export function descriptionAnnonce(a, { phraseFin = PHRASE_FIN_DEFAUT } = {}) {
   const lignes = [];
 
   // Ce que c'est.
-  const quoi = [sansSymboles(a.titre)];
-  if (a.marque && !contient(a.titre, a.marque)) quoi.push(propre(a.marque));
+  const nom = nomArticle(a);
+  const quoi = [nom];
+  if (a.marque && !contient(nom, a.marque)) quoi.push(propre(a.marque));
   let premiere = quoi.join(' ');
   if (a.taille) premiere += `, taille ${propre(a.taille)}`;
   lignes.push(`${majuscule(premiere)}.`);
