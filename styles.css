@@ -823,6 +823,12 @@ form.objectif { cursor: default; gap: 12px; }
 .vente-article { flex-direction: row; justify-content: center; }
 .vente-article > span { color: inherit; font-size: inherit; display: flex; flex-direction: column; gap: 2px; }
 .feuille label.bouton-fichier { display: inline-flex; flex-direction: row; font-size: .82rem; color: var(--texte); }
+/* Bouton photo : grand, coloré, bien visible */
+.zone-photo-actions { flex: 1; min-width: 0; }
+.feuille label.bouton-photo { display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 12px 16px; border: 2px dashed var(--accent); border-radius: 16px; background: var(--accent-doux); color: var(--accent); font-size: 1rem; font-weight: 700; cursor: pointer; transition: background .15s, transform .1s; }
+.feuille label.bouton-photo:hover { background: var(--accent-moyen); color: var(--accent-texte); }
+.feuille label.bouton-photo:active { transform: scale(.98); }
+.bouton-photo svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 /* Rédiger l'annonce : des espaces entre les champs */
 #bloc-annonce > :not(summary) { display: block; margin-top: 14px; }
 #bloc-annonce > .duo { display: grid; }
