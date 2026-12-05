@@ -237,6 +237,12 @@ carte Bénéfice masque tous les montants (pratique pour montrer l'écran).
 Polices embarquées dans `polices/` (Unbounded pour les chiffres, Manrope pour
 le texte, licence SIL OFL) : l'application ne charge rien depuis Internet.
 
+
+Style brillant (fin de `styles.css`) : boutons et filtres actifs en dégradé
+avec un reflet, jauges en dégradé avec reflet, chiffres clés et logo en dégradé
+nacré (thèmes sombres), cartes légèrement teintées, pastilles en billes. Les
+couleurs dérivent de l'accent du thème (`--clair`, `--sombre`, `--chaud`).
+
 ## Structure
 
 ```
