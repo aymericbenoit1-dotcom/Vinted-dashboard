@@ -9,7 +9,7 @@
 // Module pur (ni DOM, ni réseau), vérifié par les tests.
 // Format : titre « smiley : texte court », puis le corps en dessous.
 
-import { planDe, budgetPlan } from './plan.js';
+import { planDe } from './plan.js';
 import { aBaisser } from './calculs.js';
 import { periodes } from './urssaf.js';
 
@@ -169,7 +169,6 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
   // plan est démarré. Recalculé à chaque enregistrement.
   if (d.reglages && d.reglages.plan) {
     const plan = planDe(d.reglages, auj);
-    const b = budgetPlan(d, plan, auj);
     for (let k = 0; k < 7; k++) {
       const jour = decaler(auj, k);
       const quand = instant(jour, 8, 30);
@@ -179,8 +178,8 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
       const baisser = articles.filter((a) => aBaisser(a, jour)).length;
       const morceaux = [];
       if (reste) morceaux.push(`${pl(reste, 'annonce')} à publier`);
-      morceaux.push(b.articlesAchetables > 0 ? `${euros(Math.floor(b.pourAcheter))} pour racheter (≈ ${pl(b.articlesAchetables, 'article')})` : 'pas d’achat pour l’instant');
       if (baisser) morceaux.push(`${pl(baisser, 'annonce')} à baisser`);
+      if (!morceaux.length) continue;
       ajouter({ type: 'journee', cle: `journee-${jour}`, quand, titre: '🧭 : Ta journée', corps: `${majuscule(morceaux.join(' · '))}.` });
     }
   }

@@ -138,7 +138,7 @@ test('notifications : ta journée et URSSAF', async () => {
   const journees = p.filter((x) => x.type === 'journee');
   assert.equal(journees.length, 6); // aujourd'hui 8 h 30 est passé
   assert.equal(journees[0].cle, 'journee-2026-12-04');
-  assert.match(journees[0].corps, /^5 annonces à publier · .* pour racheter .* · 1 annonce à baisser\.$/);
+  assert.equal(journees[0].corps, '5 annonces à publier · 1 annonce à baisser.');
   const u = p.filter((x) => x.type === 'urssaf');
   assert.deepEqual(u.map((x) => x.cle), ['urssaf-2026-12-7', 'urssaf-2026-12-3', 'urssaf-2026-12-1', 'urssaf-2026-12-0', 'urssaf-2026-12-0-soir']);
   assert.equal(new Date(u[4].quand).getHours(), 19);

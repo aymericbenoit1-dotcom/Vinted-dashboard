@@ -130,7 +130,7 @@ Il affiche le plan : à gauche le compteur du jour (bénéfice net d'aujourd'hui
 face à l'objectif par jour, en barre, remis à zéro chaque jour, avec la moyenne
 sur 30 jours dessous) ; à droite l'objectif du mois, en arc ; dessous, annonces
 du jour, ventes du mois, annonces en ligne. Le grand ajoute « À faire aujourd'hui » et les dernières ventes ; le petit
-resserre l'arc, la barre, les annonces et ce qu'il reste à racheter.
+resserre l'arc, le compteur du jour, les annonces et les ventes du jour.
 
 Tant que les notifications de l'application ne sont pas activées, le widget
 envoie les siennes (au nom de Scriptable, à chaque rafraîchissement) : objectif atteint, presque atteint ou en retard, annonces à
