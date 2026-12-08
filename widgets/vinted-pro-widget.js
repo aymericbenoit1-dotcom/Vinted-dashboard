@@ -9,7 +9,7 @@
 // d'accent — rose (défaut), violet, vert, bleu, ambre.
 // Lancé depuis Scriptable (pas en widget) : configuration et aperçus.
 
-const VERSION_WIDGET = 5;
+const VERSION_WIDGET = 6;
 const URL_APP = 'https://aymericbenoit1-dotcom.github.io/Vinted-dashboard/';
 const FICHIER = 'vinted-pro.json';
 const CLE_JETON = 'vinted-pro-jeton';
@@ -162,7 +162,8 @@ function calculerPlan(d, articles, depenses, auj) {
   const r = (d.reglages && d.reglages.plan) || {};
   const plan = { ...PLAN_DEFAUT };
   for (const c of Object.keys(PLAN_DEFAUT)) if (Number.isFinite(r[c]) && r[c] >= 0) plan[c] = r[c];
-  plan.debut = typeof r.debut === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.debut) ? r.debut : auj;
+  // Plan pas encore démarré : la moyenne porte sur les 30 derniers jours.
+  plan.debut = typeof r.debut === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.debut) ? r.debut : decalerIso(auj, -29);
   const dans = (x, debut) => !!x && x >= debut && x <= auj;
   // Bénéfice net moyen par jour sur 30 jours (bornés au début du plan).
   let debut30 = decalerIso(auj, -29);
@@ -171,6 +172,9 @@ function calculerPlan(d, articles, depenses, auj) {
   const v30 = articles.filter((a) => a.statut === 'vendu' && dans(a.dateVente, debut30));
   const dep30 = depenses.filter((x) => dans(x.date, debut30)).reduce((s, x) => s + n(x.montant), 0);
   const parJour = (v30.reduce((s, a) => s + marge(a), 0) - dep30) / jours;
+  // Le compteur du jour : bénéfice net d'aujourd'hui, remis à zéro chaque jour.
+  const vJour = articles.filter((a) => a.statut === 'vendu' && a.dateVente === auj);
+  const aujourdhui = vJour.reduce((s, a) => s + marge(a), 0) - depenses.filter((x) => x.date === auj).reduce((s, x) => s + n(x.montant), 0);
   // La caisse : budget + encaissé − achats − frais, moins la mise de côté et ta part.
   const vendus = articles.filter((a) => a.statut === 'vendu' && dans(a.dateVente, plan.debut));
   const depPlan = depenses.filter((x) => dans(x.date, plan.debut)).reduce((s, x) => s + n(x.montant), 0);
@@ -191,7 +195,9 @@ function calculerPlan(d, articles, depenses, auj) {
   return {
     objectifJour: plan.objectifJour,
     parJour,
-    ratioJour: plan.objectifJour > 0 ? Math.max(0, parJour) / plan.objectifJour : 0,
+    aujourdhui,
+    ventesJour: vJour.length,
+    ratioJour: plan.objectifJour > 0 ? Math.max(0, aujourdhui) / plan.objectifJour : 0,
     annonces: articles.filter((a) => a.dateMiseEnLigne === auj).length,
     cibleAnnonces: plan.annoncesJour,
     pourAcheter,
@@ -353,18 +359,18 @@ function blocJour(pile, k, largeur, grand) {
   const p = k.plan;
   const g = pile.addStack();
   g.layoutVertically();
-  texte(g, 'PAR JOUR · 30 J', 9, 'gras', C_TEXTE3);
+  texte(g, `AUJOURD’HUI · ${pl(p.ventesJour, 'VENTE').toUpperCase()}`, 9, 'gras', C_TEXTE3);
   g.addSpacer(2);
   const l = g.addStack();
   l.bottomAlignContent();
-  texte(l, euros(Math.round(p.parJour)), grand ? 26 : 22, 'titre', p.parJour < 0 ? C_NEGATIF : C_TEXTE, { min: 0.5 });
+  texte(l, euros(p.aujourdhui), grand ? 26 : 22, 'titre', p.aujourdhui < 0 ? C_NEGATIF : p.ratioJour >= 1 ? C_ACCENT : C_TEXTE, { min: 0.5 });
   l.addSpacer(3);
   texte(l, `/ ${euros(p.objectifJour)}`, 11, 'moyen', C_TEXTE3);
   g.addSpacer(5);
   const j = g.addImage(dessinerJauge(largeur, p.ratioJour));
   j.imageSize = new Size(largeur, 6);
   g.addSpacer(4);
-  texte(g, p.ratioJour >= 1 ? 'Objectif tenu 🎉' : `${Math.round(p.ratioJour * 100)} % de l’objectif`, 10, 'moyen', p.ratioJour >= 1 ? C_ACCENT : C_TEXTE2);
+  texte(g, p.ratioJour >= 1 ? 'Objectif du jour atteint 🎉' : `Moyenne ${euros(Math.round(p.parJour * 100) / 100)} par jour`, 10, 'moyen', p.ratioJour >= 1 ? C_ACCENT : C_TEXTE2);
   return g;
 }
 
@@ -396,7 +402,7 @@ function casesPlan(w, k) {
   const bas = w.addStack();
   pastille(bas, 'ANNONCES', `${p.annonces} / ${p.cibleAnnonces}`, p.annonces >= p.cibleAnnonces);
   bas.addSpacer();
-  pastille(bas, 'À RACHETER', euros(Math.floor(p.pourAcheter)), true);
+  pastille(bas, `VENTES ${MOIS_MAJ()}`, String(k.ceMois.nb), true);
   bas.addSpacer();
   pastille(bas, 'EN LIGNE', String(p.enLigne), false);
 }
@@ -424,9 +430,9 @@ function widgetPetit(k, info) {
   const p = k.plan;
   const l = w.addStack();
   l.bottomAlignContent();
-  texte(l, 'PAR JOUR', 9, 'gras', C_TEXTE3);
+  texte(l, 'AUJOURD’HUI', 9, 'gras', C_TEXTE3);
   l.addSpacer();
-  texte(l, `${euros(Math.round(p.parJour))} / ${euros(p.objectifJour)}`, 11, 'gras', C_TEXTE);
+  texte(l, `${euros(p.aujourdhui)} / ${euros(p.objectifJour)}`, 11, 'gras', p.ratioJour >= 1 ? C_ACCENT : C_TEXTE);
   w.addSpacer(4);
   const j = w.addImage(dessinerJauge(127, p.ratioJour));
   j.imageSize = new Size(127, 6);
@@ -434,7 +440,7 @@ function widgetPetit(k, info) {
   const b = w.addStack();
   texte(b, `${p.annonces}/${p.cibleAnnonces} annonces`, 10, 'moyen', p.annonces >= p.cibleAnnonces ? C_ACCENT : C_TEXTE2);
   b.addSpacer();
-  texte(b, euros(Math.floor(p.pourAcheter)), 10, 'gras', C_ACCENT);
+  texte(b, pl(p.ventesJour, 'vente'), 10, 'gras', C_ACCENT);
   return w;
 }
 
@@ -486,7 +492,6 @@ function widgetGrand(k, info) {
   };
   const reste = Math.max(0, p.cibleAnnonces - p.annonces);
   tache(!reste, reste ? `Publier ${pl(reste, 'annonce')}` : `Les ${p.cibleAnnonces} annonces du jour sont en ligne`);
-  tache(false, p.achetables > 0 ? `Racheter jusqu’à ${euros(Math.floor(p.pourAcheter))} (≈ ${pl(p.achetables, 'article')})` : 'Pas d’achat : la caisse se reconstitue');
   if (p.aBaisser) tache(false, `${pl(p.aBaisser, 'annonce')} à baisser (30 jours et plus)`);
   w.addSpacer(8);
   texte(w, 'DERNIÈRES VENTES', 9, 'gras', C_TEXTE3);
