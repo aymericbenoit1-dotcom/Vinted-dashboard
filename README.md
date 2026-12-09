@@ -230,7 +230,7 @@ Ce n'est pas un avis fiscal.
 ## Thèmes
 
 Style sombre et sobre, une seule couleur d'accent : Rose (par défaut), Violet,
-Vert, Bleu, Ambre, plus un thème Clair. Pastilles dans l'en-tête, et un dé
+Vert, Bleu, Ambre (le thème clair a été retiré ; s'il était choisi, l'app repasse en rose). Pastilles dans l'en-tête, et un dé
 pour en tirer un au hasard ; le choix est retenu par le navigateur. L'œil de la
 carte Bénéfice masque tous les montants (pratique pour montrer l'écran).
 
@@ -247,7 +247,7 @@ couleurs dérivent de l'accent du thème (`--clair`, `--sombre`, `--chaud`).
 
 ```
 index.html          page unique
-styles.css          thème clair / sombre, mobile
+styles.css          thèmes sombres, style brillant, mobile
 js/app.js           interface (onglets, formulaires, import)
 js/calculs.js       tous les calculs, fonctions pures
 js/achats.js        achats, lots, répartition du coût
