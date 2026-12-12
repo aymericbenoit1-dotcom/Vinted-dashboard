@@ -781,6 +781,12 @@ function baisserPrix(art) {
   toast(`Prix baissé : ${eurosNet(avant)} → ${eurosNet(apres)}. À changer sur Vinted.`);
 }
 
+/** Rang de saisie d'un article : sa date de création, sinon sa place dans la liste. */
+function ordreSaisie(a) {
+  if (a.creeA) return Date.parse(a.creeA) || 0;
+  return donnees.articles.indexOf(a); // anciens articles : l'ordre d'ajout dans la liste
+}
+
 function rendreArticles() {
   const vue = $('#vue-articles');
   if (etat.filtreStatut !== 'vendu') etat.filtreStatut = 'en_vente';
@@ -793,7 +799,9 @@ function rendreArticles() {
   if (etat.filtreStatut === 'en_vente') {
     const ageDe = (a) => (C.dateDebutVente(a) ? C.joursEntre(C.dateDebutVente(a), r) : -1);
     const anciens = etat.triVente === 'anciens';
-    const liste = enVente.filter(correspond).sort((a, b) => (anciens ? ageDe(b) - ageDe(a) : ageDe(a) - ageDe(b)));
+    // Ordre chronologique : date de mise en ligne, puis ordre de saisie le même jour.
+    const recents = (a, b) => (ageDe(a) - ageDe(b)) || ordreSaisie(b) - ordreSaisie(a);
+    const liste = enVente.filter(correspond).sort((a, b) => (anciens ? -recents(a, b) : recents(a, b)));
     const affiche = enVente.reduce((s, a) => s + (a.prixAffiche || 0), 0);
     const investi = enVente.reduce((s, a) => s + (a.prixAchat || 0), 0);
     const aRelancer = enVente.filter((a) => C.niveauAnciennete(ageDe(a)) === 'relancer').length;
@@ -810,7 +818,9 @@ function rendreArticles() {
         : `<div class="vide carte">${enVente.length ? 'Aucun article ne correspond.' : 'Rien en vente pour l’instant. Ajoute un article avec le bouton « Nouvel article » du tableau de bord.'}
            ${enVente.length ? '' : '<div class="actions"><button type="button" class="secondaire" id="aller-tableau">Aller au tableau de bord</button></div>'}</div>`);
   } else {
-    const liste = vendus.filter((a) => a.dateVente && correspond(a)).sort((a, b) => b.dateVente.localeCompare(a.dateVente));
+    // La vente la plus récente d'abord ; le même jour, la dernière marquée « Vendu ».
+    const liste = vendus.filter((a) => a.dateVente && correspond(a))
+      .sort((a, b) => b.dateVente.localeCompare(a.dateVente) || (b.venduA || '').localeCompare(a.venduA || '') || ordreSaisie(b) - ordreSaisie(a));
     const parMois = new Map();
     for (const v of liste) {
       const m = v.dateVente.slice(0, 7);
@@ -1068,7 +1078,7 @@ $('#form-article').addEventListener('submit', (e) => {
   if (!f.titre.value.trim()) { f.titre.focus(); f.titre.reportValidity(); return; }
   const nouveau = !f.id.value;
   if (nouveau) quitterExempleSiBesoin();
-  const art = nouveau ? { id: nouvelId(), statut: 'en_vente', prixVente: null, dateVente: null } : donnees.articles.find((a) => a.id === f.id.value);
+  const art = nouveau ? { id: nouvelId(), statut: 'en_vente', prixVente: null, dateVente: null, creeA: new Date().toISOString() } : donnees.articles.find((a) => a.id === f.id.value);
   if (!art) return;
   const nombre = (c) => (f[c].value === '' ? null : Number(f[c].value));
   Object.assign(art, {
@@ -1173,6 +1183,7 @@ $('#form-vente').addEventListener('submit', (e) => {
   const art = donnees.articles.find((a) => a.id === f.id.value);
   if (!art) return;
   art.statut = 'vendu';
+  art.venduA = new Date().toISOString();
   art.prixVente = Number(f.prixVente.value);
   art.dateVente = f.dateVente.value;
   art.frais = f.frais.value === '' ? null : Number(f.frais.value);
