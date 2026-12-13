@@ -58,8 +58,11 @@ Dans la fiche d'un article acheté, le plan conseille le prix affiché
 (coût × 3, au moins coût + 8 €) et le plancher (coût × 2, au moins coût + 5 €) ;
 la feuille « Vendu » prévient quand une offre passe sous le plancher.
 
-**Articles confiés** : le choix « Confié » a été retiré de la fiche. Une part
-gardée déjà enregistrée (`partGardee`) reste comptée dans la marge.
+**Articles partagés** : « Je l'avais déjà » › « Partagé », avec ta part du prix
+de vente (50 % par défaut, moitié moitié avec ta copine). Seule cette part
+compte dans la marge, le bénéfice, les statistiques, les notifications et le
+widget ; la tuile Chiffre d'affaires indique la part reversée. Tes propres
+affaires ne comptent pas dans les ventes « sans prix d'achat ».
 
 **Générateur d'annonce** : sans titre saisi, il part de la catégorie
 (« Pulls & sweats » → « Pull »), puis la marque, la taille et la couleur. Les

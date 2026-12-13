@@ -159,8 +159,10 @@ export function indicateurs(articles, depenses, periode, ref) {
 
   // Coefficient multiplicateur moyen (prix de vente ÷ prix d'achat), calculé
   // uniquement sur les ventes dont le prix d'achat est connu et non nul.
-  const avecCout = vendus.filter((a) => Number.isFinite(a.prixAchat) && a.prixAchat > 0);
-  const sansCout = vendus.length - avecCout.length;
+  // Tes propres affaires n'ont pas de prix d'achat : elles ne comptent ni dans
+  // le coefficient ni dans les ventes « sans prix d'achat ».
+  const avecCout = vendus.filter((a) => a.origine !== 'perso' && Number.isFinite(a.prixAchat) && a.prixAchat > 0);
+  const sansCout = vendus.filter((a) => a.origine !== 'perso').length - avecCout.length;
   const coefficient = avecCout.length ? somme(avecCout, (a) => a.prixVente) / somme(avecCout, (a) => a.prixAchat) : null;
 
   return {

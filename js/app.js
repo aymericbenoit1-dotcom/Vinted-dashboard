@@ -462,7 +462,7 @@ function rendreTableau() {
     jauge(k.tauxBeneficeNet),
     k.coefficient !== null ? `<div class="kpi-sous"><span class="fort-neutre">×${fmtCoef.format(k.coefficient)}</span> en moyenne</div>` : '',
     `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)}${k.depenses ? ` · frais ${euros(k.depenses)}` : ''}</div>`,
-    k.nbVentes ? `<div class="kpi-sous discret">${k.nbAvecCout} / ${k.nbVentes} ventes avec prix d’achat${k.nbSansCout ? ` · <span class="fort">${k.nbSansCout} sans</span> (comptées à 0 €)` : ''}</div>` : '',
+    k.nbAvecCout + k.nbSansCout ? `<div class="kpi-sous discret">${k.nbAvecCout} / ${k.nbAvecCout + k.nbSansCout} ventes d’articles achetés avec prix d’achat${k.nbSansCout ? ` · <span class="fort">${k.nbSansCout} sans</span> (comptées à 0 €)` : ''}</div>` : '',
     '<div class="kpi-sous discret pied">Après tous les frais · période sélectionnée</div>',
   ].join('');
 
@@ -514,7 +514,7 @@ function rendreTableau() {
     </div>
 
     <div class="kpis">
-      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), anim: { v: k.ca, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')} · moyenne <span class="fort">${euros(k.ca / nbJours)}</span> par jour` })}
+      ${kpi({ cle: 'ca', libelle: 'Chiffre d’affaires', icone: 'tendance', valeur: euros(k.ca), anim: { v: k.ca, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')} · moyenne <span class="fort">${euros(k.ca / nbJours)}</span> par jour${k.partReversee ? ` · dont ${euros(k.partReversee)} pour ta copine` : ''}` })}
       ${kpi({ cle: 'panier', libelle: 'Panier moyen', icone: 'panier', valeur: euros(k.panierMoyen), anim: { v: k.panierMoyen, f: 'euro' }, sous: `sur ${pluriel(k.nbVentes, 'vente')} · marge moyenne <span class="fort">${euros(k.margeMoyenne)}</span>` })}
       ${kpi({ cle: 'delai', libelle: 'Délai de vente', icone: 'horloge', valeur: jours(k.delaiMedian), sous: `médiane · moyenne <span class="fort">${jours(k.delaiMoyen)}</span>` })}
       ${kpi({ cle: 'taux', libelle: 'Taux de vente', icone: 'pourcent', valeur: pct(k.tauxVente), anim: { v: k.tauxVente, f: 'pct' }, extra: jauge(k.tauxVente) })}
@@ -735,7 +735,7 @@ function carteArticle(a, r) {
   const perso = a.origine === 'perso';
   const debut = C.dateDebutVente(a);
   const age = debut ? Math.max(0, C.joursEntre(debut, r)) : null;
-  const marge = vendu ? C.margeArticle(a) : (Number.isFinite(a.prixAffiche) ? a.prixAffiche - (a.prixAchat || 0) - (a.frais || 0) : null);
+  const marge = vendu ? C.margeArticle(a) : (Number.isFinite(a.prixAffiche) ? C.margeArticle({ ...a, prixVente: a.prixAffiche }) : null);
   const baisse = C.derniereBaisse(a);
   const nbBaisses = Array.isArray(a.baisses) ? a.baisses.length : 0;
   const quand = vendu
@@ -747,7 +747,7 @@ function carteArticle(a, r) {
       : `En ligne depuis ${age} jour${age > 1 ? 's' : ''}`;
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
-      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ' <span class="badge-perso">déjà à moi</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
+      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
@@ -891,6 +891,9 @@ function ouvrirArticle(art = null) {
   f.id.value = art ? art.id : '';
   $('#titre-dialogue-article').textContent = art ? 'Modifier l’article' : 'Nouvel article';
   f.origine.value = art && art.origine === 'perso' ? 'perso' : 'achat';
+  const partage = !!(art && art.origine === 'perso' && Number.isFinite(art.partGardee) && art.partGardee < 100);
+  f.proprietaire.value = partage ? 'partage' : 'moi';
+  f.partGardee.value = partage ? art.partGardee : '';
   for (const c of ['titre', 'marque', 'taille', 'categorie', 'notes']) f[c].value = art ? art[c] || '' : '';
   const num = (v) => (Number.isFinite(v) ? v : '');
   f.prixPaye.value = num(lot ? art.prixAchat : achat ? achat.montantArticles : art ? art.prixAchat : null);
@@ -975,8 +978,15 @@ function majFormulaireArticle() {
     b.setAttribute('aria-checked', String(actif));
   });
   $('#bloc-achat').hidden = perso;
-  const artEdite = donnees.articles.find((a) => a.id === f.id.value);
-  const part = perso && artEdite ? C.partGardee(artEdite) : 1;
+  $('#bloc-part').hidden = !perso;
+  const partage = perso && f.proprietaire.value === 'partage';
+  f.querySelectorAll('[data-proprietaire]').forEach((b) => {
+    const actif = b.dataset.proprietaire === f.proprietaire.value;
+    b.classList.toggle('actif', actif);
+    b.setAttribute('aria-checked', String(actif));
+  });
+  $('#champ-part').hidden = !partage;
+  const part = partage ? partFormulaire() : 1;
   dessinerSources();
   majAnnonce();
   const cout = coutFormulaire();
@@ -1007,6 +1017,16 @@ function articleDuFormulaire() {
     etat: f.etat.value, couleur: f.couleur.value.trim(), matiere: f.matiere.value.trim(), defauts: f.defauts.value.trim(),
   };
 }
+
+/** Part gardée saisie (en fraction) : 50 % par défaut, moitié moitié. */
+function partFormulaire() {
+  const v = $('#form-article').partGardee.value;
+  return v === '' ? 0.5 : Math.max(0, Math.min(100, Number(v))) / 100;
+}
+$('#form-article').querySelectorAll('[data-proprietaire]').forEach((b) => b.addEventListener('click', () => {
+  $('#form-article').proprietaire.value = b.dataset.proprietaire;
+  majFormulaireArticle();
+}));
 
 function majAnnonce() {
   const f = $('#form-article');
@@ -1106,9 +1126,11 @@ $('#form-article').addEventListener('submit', (e) => {
   }
   const achat = achatDe(art);
   if (f.origine.value === 'perso') {
-    // Article déjà possédé : pas d'achat, pas de coût. Confié : on garde une part.
+    // Article déjà possédé : pas d'achat, pas de coût. Partagé : on ne garde que sa part.
     art.prixAchat = 0;
     art.dateAchat = null;
+    if (f.proprietaire.value === 'partage') art.partGardee = Math.round(partFormulaire() * 100);
+    else delete art.partGardee;
   } else if (estUnLot(achat)) {
     delete art.partGardee;
     art.prixAchat = nombre('prixPaye');

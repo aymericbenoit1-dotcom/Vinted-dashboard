@@ -84,6 +84,17 @@
         </section>
 
 
+        <section class="bloc" id="bloc-part" hidden>
+          <h3>À qui est l’article ?</h3>
+          <input type="hidden" name="proprietaire" value="moi">
+          <div class="choix-statut" role="radiogroup" aria-label="Propriétaire de l'article">
+            <button type="button" role="radio" data-proprietaire="moi">À moi</button>
+            <button type="button" role="radio" data-proprietaire="partage">Partagé</button>
+          </div>
+          <label id="champ-part" hidden>Ta part du prix de vente<span class="champ-pct"><input name="partGardee" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="50"></span>
+            <small>Pour les vêtements de ta copine : 50 % = moitié moitié. Seule ta part compte dans ton bénéfice, tes statistiques et le widget.</small></label>
+        </section>
+
         <section class="bloc bandelette-achat" id="bloc-achat">
           <h3>Ton achat</h3>
           <div class="duo">
