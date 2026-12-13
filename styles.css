@@ -852,3 +852,10 @@ form.objectif { cursor: default; gap: 12px; }
 .graphique .courbe.serie-2 { stroke-width: 3; }
 [data-theme="clair"] .fort { background-image: linear-gradient(90deg, var(--sombre), var(--accent)); }
 [data-theme="clair"] .kpi, [data-theme="clair"] .carte:not(.plan-aujourdhui):not(.plan-depart), [data-theme="clair"] .carte-article { box-shadow: none; }
+
+/* Comme une application, pas comme une page : un appui long ou un double appui
+   ne sélectionne pas le texte, les graphiques ni les cartes (sélection bleue
+   d'iOS). Les champs de saisie et le texte des annonces restent sélectionnables. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, select, [contenteditable], #annonce-titre, #annonce-description { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+svg, .graphique, #graphe-mois { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
