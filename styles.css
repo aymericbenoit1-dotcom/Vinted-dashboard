@@ -873,3 +873,15 @@ svg, .graphique, #graphe-mois { -webkit-user-select: none; user-select: none; -w
 /* Le reflet du style brillant (overflow: hidden) laissait le bouton actif
    rétrécir dans une rangée qui défile : chaque bouton garde sa largeur. */
 .pilules > *, .puces-choix > * { flex-shrink: 0; }
+
+/* « Tes chiffres » en plein écran */
+.carte-chiffres .carte-tete .legende { order: 3; width: 100%; }
+.bouton-plein-ecran { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bordure); color: var(--texte); }
+.bouton-plein-ecran .icone, .bouton-plein-ecran svg { width: 20px; height: 20px; }
+.carte-chiffres.plein-ecran {
+  position: fixed; inset: 0; z-index: 1000; margin: 0; border-radius: 0; border: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background: var(--fond);
+}
+.carte-chiffres.plein-ecran .carte-tete h2 { font-size: .9rem; }
+body.sans-defilement { overflow: hidden; }

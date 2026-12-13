@@ -141,7 +141,7 @@ export function courbes(conteneur, donnees, series, formatValeur) {
     return;
   }
   const L = Math.max(320, conteneur.clientWidth || 640);
-  const H = 240;
+  const H = Number(conteneur.dataset.hauteur) || 240;
   const marge = { haut: 14, droite: 12, bas: 28, gauche: 56 };
   const toutes = donnees.flatMap((d) => d.valeurs);
   const ticks = graduations(Math.min(0, ...toutes), Math.max(0, ...toutes));

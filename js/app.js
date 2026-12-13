@@ -148,6 +148,8 @@ $('#ouvrir-plan').addEventListener('click', () => {
 });
 
 function rendre() {
+  if (etat.vue !== 'tableau') etat.chiffresPleinEcran = false;
+  document.body.classList.toggle('sans-defilement', !!etat.chiffresPleinEcran);
   document.querySelectorAll('.onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === etat.vue));
   $('#ouvrir-plan').classList.toggle('actif', etat.vue === 'plan');
   document.querySelectorAll('.vue').forEach((v) => { v.hidden = v.id !== `vue-${etat.vue}`; });
@@ -496,9 +498,10 @@ function rendreTableau() {
       })}
     </div>
 
-    <div class="carte">
+    <div class="carte carte-chiffres ${etat.chiffresPleinEcran ? 'plein-ecran' : ''}" id="carte-chiffres">
       <div class="carte-tete">
         <h2>Tes chiffres</h2>
+        <button type="button" class="icone-seule bouton-plein-ecran" id="plein-ecran-chiffres" aria-label="${etat.chiffresPleinEcran ? 'Quitter le plein écran' : 'Afficher en plein écran'}" title="${etat.chiffresPleinEcran ? 'Quitter le plein écran' : 'Plein écran'}">${icone(etat.chiffresPleinEcran ? 'reduire' : 'agrandir')}</button>
         <div class="legende"><span><i class="pastille serie-1"></i>Chiffre d’affaires</span><span><i class="pastille serie-2"></i>Bénéfice net</span></div>
       </div>
       <div class="chiffres-temps">
@@ -560,6 +563,10 @@ function rendreTableau() {
     </div>`;
 
   dessinerChiffres(vueChiffres, serie, r);
+  $('#plein-ecran-chiffres').addEventListener('click', () => {
+    etat.chiffresPleinEcran = !etat.chiffresPleinEcran;
+    rendre();
+  });
   vue.querySelectorAll('[data-chiffres]').forEach((b) => b.addEventListener('click', () => {
     etat.vueChiffres = b.dataset.chiffres;
     vue.querySelectorAll('[data-chiffres]').forEach((x) => x.classList.toggle('active', x === b));
@@ -590,6 +597,9 @@ const detailBilan = (titre, x) => `<strong>${titre}</strong><br><i class="pastil
 function dessinerChiffres(vueChiffres, serieMois, r) {
   const zone = $('#graphe-mois');
   if (!zone) return;
+  // En plein écran, le graphique prend la hauteur qui reste.
+  if (etat.chiffresPleinEcran) zone.dataset.hauteur = String(Math.max(260, Math.min(520, window.innerHeight - 460)));
+  else delete zone.dataset.hauteur;
   if (vueChiffres === 'jours') {
     const jours = C.serieJours(donnees.articles, donnees.depenses, r, 14);
     courbes(zone, jours.map((j) => {
@@ -2182,6 +2192,9 @@ synchroniser();
 rendre();
 planifierNotifs(); // le planning suit aussi le temps qui passe (annonces qui vieillissent…)
 let largeur = window.innerWidth;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && etat.chiffresPleinEcran && !document.querySelector('dialog[open]')) { etat.chiffresPleinEcran = false; rendre(); }
+});
 window.addEventListener('resize', () => {
   if (Math.abs(window.innerWidth - largeur) > 40 && etat.vue === 'tableau') { largeur = window.innerWidth; rendre(); }
 });
