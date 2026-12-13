@@ -859,3 +859,17 @@ form.objectif { cursor: default; gap: 12px; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 input, textarea, select, [contenteditable], #annonce-titre, #annonce-description { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 svg, .graphique, #graphe-mois { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* Chiffre d'affaires bien visible */
+.case-temps small { margin-top: -2px; }
+.case-temps .ca-temps { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--bordure); font-size: .8rem; color: var(--texte-2); white-space: nowrap; }
+.case-temps .ca-temps b { font-family: var(--police-chiffres); font-size: .98rem; color: var(--texte); letter-spacing: -.02em; }
+.ca-benef { font-size: 1rem; color: var(--texte-2); }
+.ca-benef strong { font-family: var(--police-chiffres); color: var(--texte); font-size: 1.1rem; letter-spacing: -.02em; }
+/* La courbe du CA, plus claire que le fond */
+.graphique .serie-1, .pastille.serie-1 { fill: color-mix(in srgb, var(--texte-2) 75%, transparent); background: color-mix(in srgb, var(--texte-2) 75%, transparent); }
+.graphique .courbe.serie-1 { stroke: color-mix(in srgb, var(--texte-2) 80%, transparent); stroke-width: 2.5; }
+.graphique .point.serie-1 { fill: var(--texte-2); }
+/* Le reflet du style brillant (overflow: hidden) laissait le bouton actif
+   rétrécir dans une rangée qui défile : chaque bouton garde sa largeur. */
+.pilules > *, .puces-choix > * { flex-shrink: 0; }

@@ -457,6 +457,7 @@ function rendreTableau() {
 
   // Bénéfice : la grande carte.
   const lignesBenef = [
+    `<div class="kpi-sous ca-benef">Chiffre d’affaires <strong>${euros(k.ca)}</strong> · ${pluriel(k.nbVentes, 'vente')}</div>`,
     `<div class="kpi-sous">Moyenne <span class="fort">${euros(k.beneficeNet / nbJours)}</span> par jour${nbJours > 1 ? ` sur ${nbJours} jours` : ''}</div>`,
     `<div class="kpi-sous">Marge <span class="fort">${pct(k.tauxBeneficeNet)}</span></div>`,
     jauge(k.tauxBeneficeNet),
@@ -503,7 +504,7 @@ function rendreTableau() {
       <div class="chiffres-temps">
         ${[['jour', 'Aujourd’hui'], ['semaine', 'Cette semaine'], ['mois', 'Ce mois'], ['total', 'Depuis le début']].map(([cle, nom]) => {
           const b = temps[cle];
-          return `<div class="case-temps"><span class="libelle">${nom}</span><strong class="${b.beneficeNet < 0 ? 'negatif' : ''}">${euros(b.beneficeNet)}</strong><small>CA ${euros(b.ca)} · ${b.nbVentes} vente${b.nbVentes > 1 ? 's' : ''}</small></div>`;
+          return `<div class="case-temps"><span class="libelle">${nom}</span><strong class="${b.beneficeNet < 0 ? 'negatif' : ''}">${euros(b.beneficeNet)}</strong><small>de bénéfice</small><span class="ca-temps"><b>${euros(b.ca)}</b> de CA</span><small>${b.nbVentes} vente${b.nbVentes > 1 ? 's' : ''}</small></div>`;
         }).join('')}
       </div>
       <div class="pilules onglets-graphe" role="group" aria-label="Graphique">
