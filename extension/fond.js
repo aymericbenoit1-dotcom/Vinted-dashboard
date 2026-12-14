@@ -13,6 +13,16 @@ import * as L from './logique.js';
 const FICHIER_RESOLD = 'vinted-pro.json';
 const FICHIER_DIRECT = 'vinted-direct.json';
 const FICHIER_COMMANDES = 'resold-commandes.json';
+const FICHIER_VEILLE = 'resold-veille.json';
+
+/** Signe de vie au serveur de notifications (veille du PC, réglée depuis Resold sur l'iPhone). */
+async function signeDeVie(etat, message = '') {
+  const { veille } = await lire('veille');
+  if (!veille || !veille.jeton || !/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(veille.serveur || '')) return;
+  try {
+    await fetch(`${veille.serveur}/veille/${encodeURIComponent(veille.jeton)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ etat, message }) });
+  } catch { /* serveur injoignable : il verra l'absence de nouvelles */ }
+}
 const VERSION = chrome.runtime.getManifest().version;
 const MAX_NOTES = 300;
 const FAVORIS_DEFAUT = { actif: false, pause: false, modeles: L.MESSAGES_DEFAUT, min: 120, max: 180, ignorerJours: 7 };
@@ -261,6 +271,7 @@ async function synchroniser() {
     const gist = (await lire('gistId')).gistId || await gistResold();
     await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_DIRECT]: { content: JSON.stringify(resumeDepose) } } }) });
     await ecrire({ dernierResume: resumeDepose });
+    await signeDeVie('ok');
     chrome.notifications.clear('resold-alerte', () => {});
     if (f1.actif && !f1.pause && file.length) await planifierFavori(5);
     await ecrire({ echecsSuite: 0 });
@@ -277,6 +288,7 @@ async function synchroniser() {
       } catch { /* rien */ }
     }
     if (n >= 3 || e.code === 'session') {
+      await signeDeVie(e.code === 'session' ? 'reconnecter' : 'erreur', e.message);
       try {
         // Les dernières données restent affichées ; Resold voit l'alerte et sa cause.
         const base = dernierResume || L.resume({ version: VERSION });
@@ -292,6 +304,9 @@ async function synchroniser() {
 async function executerCommandes() {
   const gist = (await lire('gistId')).gistId || await gistResold();
   const g = await github(`/gists/${gist}`);
+  // Réglage de la veille du PC, déposé par Resold.
+  const fv = g.files && g.files[FICHIER_VEILLE];
+  try { await ecrire({ veille: fv ? JSON.parse(fv.content || '{}') : null }); } catch { /* rien */ }
   const f = g.files && g.files[FICHIER_COMMANDES];
   if (!f) return;
   let commandes = [];

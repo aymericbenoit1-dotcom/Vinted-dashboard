@@ -14,6 +14,13 @@
 //   PUT    /abonnements/:id/planning    { notifications: [{ cle, quand, titre, corps }] }
 //   POST   /abonnements/:id/test        notification d'essai immédiate
 //   DELETE /abonnements/:id             désabonnement
+//   PUT    /abonnements/:id/veille      { actif, delaiMinutes } → { jeton } : veille du PC
+//   POST   /veille/:jeton               { etat: ok|erreur|reconnecter, message } : signe de vie du PC
+//
+// Veille du PC : l'extension Chrome « Resold · Vinted » envoie un signe de vie à
+// chaque synchro, avec un jeton qui ne permet rien d'autre. Sans nouvelles depuis
+// le délai (45 min par défaut), ou si le PC signale une erreur, l'iPhone reçoit
+// une alerte (une seule par panne), puis « refonctionne » au retour.
 import { DurableObject } from 'cloudflare:workers';
 import { envoyer, nouvellesClesVapid, b64u } from './webpush.js';
 
@@ -42,6 +49,9 @@ export class Central extends DurableObject {
       CREATE INDEX IF NOT EXISTS planning_quand ON planning (quand);
       CREATE TABLE IF NOT EXISTS envoyes (
         abonnement TEXT NOT NULL, cle TEXT NOT NULL, le INTEGER NOT NULL, PRIMARY KEY (abonnement, cle));
+      CREATE TABLE IF NOT EXISTS veilles (
+        abonnement TEXT PRIMARY KEY, jeton TEXT NOT NULL UNIQUE, dernier INTEGER NOT NULL,
+        alerte INTEGER NOT NULL DEFAULT 0, delai INTEGER NOT NULL DEFAULT 2700000);
     `);
   }
 
@@ -83,6 +93,25 @@ export class Central extends DurableObject {
         return json({ id, secret });
       }
 
+      if (requete.method === 'POST' && morceaux[0] === 'veille' && morceaux[1]) {
+        const v = this.sql.exec('SELECT * FROM veilles WHERE jeton = ?', morceaux[1]).toArray()[0];
+        if (!v) return json({ erreur: 'inconnu' }, 404);
+        const { etat, message } = lire();
+        const maintenant = Date.now();
+        if (etat === 'ok') {
+          this.sql.exec('UPDATE veilles SET dernier = ?, alerte = 0 WHERE jeton = ?', maintenant, v.jeton);
+          if (v.alerte) await this.pousser(v.abonnement, { titre: '✅ : Resold · Vinted refonctionne', corps: 'Le PC synchronise de nouveau : ventes et messages aux favoris reprennent.' });
+        } else {
+          this.sql.exec('UPDATE veilles SET dernier = ? WHERE jeton = ?', maintenant, v.jeton);
+          if (!v.alerte) {
+            const corps = etat === 'reconnecter' ? 'Vinted t’a déconnecté : reconnecte-toi sur vinted.fr dans Chrome, sur ton PC.' : `Le PC n’arrive plus à synchroniser : ${String(message || 'erreur inconnue').slice(0, 160)} Il réessaie tout seul.`;
+            await this.pousser(v.abonnement, { titre: '⚠️ : Resold · Vinted en panne', corps });
+            this.sql.exec('UPDATE veilles SET alerte = 1 WHERE jeton = ?', v.jeton);
+          }
+        }
+        return json({ ok: true });
+      }
+
       if (morceaux[0] === 'abonnements' && morceaux[1]) {
         const id = morceaux[1];
         if (!this.autorise(id, requete)) return json({ erreur: 'non autorisé' }, 401);
@@ -108,6 +137,17 @@ export class Central extends DurableObject {
           return json({ statut });
         }
 
+        if (requete.method === 'PUT' && morceaux[2] === 'veille') {
+          const { actif, delaiMinutes } = lire();
+          if (!actif) { this.sql.exec('DELETE FROM veilles WHERE abonnement = ?', id); return json({ ok: true }); }
+          const delai = Math.min(24 * 60, Math.max(15, Number(delaiMinutes) || 45)) * 60000;
+          const v = this.sql.exec('SELECT jeton FROM veilles WHERE abonnement = ?', id).toArray()[0];
+          const jeton = v ? v.jeton : b64u(crypto.getRandomValues(new Uint8Array(24)));
+          this.sql.exec(`INSERT INTO veilles (abonnement, jeton, dernier, alerte, delai) VALUES (?, ?, ?, 0, ?)
+            ON CONFLICT(abonnement) DO UPDATE SET delai = excluded.delai`, id, jeton, Date.now(), delai);
+          return json({ jeton });
+        }
+
         if (requete.method === 'DELETE' && !morceaux[2]) {
           this.supprimer(id);
           return json({ ok: true });
@@ -122,7 +162,19 @@ export class Central extends DurableObject {
   supprimer(id) {
     this.sql.exec('DELETE FROM planning WHERE abonnement = ?', id);
     this.sql.exec('DELETE FROM envoyes WHERE abonnement = ?', id);
+    this.sql.exec('DELETE FROM veilles WHERE abonnement = ?', id);
     this.sql.exec('DELETE FROM abonnements WHERE id = ?', id);
+  }
+
+  /** PC silencieux depuis trop longtemps : une alerte par panne. */
+  async verifierVeilles() {
+    const maintenant = Date.now();
+    const muets = this.sql.exec('SELECT * FROM veilles WHERE alerte = 0 AND dernier < ? - delai', maintenant).toArray();
+    for (const v of muets) {
+      const minutes = Math.round((maintenant - v.dernier) / 60000);
+      const statut = await this.pousser(v.abonnement, { titre: '⚠️ : Le PC ne synchronise plus', corps: `Pas de nouvelles depuis ${minutes < 120 ? `${minutes} min` : `${Math.round(minutes / 60)} h`} : PC éteint, en veille ou Chrome fermé. Ventes et messages aux favoris attendent, rien n’est perdu.` });
+      if (statut >= 200 && statut < 300) this.sql.exec('UPDATE veilles SET alerte = 1 WHERE abonnement = ?', v.abonnement);
+    }
   }
 
   /** Envoie un message à un appareil. Un abonnement révoqué (404, 410) est supprimé. */
@@ -172,6 +224,6 @@ export default {
     return central(env).fetch(requete);
   },
   async scheduled(_evenement, env, ctx) {
-    ctx.waitUntil(central(env).envoyerDues());
+    ctx.waitUntil(central(env).envoyerDues().then(() => central(env).verifierVeilles()));
   },
 };

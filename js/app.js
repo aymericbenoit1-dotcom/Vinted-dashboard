@@ -6,7 +6,7 @@ import { barresGroupees, barresHorizontales, courbes } from './graphiques.js';
 import { donneesExemple, TITRES_EXEMPLE, LIBELLES_EXEMPLE } from './exemple.js';
 import { icone } from './icones.js';
 import { totalAchat, repartir, statsAchat, syntheseAchats, SOURCES, assurerAchats } from './achats.js';
-import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist, ecrireCommandes } from './sync.js';
+import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist, ecrireCommandes, ecrireVeille } from './sync.js';
 import * as SYNC from './sync.js';
 import * as V from './vinted.js';
 import { TYPES_NOTIFS, planning } from './notifications.js';
@@ -2427,6 +2427,27 @@ async function desactiverNotifs() {
   rendreCarteNotifs();
 }
 
+/** Veille du PC : alerte sur ce téléphone si l'extension Chrome ne donne plus de nouvelles. */
+async function basculerVeille(activer) {
+  const c = configNotifs();
+  const sync = configSync();
+  if (!c) return;
+  if (!sync.jeton || !sync.gistId) { toast('Active d’abord la synchro'); return; }
+  try {
+    if (activer) {
+      const { jeton } = await appelNotifs(`/abonnements/${c.id}/veille`, { method: 'PUT', body: JSON.stringify({ actif: true, delaiMinutes: 45 }) });
+      await ecrireVeille(sync.jeton, sync.gistId, { serveur: SERVEUR_NOTIFS, jeton });
+      toast('Veille du PC activée : alerte au bout de 45 min sans nouvelles');
+    } else {
+      await appelNotifs(`/abonnements/${c.id}/veille`, { method: 'PUT', body: JSON.stringify({ actif: false }) });
+      await ecrireVeille(sync.jeton, sync.gistId, {});
+      toast('Veille du PC coupée');
+    }
+    ecrireConfigNotifs({ ...configNotifs(), veille: !!activer });
+  } catch (e) { toast(e.message || 'Réglage impossible'); }
+  rendreCarteNotifs();
+}
+
 function basculerTypeNotif(type) {
   const c = configNotifs();
   if (!c) return;
@@ -2468,6 +2489,7 @@ function rendreCarteNotifs() {
       ? `<p class="etat-ligne"><span class="etat-sync ok"><span class="point"></span>Activées sur cet appareil</span></p>
         <div class="types-notifs">
           ${Object.entries(TYPES_NOTIFS).map(([t, l]) => `<button type="button" class="ligne-interrupteur" data-type-notif="${t}" aria-pressed="${!coupes[t]}"><span>${l}</span><span class="interrupteur"></span></button>`).join('')}
+          <button type="button" class="ligne-interrupteur" id="veille-pc" aria-pressed="${!!c.veille}"><span>PC qui ne synchronise plus (extension Vinted) : alerte après 45 min sans nouvelles ou en cas d’erreur</span><span class="interrupteur"></span></button>
         </div>
         <div class="actions">
           <button type="button" class="secondaire" id="tester-notifs">Envoyer un test</button>
@@ -2483,6 +2505,8 @@ function rendreCarteNotifs() {
   const tester = $('#tester-notifs');
   if (tester) tester.addEventListener('click', testerNotifs);
   zone.querySelectorAll('[data-type-notif]').forEach((b) => b.addEventListener('click', () => basculerTypeNotif(b.dataset.typeNotif)));
+  const veille = $('#veille-pc');
+  if (veille) veille.addEventListener('click', () => basculerVeille(!(configNotifs() || {}).veille));
 }
 
 // ---------- Démarrage ----------

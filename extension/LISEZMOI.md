@@ -45,6 +45,11 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   5 ; au 3e échec d'affilée, notification sur le PC et alerte dans Resold avec la
   cause (les dernières données restent affichées). Dès que ça repart, l'alerte
   disparaît.
+- **Veille du PC** (0.8) : si Resold l'a activée (Notifications › « PC qui ne
+  synchronise plus »), l'extension envoie un signe de vie au serveur de
+  notifications à chaque synchro (jeton qui ne permet rien d'autre). Sans
+  nouvelles depuis 45 min, ou en cas d'erreur, l'iPhone reçoit une alerte, même
+  Resold fermé ; puis « refonctionne » au retour.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

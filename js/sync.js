@@ -182,3 +182,8 @@ export async function ecrireGist(jeton, id, contenu) {
 export async function ecrireCommandes(jeton, id, commandes) {
   await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_COMMANDES]: { content: JSON.stringify(commandes) } } }) });
 }
+
+/** Dépose le réglage de veille du PC (lu par l'extension Chrome). */
+export async function ecrireVeille(jeton, id, veille) {
+  await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { 'resold-veille.json': { content: JSON.stringify(veille || {}) } } }) });
+}

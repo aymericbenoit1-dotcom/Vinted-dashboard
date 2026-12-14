@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Resold · Vinted",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Relie ton compte Vinted à Resold : tes ventes et annonces dans Resold sur ton téléphone. Pour toi seul.",
   "permissions": ["storage", "alarms", "tabs", "notifications"],
-  "host_permissions": ["https://*.vinted.fr/*", "https://api.github.com/*"],
+  "host_permissions": ["https://*.vinted.fr/*", "https://api.github.com/*", "https://*.workers.dev/*"],
   "background": { "service_worker": "fond.js", "type": "module" },
   "content_scripts": [
     { "matches": ["https://*.vinted.fr/*"], "js": ["decouverte.js"], "run_at": "document_start", "world": "MAIN" },
