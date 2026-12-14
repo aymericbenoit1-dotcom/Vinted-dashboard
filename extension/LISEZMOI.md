@@ -17,6 +17,28 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 3. Clique l'icône de l'extension › colle ton code GitHub (le même que dans
    Resold) › « Enregistrer et tester ».
 
+## Ce qu'elle fait (version 0.3)
+
+- **Synchro** toutes les 5 minutes (et au réveil du PC) tant qu'un onglet
+  vinted.fr est ouvert : ventes (`escrow-orders/current-user`), dressing
+  (`wardrobe/{toi}/items`, il faut avoir ouvert une fois son profil),
+  porte-monnaie (`ledger/wallet/balance`), notifications. Résumé déposé dans le
+  Gist (`vinted-direct.json`), lu par Resold sur le téléphone.
+- **Messages aux favoris** (coupés par défaut, à activer dans l'extension ou
+  depuis Resold) : chaque notification « favori » (lien `/inbox/want_it`) entre
+  dans une file gardée sur le PC, du plus ancien au plus récent ; un message
+  part toutes les 2 à 3 minutes (création de la conversation
+  `messaging/main/inquiries`, puis `…/replies`). Un seul message par personne
+  et par article, pas de limite par jour. Après une veille, les notifications
+  sont relues jusqu'à la dernière déjà vue : rien n'est sauté. Pas d'onglet ou
+  session expirée : la file attend. Trois échecs : l'entrée passe en
+  « échecs », à réessayer d'un bouton. Au tout premier lancement, les favoris
+  de plus de 7 jours (réglable) sont notés comme vus, sans message.
+- **Télécommande** : Resold dépose `resold-commandes.json` (pause, reprise,
+  activation des messages) ; l'extension l'exécute à sa synchro.
+- Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
+  page (gardés en mémoire dans l'onglet, jamais enregistrés).
+
 ## Étapes
 
 1. **Lien et découverte** (cette version) : l'extension se relie au Gist de

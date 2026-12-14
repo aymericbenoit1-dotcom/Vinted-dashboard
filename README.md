@@ -125,10 +125,12 @@ minute sont créés au déploiement. Test en local : `npm install` puis
 
 Dossier `extension/` (voir `extension/LISEZMOI.md`) : sur le Mac, Chrome ouvert,
 elle relie le compte Vinted à Resold par le même Gist (fichier
-`vinted-direct.json`). Étape 1 (en place) : lien avec le Gist et mode découverte,
-qui note les adresses internes que Vinted appelle (sans leur contenu). Étapes
-suivantes : lecture des ventes et annonces, télécommande depuis le téléphone,
-messages aux favoris avec plafonds.
+`vinted-direct.json`). Version 0.3 : synchro des ventes, du dressing, du porte-monnaie et des
+notifications ; messages aux favoris en file (2 à 3 minutes d'écart, sans
+plafond par jour, rien de sauté) ; télécommande. Côté Resold (`js/vinted.js`) :
+carte « Vinted en direct » (porte-monnaie, ventes en cours, favoris avec
+Pause/Reprendre), ventes Vinted reliées toutes seules aux articles de même titre
+(sinon « à relier » en un choix), favoris et vues sur les cartes d'articles.
 
 ## Widget iPhone (Scriptable)
 

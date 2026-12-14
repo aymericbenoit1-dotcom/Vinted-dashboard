@@ -1,0 +1,61 @@
+// Tests de la logique de l'extension : node --test tests/*.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../extension/logique.js';
+
+test('ventes et annonces au format de Resold', () => {
+  const v = L.venteDepuis({ transaction_id: 77, escrow_order_id: 5, title: 'Robe', price: { amount: '12.5', currency_code: 'EUR' }, date: '2026-12-10T10:00:00+01:00', status: 'Terminée', transaction_user_status: 'completed', conversation_id: 'c1' });
+  assert.equal(v.id, '77');
+  assert.equal(v.prix, 12.5);
+  const a = L.annonceDepuis({ id: 9, title: 'Pull', price: { amount: '20.0' }, favourite_count: 11, view_count: 230, is_reserved: false, photos: [{ url: 'p.jpg' }] });
+  assert.deepEqual([a.id, a.prix, a.favoris, a.vues, a.photo], ['9', 20, 11, 230, 'p.jpg']);
+});
+
+test('favoris : lecture des notifications, file sans doublon ni oubli', () => {
+  const notifs = [
+    { id: 'n3', link: 'https://www.vinted.fr/inbox/want_it?receiver_id=42&item_id=9', updated_at: '2026-12-14T10:00:00Z' },
+    { id: 'n2', link: '/items/9', updated_at: '2026-12-14T09:00:00Z' },
+    { id: 'n1', link: '/inbox/want_it?receiver_id=43&item_id=9', updated_at: '2026-12-14T08:00:00Z' },
+  ];
+  const fav = L.favorisDepuis(notifs);
+  assert.deepEqual(fav.map((f) => f.cle), ['42-9', '43-9']);
+  const file = []; const traites = {};
+  L.ajouterAFile(file, traites, fav);
+  assert.deepEqual(file.map((f) => f.cle), ['43-9', '42-9']); // le plus ancien d'abord
+  L.ajouterAFile(file, traites, fav); // relu : pas de doublon
+  assert.equal(file.length, 2);
+  traites['43-9'] = { le: 'x', resultat: 'envoye' };
+  file.shift();
+  L.ajouterAFile(file, traites, fav); // déjà envoyé : ne revient pas
+  assert.deepEqual(file.map((f) => f.cle), ['42-9']);
+  const f2 = []; const t2 = {};
+  L.ajouterAFile(f2, t2, fav, { ignorerAvant: '2026-12-14T09:30:00Z' });
+  assert.deepEqual(f2.map((f) => f.cle), ['42-9']);
+  assert.equal(t2['43-9'].resultat, 'ignore-ancien');
+});
+
+test('messages et délais', () => {
+  assert.equal(L.composerMessage(['Coucou {article} !'], 'Robe satin'), 'Coucou « Robe satin » !');
+  assert.match(L.composerMessage([], ''), /cet article/);
+  for (let i = 0; i < 50; i++) { const d = L.delaiSuivant(120, 180); assert.ok(d >= 120 && d <= 180); }
+  assert.equal(L.delaiSuivant(10, 20, () => 0), 30); // jamais sous 30 s
+});
+
+test('Resold : relier les ventes Vinted aux articles', async () => {
+  const V = await import('../js/vinted.js');
+  const articles = [
+    { id: 'a', statut: 'en_vente', titre: 'Pull', marque: 'H&M', taille: 'M', couleur: 'Blanc' },
+    { id: 'b', statut: 'en_vente', titre: 'Robe satin' },
+    { id: 'c', statut: 'en_vente', titre: 'Jean' }, { id: 'd', statut: 'en_vente', titre: 'Jean' },
+  ];
+  const ventes = [
+    { id: '1', titre: 'Pull H&M taille M blanc', statut: 'Terminée' }, // titre du générateur
+    { id: '2', titre: 'Robe Satin', statut: 'Terminée' },
+    { id: '3', titre: 'Jean', statut: 'Terminée' }, // deux articles possibles : à relier à la main
+    { id: '4', titre: 'Robe satin', statut: 'Annulée' },
+  ];
+  const r = V.relierVentes(articles, ventes);
+  assert.deepEqual(r.reliees.map((x) => `${x.vente.id}>${x.article.id}`), ['1>a', '2>b']);
+  assert.deepEqual(r.aRelier.map((v) => v.id), ['3']);
+  assert.equal(V.annonceDe(articles[0], [{ titre: 'Pull H&M taille M blanc', favoris: 3 }]).favoris, 3);
+});

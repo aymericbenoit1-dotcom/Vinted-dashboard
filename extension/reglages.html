@@ -1,34 +1,68 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><title>Resold · Vinted</title>
 <style>
-  body { font: 14px/1.45 system-ui, -apple-system, sans-serif; background: #0f0a0c; color: #f7eef1; margin: 0; padding: 16px; min-width: 340px; }
+  body { font: 14px/1.45 system-ui, -apple-system, sans-serif; background: #0f0a0c; color: #f7eef1; margin: 0; padding: 16px; min-width: 360px; max-width: 560px; }
   h1 { font-size: 16px; margin: 0 0 4px; } p { color: #b3a3a9; margin: 4px 0 10px; }
-  section { border: 1px solid #33252a; border-radius: 14px; padding: 12px; margin-bottom: 12px; background: #1b1316; }
-  h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #b3a3a9; margin: 0 0 8px; }
-  input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid #45323a; background: #241a1e; color: inherit; }
+  section, details { border: 1px solid #33252a; border-radius: 14px; padding: 12px; margin-bottom: 12px; background: #1b1316; }
+  h2, summary { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #b3a3a9; margin: 0 0 8px; font-weight: 700; cursor: default; }
+  summary { cursor: pointer; margin: 0; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid #45323a; background: #241a1e; color: inherit; font: inherit; }
+  textarea { font-size: 13px; }
+  label { display: block; margin: 8px 0 4px; color: #b3a3a9; font-size: 13px; }
+  .duo { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   button { margin-top: 8px; padding: 8px 14px; border-radius: 99px; border: 0; background: #ff2d78; color: #fff; font-weight: 700; cursor: pointer; }
   button.secondaire { background: #241a1e; border: 1px solid #45323a; }
-  #etat { margin-top: 6px; font-size: 13px; }
+  .ligne { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .interrupteur { display: flex; align-items: center; gap: 8px; color: #f7eef1; font-size: 14px; margin: 6px 0; }
+  .interrupteur input { width: auto; }
+  .chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+  .chiffres div { background: #241a1e; border-radius: 10px; padding: 8px; text-align: center; } .chiffres b { display: block; font-size: 18px; }
+  .ok { color: #3ccf6e; } .ko { color: #ff6b6b; } small { color: #7f7076; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; } td { padding: 4px 2px; border-top: 1px solid #33252a; vertical-align: top; }
-  code { color: #ffc2da; word-break: break-all; } small { color: #7f7076; }
+  code { color: #ffc2da; word-break: break-all; }
 </style></head>
 <body>
   <h1>Resold · Vinted</h1>
-  <p>Relie ton compte Vinted à Resold. Pour toi seul ; rien ne part ailleurs que dans ton Gist GitHub.</p>
+  <p>Ton compte Vinted relié à Resold. Pour toi seul ; rien ne part ailleurs que vers Vinted et ton Gist GitHub.</p>
+
   <section>
-    <h2>1. Lien avec Resold</h2>
+    <h2>Synchro</h2>
+    <div id="etat-synchro"></div>
+    <div class="ligne"><button id="synchroniser">Synchroniser maintenant</button></div>
+    <p id="moi"></p>
+  </section>
+
+  <section>
+    <h2>Messages aux favoris</h2>
+    <label class="interrupteur"><input type="checkbox" id="fav-actif"> Envoyer un message à chaque nouveau favori</label>
+    <label class="interrupteur"><input type="checkbox" id="fav-pause"> Pause (la file attend, rien n'est perdu)</label>
+    <div class="chiffres"><div><b id="n-attente">0</b>en attente</div><div><b id="n-envoyes">0</b>envoyés</div><div><b id="n-echecs">0</b>échecs</div></div>
+    <p id="prochain"></p>
+    <button class="secondaire" id="reessayer" hidden>Réessayer les échecs</button>
+    <label for="fav-modeles">Messages (un par ligne, choisi au hasard ; {article} = le nom de l'article)</label>
+    <textarea id="fav-modeles" rows="5"></textarea>
+    <div class="duo">
+      <div><label for="fav-min">Délai min (s)</label><input id="fav-min" type="number" min="30" step="10"></div>
+      <div><label for="fav-max">Délai max (s)</label><input id="fav-max" type="number" min="30" step="10"></div>
+      <div><label for="fav-jours">Au 1er lancement, ignorer après (jours)</label><input id="fav-jours" type="number" min="0" step="1"></div>
+    </div>
+    <button id="fav-enregistrer">Enregistrer</button> <span id="fav-ok"></span>
+    <p><small>Un seul message par personne et par article. Les nouveaux favoris sont relus jusqu'au dernier déjà vu : après une veille, rien n'est sauté, la file reprend dans l'ordre.</small></p>
+  </section>
+
+  <section>
+    <h2>Lien avec Resold</h2>
     <p>Le même code GitHub que dans Resold (droit « gist »).</p>
     <input id="jeton" type="password" placeholder="ghp_…" autocomplete="off">
     <button id="enregistrer">Enregistrer et tester</button>
     <div id="etat"></div>
   </section>
-  <section>
-    <h2>2. Découverte</h2>
-    <p><strong>Recharge d’abord tes onglets Vinted (F5)</strong>, puis navigue sur vinted.fr (tes ventes, ton dressing, tes messages, ton porte-monnaie). L’extension note les adresses internes que Vinted utilise, sans leur contenu. Envoie-moi cette liste.</p>
+
+  <details>
+    <summary>Découverte (pour le développement)</summary>
     <p id="actif"></p>
     <button class="secondaire" id="copier">Copier la liste</button> <button class="secondaire" id="vider">Vider</button>
-    <textarea id="texte-liste" readonly rows="6" style="width:100%;box-sizing:border-box;margin-top:8px;background:#241a1e;color:inherit;border:1px solid #45323a;border-radius:10px;font:11px monospace" placeholder="La liste apparaît ici."></textarea>
-    <table id="notes"></table>
-  </section>
-  <script src="reglages.js"></script>
+    <textarea id="texte-liste" readonly rows="6" style="margin-top:8px;font:11px monospace" placeholder="La liste apparaît ici."></textarea>
+  </details>
+  <script type="module" src="reglages.js"></script>
 </body></html>

@@ -6,7 +6,9 @@ import { barresGroupees, barresHorizontales, courbes } from './graphiques.js';
 import { donneesExemple, TITRES_EXEMPLE, LIBELLES_EXEMPLE } from './exemple.js';
 import { icone } from './icones.js';
 import { totalAchat, repartir, statsAchat, syntheseAchats, SOURCES, assurerAchats } from './achats.js';
-import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist } from './sync.js';
+import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist, ecrireCommandes } from './sync.js';
+import * as SYNC from './sync.js';
+import * as V from './vinted.js';
 import { TYPES_NOTIFS, planning } from './notifications.js';
 import { SERVEUR_NOTIFS } from './config.js';
 import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
@@ -173,6 +175,99 @@ const CLE_RAPPEL = 'vinted-dashboard:rappel';
 const CLE_MODIF = 'vinted-dashboard:derniere-modif';
 const lireLocal = (cle) => { try { return localStorage.getItem(cle); } catch { return null; } };
 const ecrireLocal = (cle, v) => { try { localStorage.setItem(cle, v); } catch { /* sans gravité */ } };
+
+// ---------- Vinted en direct (extension Chrome sur le PC, via le Gist) ----------
+const CLE_DIRECT = 'vinted-dashboard:direct';
+const CLE_COMMANDES = 'vinted-dashboard:commandes';
+const CLE_IGNOREES = 'vinted-dashboard:ventes-ignorees';
+let direct = (() => { try { return JSON.parse(lireLocal(CLE_DIRECT)) || null; } catch { return null; } })();
+const lireListe = (cle) => { try { return JSON.parse(lireLocal(cle)) || []; } catch { return []; } };
+
+/** Les ventes Vinted reliées sans doute possible passent en « Vendu » toutes seules. */
+function appliquerVentesVinted() {
+  if (!direct || !Array.isArray(direct.ventes) || donnees.exemple) return 0;
+  const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
+  const { reliees } = V.relierVentes(donnees.articles, direct.ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)) });
+  for (const { vente, article } of reliees) relierVente(article, vente, false);
+  if (reliees.length) {
+    sauver();
+    toast(reliees.length > 1 ? `${reliees.length} ventes Vinted ajoutées` : `Vendu sur Vinted : « ${reliees[0].article.titre} »`);
+    feuDArtifice();
+  }
+  return reliees.length;
+}
+
+function relierVente(article, vente, enregistrer = true) {
+  article.statut = 'vendu';
+  if (Number.isFinite(vente.prix)) article.prixVente = vente.prix;
+  article.dateVente = (vente.date || new Date().toISOString()).slice(0, 10);
+  article.venteVinted = vente.id;
+  article.venduA = new Date().toISOString();
+  if (enregistrer) sauver();
+}
+
+async function envoyerCommande(action, libelle) {
+  const config = configSync();
+  if (!config.jeton || !config.gistId) { toast('Active d’abord la synchro'); return; }
+  const commandes = [...lireListe(CLE_COMMANDES), { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, action, le: new Date().toISOString() }].slice(-20);
+  ecrireLocal(CLE_COMMANDES, JSON.stringify(commandes));
+  try {
+    await ecrireCommandes(config.jeton, config.gistId, commandes);
+    toast(`${libelle} : envoyé au PC (exécuté à sa prochaine synchro)`);
+  } catch (e) { toast(e.message || 'Envoi impossible'); }
+}
+
+function carteVinted(r) {
+  if (!direct) return '';
+  const ageMin = direct.maj ? Math.round((Date.now() - Date.parse(direct.maj)) / 60000) : null;
+  const pm = direct.portefeuille || {};
+  const fav = direct.favoris || {};
+  const ventes = (direct.ventes || []).filter((v) => !V.venteAnnulee(v));
+  const enCours = ventes.filter((v) => !/termin|complet/i.test(`${v.statut} ${v.etape}`));
+  const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
+  const limite = C.ajouterJoursIso(r, -30);
+  const { aRelier } = V.relierVentes(donnees.articles, ventes.filter((v) => (v.date || '').slice(0, 10) >= limite), { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)) });
+  const alerte = direct.etat === 'reconnecter' ? 'Reconnecte-toi à Vinted sur ton PC.'
+    : ageMin !== null && ageMin > 30 ? `Pas de nouvelles du PC depuis ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`} (éteint, en veille ou Chrome fermé).` : '';
+  const enVente = donnees.articles.filter((a) => a.statut === 'en_vente');
+  return `<div class="carte carte-vinted">
+    <div class="carte-tete"><h2>Vinted en direct</h2><span class="note">${ageMin === null ? '' : ageMin < 1 ? 'à l’instant' : `il y a ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}`}</span></div>
+    ${alerte ? `<p class="alerte-vinted">${alerte}</p>` : ''}
+    <div class="vinted-chiffres">
+      <div><span class="libelle">Disponible</span><strong>${euros(pm.disponible)}</strong></div>
+      <div><span class="libelle">En attente</span><strong>${euros(pm.enAttente)}</strong></div>
+      <div><span class="libelle">Ventes en cours</span><strong>${enCours.length}</strong></div>
+    </div>
+    <div class="vinted-favoris">
+      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs ? ` · ${fav.echecs} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+      <span class="vinted-actions">
+        ${fav.actif ? `<button type="button" class="secondaire petit" data-commande="${fav.pause ? 'reprendre-favoris' : 'pause-favoris'}">${fav.pause ? 'Reprendre' : 'Pause'}</button>` : '<button type="button" class="secondaire petit" data-commande="activer-favoris">Activer</button>'}
+      </span>
+    </div>
+    ${aRelier.length ? `<div class="vinted-relier"><span class="libelle">Ventes Vinted à relier (${aRelier.length})</span>
+      ${aRelier.slice(0, 5).map((v) => `<div class="ligne-relier" data-vente="${esc(v.id)}"><span><strong>${esc(v.titre)}</strong><small>${euros(v.prix)} · ${dateFr((v.date || '').slice(0, 10))}</small></span>
+        <select aria-label="Article Resold"><option value="">${enVente.length ? '— Choisir l’article —' : 'Aucun article en vente'}</option>${(() => { const proche = V.plusProche(v, enVente); return enVente.map((a) => `<option value="${esc(a.id)}" ${proche && proche.id === a.id ? 'selected' : ''}>${esc(a.titre)}</option>`).join(''); })()}</select>
+        <button type="button" class="principal petit" data-relier>Relier</button><button type="button" class="bouton-texte petit" data-ignorer>Ignorer</button></div>`).join('')}
+    </div>` : ''}
+  </div>`;
+}
+
+function brancherVinted(vue) {
+  vue.querySelectorAll('[data-commande]').forEach((b) => b.addEventListener('click', () => envoyerCommande(b.dataset.commande, b.textContent.trim())));
+  vue.querySelectorAll('.ligne-relier').forEach((l) => {
+    const vente = (direct.ventes || []).find((v) => v.id === l.dataset.vente);
+    l.querySelector('[data-relier]').addEventListener('click', () => {
+      const art = donnees.articles.find((a) => a.id === l.querySelector('select').value);
+      if (!art || !vente) { toast('Choisis d’abord l’article'); return; }
+      relierVente(art, vente);
+      toast(`« ${art.titre} » marqué vendu`);
+    });
+    l.querySelector('[data-ignorer]').addEventListener('click', () => {
+      ecrireLocal(CLE_IGNOREES, JSON.stringify([...lireListe(CLE_IGNOREES), l.dataset.vente].slice(-500)));
+      rendre();
+    });
+  });
+}
 const heuresDepuis = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity);
 
 /** Faut-il rappeler de synchroniser ou de sauvegarder ? Renvoie le rappel ou null. */
@@ -476,6 +571,7 @@ function rendreTableau() {
 
   vue.innerHTML = `
     ${carteObjectif(r)}
+    ${carteVinted(r)}
     <div class="barre-filtres">
       <div class="pilules" role="group" aria-label="Période">
         ${PERIODES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-periode="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}
@@ -578,6 +674,7 @@ function rendreTableau() {
   brancherAides(vue);
   brancherObjectif(vue);
   vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.periode; rendre(); }));
+  brancherVinted(vue);
   $('#perso-debut').addEventListener('change', (e) => { etat.perso.debut = e.target.value; rendre(); });
   $('#perso-fin').addEventListener('change', (e) => { etat.perso.fin = e.target.value; rendre(); });
   $('#ajouter-rapide').addEventListener('click', () => ouvrirArticle());
@@ -759,7 +856,7 @@ function carteArticle(a, r) {
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
       <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
-      <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}</span>
+      <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}${(() => { const x = !vendu && direct ? V.annonceDe(a, direct.annonces) : null; return x ? ` <span class="stats-vinted">❤ ${x.favoris} · 👁 ${x.vues}</span>` : ''; })()}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
         <span class="fleche">→</span>
@@ -1914,6 +2011,11 @@ async function synchroniser({ manuel = false } = {}) {
       ecrireConfigSync(config);
     }
     const distant = await lireGist(config.jeton, config.gistId);
+    if (SYNC.derniereLectureDirect && (!direct || SYNC.derniereLectureDirect.maj !== direct.maj)) {
+      direct = SYNC.derniereLectureDirect;
+      ecrireLocal(CLE_DIRECT, JSON.stringify(direct));
+      if (!appliquerVentesVinted()) rendre();
+    }
     const { donnees: fusion, changeLocal, changeDistant } = fusionner(donnees, distant);
     if (changeLocal) {
       Object.assign(donnees, fusion);

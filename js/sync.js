@@ -8,6 +8,11 @@
 
 export const TYPES = ['articles', 'achats', 'depenses'];
 export const FICHIER_GIST = 'vinted-pro.json';
+// Déposés par l'extension Chrome « Resold · Vinted » (PC) et par Resold.
+export const FICHIER_DIRECT = 'vinted-direct.json';
+export const FICHIER_COMMANDES = 'resold-commandes.json';
+/** Dernier résumé Vinted lu dans le Gist (null s'il n'y en a pas). */
+export let derniereLectureDirect = null;
 const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp', 'plan', 'urssaf'];
 
 const empreinte = (rec) => {
@@ -152,6 +157,15 @@ export async function lireGist(jeton, id) {
   const g = await api(jeton, `/gists/${id}`);
   const f = g.files && g.files[FICHIER_GIST];
   if (!f) throw new ErreurSync('Fichier de synchronisation introuvable.', 'introuvable');
+  const d = g.files[FICHIER_DIRECT];
+  derniereLectureDirect = null;
+  if (d) {
+    try {
+      let t = d.content;
+      if (d.truncated) t = await (await fetch(d.raw_url, { cache: 'no-store' })).text();
+      derniereLectureDirect = JSON.parse(t || 'null');
+    } catch { derniereLectureDirect = null; }
+  }
   let texte = f.content;
   if (f.truncated) {
     const rep = await fetch(f.raw_url, { cache: 'no-store' });
@@ -162,4 +176,9 @@ export async function lireGist(jeton, id) {
 
 export async function ecrireGist(jeton, id, contenu) {
   await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_GIST]: { content: contenu } } }) });
+}
+
+/** Dépose les commandes de la télécommande (l'extension les exécute sur le PC). */
+export async function ecrireCommandes(jeton, id, commandes) {
+  await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_COMMANDES]: { content: JSON.stringify(commandes) } } }) });
 }

@@ -885,3 +885,17 @@ svg, .graphique, #graphe-mois { -webkit-user-select: none; user-select: none; -w
 }
 .carte-chiffres.plein-ecran .carte-tete h2 { font-size: .9rem; }
 body.sans-defilement { overflow: hidden; }
+
+/* Vinted en direct (extension Chrome) */
+.carte-vinted .vinted-chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.carte-vinted .vinted-chiffres div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bordure); }
+.carte-vinted .vinted-chiffres .libelle { font-size: .64rem; }
+.carte-vinted .vinted-chiffres strong { font-family: var(--police-chiffres); font-size: 1.05rem; }
+.vinted-favoris { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: .88rem; color: var(--texte-2); flex-wrap: wrap; }
+.vinted-favoris strong { color: var(--texte); }
+.alerte-vinted { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--attention); color: var(--attention); font-size: .86rem; }
+.vinted-relier { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bordure); display: flex; flex-direction: column; gap: 10px; }
+.ligne-relier { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.ligne-relier small { display: block; color: var(--texte-3); }
+.ligne-relier select { width: 100%; }
+.stats-vinted { color: var(--accent); font-weight: 700; white-space: nowrap; }
