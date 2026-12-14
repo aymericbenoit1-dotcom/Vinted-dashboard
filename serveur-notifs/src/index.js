@@ -21,6 +21,9 @@
 // chaque synchro, avec un jeton qui ne permet rien d'autre. Sans nouvelles depuis
 // le délai (45 min par défaut), ou si le PC signale une erreur, l'iPhone reçoit
 // une alerte (une seule par panne), puis « refonctionne » au retour.
+//
+// Déploiement : Cloudflare (Workers Builds) relié au dépôt, dossier racine
+// serveur-notifs, sans commande de construction, déploiement `npx wrangler deploy`.
 import { DurableObject } from 'cloudflare:workers';
 import { envoyer, nouvellesClesVapid, b64u } from './webpush.js';
 
