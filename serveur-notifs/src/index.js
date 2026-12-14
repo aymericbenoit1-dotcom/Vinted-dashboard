@@ -158,7 +158,7 @@ export class Central extends DurableObject {
       }
       return json({ erreur: 'introuvable' }, 404);
     } catch (e) {
-      return json({ erreur: 'erreur serveur' }, 500);
+      return json({ erreur: 'erreur serveur', detail: String(e && e.message || e).slice(0, 200) }, 500);
     }
   }
 
@@ -223,8 +223,13 @@ const central = (env) => env.CENTRAL.get(env.CENTRAL.idFromName('central'));
 export default {
   async fetch(requete, env) {
     if (requete.method === 'OPTIONS') return new Response(null, { status: 204, headers: ENTETES });
-    if (new URL(requete.url).pathname === '/') return json({ service: 'Notifications de Resold', ok: true });
-    return central(env).fetch(requete);
+    if (new URL(requete.url).pathname === '/') return json({ service: 'Notifications de Resold', ok: true, version: 'veille-pc-1' });
+    try {
+      return await central(env).fetch(requete);
+    } catch (e) {
+      // Même en cas de panne, une réponse lisible par l'application (en-têtes CORS compris).
+      return json({ erreur: 'serveur indisponible', detail: String(e && e.message || e).slice(0, 200) }, 503);
+    }
   },
   async scheduled(_evenement, env, ctx) {
     ctx.waitUntil(central(env).envoyerDues().then(() => central(env).verifierVeilles()));

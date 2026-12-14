@@ -2357,12 +2357,21 @@ const ecrireConfigNotifs = (c) => ecrireLocal(CLE_NOTIFS, c ? JSON.stringify(c) 
 
 async function appelNotifs(chemin, options = {}) {
   const c = configNotifs();
-  const rep = await fetch(`${SERVEUR_NOTIFS}${chemin}`, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...(c ? { Authorization: `Bearer ${c.secret}` } : {}) },
-  });
+  let rep;
+  try {
+    rep = await fetch(`${SERVEUR_NOTIFS}${chemin}`, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...(c ? { Authorization: `Bearer ${c.secret}` } : {}) },
+    });
+  } catch {
+    throw new Error('Serveur de notifications injoignable (pas de réseau, ou serveur en panne). Réessaie dans une minute.');
+  }
   if (rep.status === 401) { ecrireConfigNotifs(null); throw new Error('Abonnement inconnu du serveur : réactive les notifications.'); }
-  if (!rep.ok) throw new Error(`Le serveur de notifications a répondu ${rep.status}.`);
+  if (!rep.ok) {
+    let detail = '';
+    try { const j = await rep.json(); detail = j && (j.detail || j.erreur) ? ` (${j.detail || j.erreur})` : ''; } catch { /* rien */ }
+    throw new Error(`Le serveur de notifications a répondu ${rep.status}${detail}.`);
+  }
   return rep.json();
 }
 
