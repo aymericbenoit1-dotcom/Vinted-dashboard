@@ -95,7 +95,8 @@ export function tresProche(vente, articles) {
 }
 
 /** Un article dont il manque l'origine ou le coût (bénéfice provisoire). */
-export const aCompleter = (a) => !!(a.origineAConfirmer || a.aCompleter || a.coutAVenir);
+// « À acheter après la vente » n'est à compléter qu'une fois vendu (il faut alors son coût).
+export const aCompleter = (a) => !!(a.origineAConfirmer || a.aCompleter || (a.coutAVenir && a.statut === 'vendu'));
 
 /** Une annonce encore en ligne (ni brouillon, ni masquée, ni fermée). */
 export const annonceActive = (x) => !x.brouillon && !x.masquee && !x.fermee;

@@ -33,6 +33,13 @@ export function assurerAchats(donnees, creerId) {
   const ids = new Set(donnees.achats.map((a) => a.id));
   for (const art of donnees.articles) {
     if (art.origine === 'perso') { delete art.achatId; continue; } // article déjà possédé : pas d'achat
+    // À acheter après la vente (Shein) : pas encore d'achat, rien à compter.
+    // Un achat vide créé par une ancienne version est détaché (puis supprimé plus bas).
+    if (art.coutAVenir) {
+      const lie = art.achatId && donnees.achats.find((a) => a.id === art.achatId);
+      if (!lie || (!n(lie.montantArticles) && !n(lie.fraisPort) && !n(lie.fraisProtection))) delete art.achatId;
+      continue;
+    }
     if (art.achatId && ids.has(art.achatId)) continue;
     const achat = {
       id: creerId(),

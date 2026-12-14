@@ -915,3 +915,5 @@ body.sans-defilement { overflow: hidden; }
 .provisoire { color: var(--attention); font-weight: 700; }
 .feuille label.ligne-commande, .ligne-commande { display: grid; grid-template-columns: 22px minmax(0, 1fr) 104px; align-items: center; gap: 10px; text-align: left; }
 .ligne-commande > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choix-origine { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choix-origine button small { text-align: center; line-height: 1.25; }

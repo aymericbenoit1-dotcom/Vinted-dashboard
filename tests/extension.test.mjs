@@ -106,5 +106,17 @@ test('Resold : annonces Vinted, vente par identifiant, port réparti', async () 
   const r = V.relierVentes(arts, [{ id: '9', titre: 'Titre modifié', articles: ['501'], statut: 'Terminée' }]);
   assert.equal(r.reliees[0].article.id, 'r2');
   assert.deepEqual(V.repartirCommande([10, 15, 5], 4.99, 1), [12, 18, 5.99]); // total 35,99 €
-  assert.ok(V.aCompleter({ coutAVenir: true }) && !V.aCompleter({}));
+  assert.ok(V.aCompleter({ coutAVenir: true, statut: 'vendu' }) && !V.aCompleter({}));
+});
+
+test('Shein acheté après la vente : aucun achat compté avant la vente', async () => {
+  const { assurerAchats } = await import('../js/achats.js');
+  const V = await import('../js/vinted.js');
+  let k = 0;
+  const d = { articles: [{ id: 'g', titre: 'Gilet rose', statut: 'en_vente', origine: 'achat', prixAchat: null, coutAVenir: true, achatId: 'vieux' }], achats: [{ id: 'vieux', montantArticles: 0, fraisPort: 0, fraisProtection: 0 }] };
+  assurerAchats(d, () => `id${k++}`);
+  assert.equal(d.achats.length, 0); // l'achat vide d'une ancienne version est retiré
+  assert.equal(d.articles[0].achatId, undefined);
+  assert.equal(V.aCompleter(d.articles[0]), false); // en vente : rien à compléter
+  assert.equal(V.aCompleter({ ...d.articles[0], statut: 'vendu' }), true); // vendu : son coût est demandé
 });

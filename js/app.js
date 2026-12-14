@@ -343,25 +343,25 @@ $('#form-origine').querySelectorAll('[data-choix]').forEach((b) => b.addEventLis
   majOrigine();
   if (b.dataset.choix !== 'achat') f.requestSubmit();
 }));
-$('#origine-plus-tard').addEventListener('click', () => {
-  const f = $('#form-origine');
-  const art = donnees.articles.find((a) => a.id === f.id.value);
-  if (!art) return;
-  // Acheté, mais pas encore (Shein après la vente) : le coût viendra.
-  art.origine = 'achat';
-  art.prixAchat = null;
-  art.coutAVenir = true;
-  delete art.origineAConfirmer; delete art.aCompleter; delete art.partGardee;
-  sauver();
-  fermerDialogue($('#dialogue-origine'));
-  toast('Noté : Resold te rappellera d’indiquer le coût');
-});
 $('#form-origine').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target;
   const art = donnees.articles.find((a) => a.id === f.id.value);
   if (!art || !f.choix.value) return;
   const nettoyer = (a) => { delete a.origineAConfirmer; delete a.aCompleter; delete a.coutAVenir; };
+  if (f.choix.value === 'apres') {
+    // Shein, acheté seulement une fois vendu : aucun achat compté pour l'instant.
+    art.origine = 'achat';
+    art.prixAchat = null;
+    art.dateAchat = null;
+    art.coutAVenir = true;
+    delete art.achatId; delete art.origineAConfirmer; delete art.aCompleter; delete art.partGardee;
+    assurerAchats(donnees, nouvelId);
+    sauver();
+    fermerDialogue($('#dialogue-origine'));
+    toast(art.statut === 'vendu' ? 'Noté : indique son coût dès que tu l’as acheté' : 'Noté : à la vente, Resold te demandera son coût Shein');
+    return;
+  }
   if (f.choix.value === 'moi' || f.choix.value === 'partage') {
     art.origine = 'perso';
     art.prixAchat = 0;
@@ -983,7 +983,7 @@ function carteArticle(a, r) {
       : `En ligne depuis ${age} jour${age > 1 ? 's' : ''}`;
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
-      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}${V.aCompleter(a) ? ' <span class="badge-completer">à compléter</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
+      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}${V.aCompleter(a) ? ' <span class="badge-completer">à compléter</span>' : a.coutAVenir ? ' <span class="badge-perso">à acheter après la vente</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}${(() => { const x = !vendu && direct ? V.annonceDe(a, direct.annonces) : null; return x ? ` <span class="stats-vinted">❤ ${x.favoris} · 👁 ${x.vues}</span>` : ''; })()}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
