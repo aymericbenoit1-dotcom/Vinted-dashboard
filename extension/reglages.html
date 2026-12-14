@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Resold · Vinted</title>
+<style>
+  body { font: 14px/1.45 system-ui, -apple-system, sans-serif; background: #0f0a0c; color: #f7eef1; margin: 0; padding: 16px; min-width: 340px; }
+  h1 { font-size: 16px; margin: 0 0 4px; } p { color: #b3a3a9; margin: 4px 0 10px; }
+  section { border: 1px solid #33252a; border-radius: 14px; padding: 12px; margin-bottom: 12px; background: #1b1316; }
+  h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #b3a3a9; margin: 0 0 8px; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid #45323a; background: #241a1e; color: inherit; }
+  button { margin-top: 8px; padding: 8px 14px; border-radius: 99px; border: 0; background: #ff2d78; color: #fff; font-weight: 700; cursor: pointer; }
+  button.secondaire { background: #241a1e; border: 1px solid #45323a; }
+  #etat { margin-top: 6px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; } td { padding: 4px 2px; border-top: 1px solid #33252a; vertical-align: top; }
+  code { color: #ffc2da; word-break: break-all; } small { color: #7f7076; }
+</style></head>
+<body>
+  <h1>Resold · Vinted</h1>
+  <p>Relie ton compte Vinted à Resold. Pour toi seul ; rien ne part ailleurs que dans ton Gist GitHub.</p>
+  <section>
+    <h2>1. Lien avec Resold</h2>
+    <p>Le même code GitHub que dans Resold (droit « gist »).</p>
+    <input id="jeton" type="password" placeholder="ghp_…" autocomplete="off">
+    <button id="enregistrer">Enregistrer et tester</button>
+    <div id="etat"></div>
+  </section>
+  <section>
+    <h2>2. Découverte</h2>
+    <p>Navigue sur vinted.fr (tes ventes, ton dressing, tes messages, ton porte-monnaie). L’extension note les adresses internes que Vinted utilise, sans leur contenu. Envoie-moi cette liste.</p>
+    <button class="secondaire" id="copier">Copier la liste</button> <button class="secondaire" id="vider">Vider</button>
+    <table id="notes"></table>
+  </section>
+  <script src="reglages.js"></script>
+</body></html>

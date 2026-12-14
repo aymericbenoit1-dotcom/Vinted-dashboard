@@ -121,6 +121,15 @@ Cloudflare › Workers & Pages › Create › Import a repository › ce dépôt
 minute sont créés au déploiement. Test en local : `npm install` puis
 `npx wrangler dev` dans `serveur-notifs/`.
 
+## Extension Chrome « Resold · Vinted » (pour soi seul)
+
+Dossier `extension/` (voir `extension/LISEZMOI.md`) : sur le Mac, Chrome ouvert,
+elle relie le compte Vinted à Resold par le même Gist (fichier
+`vinted-direct.json`). Étape 1 (en place) : lien avec le Gist et mode découverte,
+qui note les adresses internes que Vinted appelle (sans leur contenu). Étapes
+suivantes : lecture des ventes et annonces, télécommande depuis le téléphone,
+messages aux favoris avec plafonds.
+
 ## Widget iPhone (Scriptable)
 
 `widgets/vinted-pro-widget.js` : widget pour l'application gratuite
