@@ -899,3 +899,5 @@ body.sans-defilement { overflow: hidden; }
 .ligne-relier small { display: block; color: var(--texte-3); }
 .ligne-relier select { width: 100%; }
 .stats-vinted { color: var(--accent); font-weight: 700; white-space: nowrap; }
+.actions-relier { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.actions-relier .principal { flex: 1; }

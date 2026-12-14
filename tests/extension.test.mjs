@@ -59,3 +59,21 @@ test('Resold : relier les ventes Vinted aux articles', async () => {
   assert.deepEqual(r.aRelier.map((v) => v.id), ['3']);
   assert.equal(V.annonceDe(articles[0], [{ titre: 'Pull H&M taille M blanc', favoris: 3 }]).favoris, 3);
 });
+
+test('Resold : anciennes ventes et ventes déjà notées à la main', async () => {
+  const V = await import('../js/vinted.js');
+  const articles = [
+    { id: 'v', statut: 'vendu', titre: 'Lot Lego', prixVente: 30, dateVente: '2026-12-02' },
+    { id: 'w', statut: 'vendu', titre: 'Livre', prixVente: 8, dateVente: '2026-12-03' },
+    { id: 'e', statut: 'en_vente', titre: 'Pull', dateMiseEnLigne: '2026-12-01' },
+  ];
+  const ventes = [
+    { id: '1', titre: 'Lot de Lego Duplo', prix: 30, date: '2026-12-02T10:00:00Z', statut: 'Terminée' }, // même prix, même jour
+    { id: '2', titre: 'Livre', prix: 9, date: '2026-12-03T10:00:00Z', statut: 'Terminée' }, // même titre
+    { id: '3', titre: 'Mangas', prix: 52, date: '2026-11-25T10:00:00Z', statut: 'Terminée' }, // avant Resold
+    { id: '4', titre: 'Jupe', prix: 10, date: '2026-12-10T10:00:00Z', statut: 'Terminée' },
+  ];
+  const r = V.relierVentes(articles, ventes, { depuis: V.debutResold(articles) });
+  assert.deepEqual(r.dejaVendues.map((x) => `${x.vente.id}>${x.article.id}`), ['1>v', '2>w']);
+  assert.deepEqual(r.aRelier.map((v) => v.id), ['4']);
+});
