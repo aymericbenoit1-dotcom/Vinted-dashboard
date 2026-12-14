@@ -1053,6 +1053,7 @@ function carteArticle(a, r) {
       <span class="sous">${quand}</span>
       <span class="actions-carte">
         <button type="button" class="icone-seule" data-action="supprimer" aria-label="Supprimer ${esc(a.titre)}" title="Supprimer">${icone('poubelle')}</button>
+        ${a.coutAVenir || V.aCompleter(a) ? `<button type="button" class="secondaire petit" data-action="origine" title="D’où vient-il ?">${a.coutAVenir ? (a.coutPrevu ? 'Coût Shein' : 'Prix Shein ?') : 'Compléter'}</button>` : ''}
         ${C.aBaisser(a, r) ? `<button type="button" class="secondaire petit" data-action="baisser" title="Baisser le prix de 10 %">−10 %</button>` : ''}
         ${!vendu ? `<button type="button" class="principal petit" data-action="vendu">${icone('etiquette')}Vendu</button>` : ''}
       </span>
@@ -1153,6 +1154,7 @@ function rendreArticles() {
     if (b.dataset.action === 'vendu') ouvrirVente(art);
     else if (b.dataset.action === 'supprimer') supprimerArticle(art);
     else if (b.dataset.action === 'baisser') baisserPrix(art);
+    else if (b.dataset.action === 'origine') ouvrirOrigine(art);
     else ouvrirArticle(art);
   }));
 }
