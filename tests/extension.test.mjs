@@ -127,3 +127,19 @@ test('extension : prix réellement payé dans le détail de la commande', async 
   assert.deepEqual(d, { articles: ['501'], prix: 30 });
   assert.deepEqual(L.detailVente({}), { articles: [], prix: null });
 });
+
+test('Resold : pas de mauvais article vendu, annonces supprimées', async () => {
+  const V = await import('../js/vinted.js');
+  const arts = [
+    { id: 'sup', statut: 'en_vente', titre: 'Pull beige col montant', annonceVinted: '700' }, // supprimé sur Vinted
+    { id: 'ok', statut: 'en_vente', titre: 'Robe', annonceVinted: '701' },
+  ];
+  // Vente d'une autre annonce (702) au titre ressemblant : ne doit PAS toucher « sup ».
+  const r = V.relierVentes(arts, [{ id: '9', titre: 'Pull beige col montant', articles: ['702'], statut: 'Terminée' }]);
+  assert.equal(r.reliees.length, 0);
+  assert.deepEqual(r.aRelier.map((v) => v.id), ['9']);
+  // Annonce 700 absente du dressing, sans vente : supprimée sur Vinted.
+  const s = V.annoncesSupprimees(arts, [{ id: '701', titre: 'Robe' }], []);
+  assert.deepEqual(s.map((a) => a.id), ['sup']);
+  assert.deepEqual(V.annoncesSupprimees(arts, [], []), []); // dressing non lu : rien
+});

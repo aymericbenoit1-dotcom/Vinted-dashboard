@@ -208,6 +208,19 @@ function appliquerVentesVinted() {
   }
   if (defaites) { sauver(); toast(defaites > 1 ? `${defaites} ventes annulées sur Vinted` : 'Une vente a été annulée sur Vinted'); }
   importerAnnonces();
+  // Annonce supprimée sur Vinted (sans vente) : l'article passe en « Retiré », il ne compte plus en vente.
+  // Attendu à deux synchros de suite, pour ne rien retirer sur une lecture incomplète.
+  const disparues = V.annoncesSupprimees(donnees.articles, direct.annonces, direct.ventes);
+  const vuesAvant = new Set(lireListe('vinted-dashboard:disparues'));
+  ecrireLocal('vinted-dashboard:disparues', JSON.stringify(disparues.map((a) => a.id)));
+  let retires = 0;
+  for (const a of disparues) {
+    if (!vuesAvant.has(a.id)) continue;
+    a.statut = 'retire';
+    journaliser(`Annonce supprimée sur Vinted : « ${a.titre} » passe en retiré`);
+    retires += 1;
+  }
+  if (retires) { sauver(); toast(retires > 1 ? `${retires} annonces supprimées sur Vinted : retirées` : 'Une annonce supprimée sur Vinted : retirée'); }
   let corriges = 0;
   for (const v of direct.ventes) {
     const a = Number.isFinite(v.prix) && donnees.articles.find((x) => x.venteVinted === v.id && x.statut === 'vendu');

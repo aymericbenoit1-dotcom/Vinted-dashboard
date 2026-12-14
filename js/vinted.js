@@ -35,16 +35,20 @@ export function relierVentes(articles, ventes, { dejaReliees = new Set(), ignore
       const parId = articles.find((a) => a.annonceVinted && ids.includes(String(a.annonceVinted)) && !pris.has(a.id) && (a.statut === 'en_vente' || (a.statut === 'vendu' && !a.venteVinted)));
       if (parId) { (parId.statut === 'vendu' ? dejaVendues : reliees).push({ vente: v, article: parId }); pris.add(parId.id); continue; }
     }
+    // L'annonce exacte est connue mais ne correspond à aucun article relié : on ne
+    // devine pas par le titre (risque de marquer vendu le mauvais article), sauf un
+    // article sans annonce Vinted connue au titre identique.
+    const devinerParTitre = (a) => !ids.length || !a.annonceVinted;
     const t = normaliserTitre(v.titre);
     const jour = (v.date || '').slice(0, 10);
     const deja = vendus.find((a) => !pris.has(a.id) && ((t && titresDe(a).includes(t)) || (Number.isFinite(v.prix) && a.prixVente === v.prix && a.dateVente === jour)));
     if (deja) { dejaVendues.push({ vente: v, article: deja }); pris.add(deja.id); continue; }
     // Les ventes d'avant tes débuts dans Resold ne sont pas à relier.
     if (depuis && jour && jour < depuis) continue;
-    const candidats = enVente.filter((a) => !pris.has(a.id) && titresDe(a).includes(t));
+    const candidats = enVente.filter((a) => !pris.has(a.id) && devinerParTitre(a) && titresDe(a).includes(t));
     let choisi = t && candidats.length === 1 ? candidats[0] : null;
-    // Sinon, le titre le plus ressemblant, s'il est seul et assez proche.
-    if (!choisi && t) choisi = tresProche(v, enVente.filter((a) => !pris.has(a.id)));
+    // Sinon, le titre le plus ressemblant (seulement sans identifiant d'annonce).
+    if (!choisi && t && !ids.length) choisi = tresProche(v, enVente.filter((a) => !pris.has(a.id) && !a.annonceVinted));
     if (choisi) { reliees.push({ vente: v, article: choisi }); pris.add(choisi.id); } else aRelier.push(v);
   }
   return { reliees, aRelier, dejaVendues };
@@ -142,4 +146,15 @@ export function repartirCommande(prix, port = 0, protection = 0) {
   const ecart = Math.round((total + frais - couts.reduce((s, c) => s + c, 0)) * 100) / 100;
   couts[couts.length - 1] = Math.round((couts[couts.length - 1] + ecart) * 100) / 100;
   return couts;
+}
+
+/**
+ * Articles en vente dont l'annonce Vinted a disparu de ton dressing sans vente :
+ * annonce supprimée sur Vinted. Seulement si le dressing a bien été lu.
+ */
+export function annoncesSupprimees(articles, annonces, ventes) {
+  if (!Array.isArray(annonces) || !annonces.length) return [];
+  const presentes = new Set(annonces.map((x) => String(x.id)));
+  const vendues = new Set((ventes || []).flatMap((v) => (v.articles || []).map(String)));
+  return articles.filter((a) => a.statut === 'en_vente' && a.annonceVinted && !presentes.has(String(a.annonceVinted)) && !vendues.has(String(a.annonceVinted)));
 }

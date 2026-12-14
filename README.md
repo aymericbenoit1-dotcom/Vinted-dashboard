@@ -148,7 +148,7 @@ Pause/Reprendre), chaque vente Vinted entre toute seule dans Resold : reliée à
 en vente de même titre (ou au titre nettement ressemblant), rattachée à une
 vente déjà notée à la main (même titre, ou même prix le même jour), sinon créée
 comme article vendu « à compléter » (coût d'achat) ; une vente annulée sur Vinted
-est défaite ; les ventes d'avant le premier article de Resold sont ignorées, favoris et vues sur les cartes d'articles.
+est défaite ; les ventes d'avant le premier article de Resold sont ignorées ; quand Vinted donne l'annonce exacte d'une vente, Resold ne devine jamais par le titre ; une annonce supprimée sur Vinted (absente du dressing deux synchros de suite, sans vente) passe en « retiré » ; chaque changement est noté dans Bénéfice › Voir le détail, favoris et vues sur les cartes d'articles.
 
 ## Widget iPhone (Scriptable)
 
