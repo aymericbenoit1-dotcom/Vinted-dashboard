@@ -86,14 +86,50 @@ async function ongletVinted() {
   return onglets.find((t) => /^https:\/\/www\.vinted\.fr/.test(t.url || '')) || onglets[0] || null;
 }
 
-async function vinted(url, methode = 'GET', corps) {
-  const onglet = await ongletVinted();
-  if (!onglet) { const e = new Error('Aucun onglet Vinted ouvert dans Chrome.'); e.code = 'onglet'; throw e; }
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/** L'onglet Vinted répond-il ? */
+async function repond(id) {
+  try { const r = await chrome.tabs.sendMessage(id, { type: 'ping' }); return !!(r && r.ok); } catch { return false; }
+}
+
+/**
+ * Un onglet Vinted prêt : Chrome ne doit pas le mettre en veille (économiseur
+ * de mémoire), et s'il ne répond plus (onglet figé, extension mise à jour, PC
+ * qui sort de veille), on le recharge tout seul et on attend qu'il réponde.
+ */
+async function ongletPret() {
+  let onglet = await ongletVinted();
+  if (!onglet) {
+    const { ouvrirOnglet = true } = await lire('ouvrirOnglet');
+    if (!ouvrirOnglet) { const e = new Error('Aucun onglet Vinted ouvert dans Chrome.'); e.code = 'onglet'; throw e; }
+    // Aucun onglet : on en ouvre un, en arrière-plan, épinglé (aucune action sur le compte).
+    onglet = await chrome.tabs.create({ url: 'https://www.vinted.fr/', active: false, pinned: true });
+  }
+  try { if (onglet.autoDiscardable !== false) await chrome.tabs.update(onglet.id, { autoDiscardable: false }); } catch { /* rien */ }
+  if (!onglet.discarded && onglet.status === 'complete' && await repond(onglet.id)) return onglet;
+  await chrome.tabs.reload(onglet.id);
+  for (let i = 0; i < 40; i++) {
+    await pause(500);
+    if (await repond(onglet.id)) { await pause(1500); return onglet; } // le temps que la page charge sa session
+  }
+  const e = new Error('L’onglet Vinted ne répond pas : recharge-le (F5).'); e.code = 'onglet'; throw e;
+}
+
+async function vinted(url, methode = 'GET', corps, deuxiemeEssai = false) {
+  const onglet = await ongletPret();
   let r;
   try {
     r = await chrome.tabs.sendMessage(onglet.id, { type: 'appel', url, methode, corps });
   } catch {
+    if (!deuxiemeEssai) { await chrome.tabs.reload(onglet.id); await pause(4000); return vinted(url, methode, corps, true); }
     const e = new Error('Recharge ton onglet Vinted (F5).'); e.code = 'onglet'; throw e;
+  }
+  // Refus (401/403) : souvent des en-têtes périmés ; on recharge la page une fois avant de conclure.
+  if (r && (r.statut === 401 || r.statut === 403) && !deuxiemeEssai) {
+    await chrome.tabs.reload(onglet.id);
+    await pause(5000);
+    return vinted(url, methode, corps, true);
   }
   if (!r || !r.ok) {
     const e = new Error(r && r.statut === 401 ? 'Connexion Vinted expirée : reconnecte-toi sur vinted.fr.' : `Vinted a répondu ${r ? r.statut || r.erreur : 'rien'}.`);

@@ -36,6 +36,11 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   de plus de 7 jours (réglable) sont notés comme vus, sans message.
 - **Télécommande** : Resold dépose `resold-commandes.json` (pause, reprise,
   activation des messages) ; l'extension l'exécute à sa synchro.
+- **Onglet Vinted toujours prêt** (0.6) : Chrome ne peut plus le mettre en veille
+  (économiseur de mémoire) ; s'il ne répond plus (onglet figé, extension mise à
+  jour, sortie de veille du PC) ou si Vinted refuse un appel (en-têtes périmés),
+  l'extension recharge l'onglet et réessaie. Sans onglet Vinted, elle en ouvre un,
+  épinglé, en arrière-plan.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 
