@@ -183,6 +183,39 @@
     </form>
   </dialog>
 
+  <dialog id="dialogue-origine" class="feuille petite" aria-labelledby="origine-titre">
+    <form id="form-origine" class="feuille-form">
+      <header class="feuille-tete">
+        <button type="button" class="bouton-texte" data-fermer>Plus tard</button>
+        <h2>D’où vient-il ?</h2>
+        <button type="submit" class="principal petit">OK</button>
+      </header>
+      <div class="feuille-corps">
+        <input type="hidden" name="id"><input type="hidden" name="choix">
+        <div class="vente-article"><span><strong id="origine-titre"></strong><span id="origine-sous"></span></span></div>
+        <div class="choix-origine">
+          <button type="button" data-choix="moi"><strong>À moi</strong><small>sans coût</small></button>
+          <button type="button" data-choix="partage"><strong>Partagé</strong><small>50/50 avec ta copine</small></button>
+          <button type="button" data-choix="achat"><strong>Acheté</strong><small>prix et port</small></button>
+        </div>
+        <section class="bloc" id="origine-achat" hidden>
+          <div class="duo">
+            <label>Prix de l’article<span class="champ-euro"><input name="prix" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Acheté le<input name="date" type="date"></label>
+          </div>
+          <div class="duo">
+            <label>Port de la commande<span class="champ-euro"><input name="port" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Protection<span class="champ-euro"><input name="protection" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+          </div>
+          <label>Acheté sur<input name="source" value="Shein" autocomplete="off"></label>
+          <div><span class="etiquette-champ">Même commande (le port est réparti entre eux)</span><div id="origine-commande" class="origine-commande"></div></div>
+          <button type="submit" class="principal">Enregistrer l’achat</button>
+          <button type="button" class="secondaire" id="origine-plus-tard">Acheté, mais je n’ai pas encore le prix</button>
+        </section>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dialogue-vente" class="feuille petite">
     <form id="form-vente" class="feuille-form">
       <header class="feuille-tete">

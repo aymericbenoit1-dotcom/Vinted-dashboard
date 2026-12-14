@@ -158,6 +158,20 @@ async function synchroniser() {
       return { liste: (d.my_orders || []).map(L.venteDepuis), pages: d.pagination && d.pagination.total_pages };
     }, 6));
 
+    // L'annonce exacte de chaque vente (détail de la commande), lue une seule fois par vente.
+    const { ventesArticles = {} } = await lire('ventesArticles');
+    let detailsLus = 0;
+    for (const v of ventes) {
+      if (ventesArticles[v.id] || !v.commande || detailsLus >= 15) continue;
+      try {
+        const d = await vinted(`https://api.vinted.fr/escrow-orders/api/v2/escrow-orders/${v.commande}`);
+        ventesArticles[v.id] = ((d.escrow_order && d.escrow_order.items) || []).map((i) => String(i.item_id));
+        detailsLus += 1;
+      } catch (e) { if (e.code === 'session' || e.code === 'onglet') throw e; }
+    }
+    for (const v of ventes) v.articles = ventesArticles[v.id] || [];
+    await ecrire({ ventesArticles });
+
     // Dressing (il faut ton identifiant : ouvre ton profil une fois)
     let annonces = [];
     if (moi) {

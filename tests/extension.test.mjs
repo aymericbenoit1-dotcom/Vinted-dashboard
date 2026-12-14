@@ -85,3 +85,26 @@ test('Resold : titre ressemblant relié, sinon rien', async () => {
   assert.equal(V.tresProche({ titre: 'Pull beige col montant' }, arts).id, 'p');
   assert.equal(V.tresProche({ titre: 'Pull oversize marron chaud' }, arts).id, 'q');
 });
+
+test('Resold : annonces Vinted, vente par identifiant, port réparti', async () => {
+  const V = await import('../js/vinted.js');
+  const arts = [
+    { id: 'r1', statut: 'en_vente', titre: 'Robe satin', prixAffiche: 30 },
+    { id: 'r2', statut: 'en_vente', titre: 'Top', annonceVinted: '501', prixAffiche: 15 },
+  ];
+  const annonces = [
+    { id: '500', titre: 'Robe Satin', prix: 30 },
+    { id: '501', titre: 'Top court noir', prix: 12 }, // déjà relié, prix baissé sur Vinted
+    { id: '502', titre: 'Jean', prix: 20 },
+    { id: '503', titre: 'Brouillon', prix: 5, brouillon: true },
+  ];
+  const c = V.comparerAnnonces(arts, annonces);
+  assert.deepEqual(c.liees.map((x) => `${x.annonce.id}>${x.article.id}`), ['500>r1']);
+  assert.deepEqual(c.nouvelles.map((x) => x.id), ['502']);
+  assert.deepEqual(c.prix.map((x) => `${x.article.id}=${x.prix}`), ['r2=12']);
+  // La vente porte l'identifiant de l'annonce : reliée même si le titre a changé.
+  const r = V.relierVentes(arts, [{ id: '9', titre: 'Titre modifié', articles: ['501'], statut: 'Terminée' }]);
+  assert.equal(r.reliees[0].article.id, 'r2');
+  assert.deepEqual(V.repartirCommande([10, 15, 5], 4.99, 1), [12, 18, 5.99]); // total 35,99 €
+  assert.ok(V.aCompleter({ coutAVenir: true }) && !V.aCompleter({}));
+});

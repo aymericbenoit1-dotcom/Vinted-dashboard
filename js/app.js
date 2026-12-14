@@ -180,6 +180,7 @@ const ecrireLocal = (cle, v) => { try { localStorage.setItem(cle, v); } catch { 
 const CLE_DIRECT = 'vinted-dashboard:direct';
 const CLE_COMMANDES = 'vinted-dashboard:commandes';
 const CLE_IGNOREES = 'vinted-dashboard:ventes-ignorees';
+const CLE_ANNONCES_IGNOREES = 'vinted-dashboard:annonces-ignorees';
 let direct = (() => { try { return JSON.parse(lireLocal(CLE_DIRECT)) || null; } catch { return null; } })();
 const lireListe = (cle) => { try { return JSON.parse(lireLocal(cle)) || []; } catch { return []; } };
 
@@ -196,6 +197,7 @@ function appliquerVentesVinted() {
     else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; }
   }
   if (defaites) { sauver(); toast(defaites > 1 ? `${defaites} ventes annulées sur Vinted` : 'Une vente a été annulée sur Vinted'); }
+  importerAnnonces();
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
   const { reliees, dejaVendues, aRelier } = V.relierVentes(donnees.articles, direct.ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)), depuis: V.debutResold(donnees.articles) });
   for (const { vente, article } of reliees) relierVente(article, vente, false);
@@ -218,8 +220,27 @@ function ajouterVenteVinted(vente) {
   donnees.articles.push({
     id: nouvelId(), titre: vente.titre || 'Article Vinted', origine: 'perso', prixAchat: 0, prixAffiche: vente.prix,
     dateMiseEnLigne: jour, statut: 'vendu', prixVente: vente.prix, dateVente: jour,
-    venteVinted: vente.id, venteAuto: true, aCompleter: true, venduA: new Date().toISOString(), creeA: new Date().toISOString(),
+    venteVinted: vente.id, annonceVinted: (vente.articles || [])[0] || undefined, venteAuto: true, origineAConfirmer: true,
+    venduA: new Date().toISOString(), creeA: new Date().toISOString(),
   });
+}
+
+/** Tes annonces Vinted entrent dans Resold dès leur mise en ligne (origine à confirmer). */
+function importerAnnonces() {
+  if (!direct || !Array.isArray(direct.annonces) || !direct.annonces.length) return 0;
+  const { liees, nouvelles, prix } = V.comparerAnnonces(donnees.articles, direct.annonces, { ignorees: new Set(lireListe(CLE_ANNONCES_IGNOREES)) });
+  for (const { annonce, article } of liees) article.annonceVinted = annonce.id;
+  for (const { article, prix: p } of prix) article.prixAffiche = p;
+  for (const x of nouvelles) {
+    donnees.articles.push({
+      id: nouvelId(), titre: x.titre || 'Annonce Vinted', marque: x.marque || '', taille: x.taille || '', categorie: '',
+      origine: 'perso', prixAchat: 0, prixAffiche: x.prix, dateMiseEnLigne: ref(), statut: 'en_vente', prixVente: null, dateVente: null,
+      annonceVinted: x.id, annonceAuto: true, origineAConfirmer: true, creeA: new Date().toISOString(),
+    });
+  }
+  if (liees.length || prix.length || nouvelles.length) sauver();
+  if (nouvelles.length) toast(nouvelles.length > 1 ? `${nouvelles.length} annonces Vinted ajoutées : dis d’où elles viennent` : `Nouvelle annonce : « ${nouvelles[0].titre} »`);
+  return nouvelles.length;
 }
 
 function relierVente(article, vente, enregistrer = true) {
@@ -250,7 +271,9 @@ function carteVinted(r) {
   const ventes = (direct.ventes || []).filter((v) => !V.venteAnnulee(v));
   const enCours = ventes.filter((v) => !/termin|complet/i.test(`${v.statut} ${v.etape}`));
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
-  const aCompleter = donnees.articles.filter((a) => a.aCompleter && a.statut === 'vendu').sort((x, y) => (y.dateVente || '').localeCompare(x.dateVente || ''));
+  const aCompleter = donnees.articles.filter((a) => V.aCompleter(a) && a.statut !== 'retire')
+    .sort((x, y) => (x.statut === 'vendu' ? 0 : 1) - (y.statut === 'vendu' ? 0 : 1) || (y.dateVente || y.dateMiseEnLigne || '').localeCompare(x.dateVente || x.dateMiseEnLigne || ''));
+  const nbVendusACompleter = aCompleter.filter((a) => a.statut === 'vendu').length;
   const alerte = direct.etat === 'reconnecter' ? 'Reconnecte-toi à Vinted sur ton PC.'
     : ageMin !== null && ageMin > 30 ? `Pas de nouvelles du PC depuis ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`} (éteint, en veille ou Chrome fermé).` : '';
   return `<div class="carte carte-vinted">
@@ -267,17 +290,110 @@ function carteVinted(r) {
         ${fav.actif ? `<button type="button" class="secondaire petit" data-commande="${fav.pause ? 'reprendre-favoris' : 'pause-favoris'}">${fav.pause ? 'Reprendre' : 'Pause'}</button>` : '<button type="button" class="secondaire petit" data-commande="activer-favoris">Activer</button>'}
       </span>
     </div>
-    ${aCompleter.length ? `<div class="vinted-relier"><span class="libelle">Ventes ajoutées automatiquement · à compléter (${aCompleter.length})</span>
-      <p class="note">Resold n’a pas retrouvé ces articles : il les a créés tout seuls comme vendus, sans coût d’achat. Touche-en un pour indiquer ce qu’il t’a coûté (ou « Partagé ») ; s’il doublonne un article existant, supprime-le.</p>
-      ${aCompleter.slice(0, 6).map((a) => `<button type="button" class="ligne-completer" data-ouvrir="${esc(a.id)}"><span><strong>${esc(a.titre)}</strong><small>${euros(a.prixVente)} · ${dateFr(a.dateVente)}</small></span><span class="fort">Compléter ›</span></button>`).join('')}
+    ${aCompleter.length ? `<div class="vinted-relier"><span class="libelle">À compléter (${aCompleter.length})${nbVendusACompleter ? ` · dont ${nbVendusACompleter} vendu${nbVendusACompleter > 1 ? 's' : ''}` : ''}</span>
+      <p class="note">Arrivés tout seuls depuis Vinted : dis d’où vient chaque article (à toi, partagé, ou acheté et combien). Tant que ce n’est pas fait, le bénéfice est provisoire.</p>
+      ${aCompleter.slice(0, 8).map((a) => `<button type="button" class="ligne-completer" data-origine-article="${esc(a.id)}"><span><strong>${esc(a.titre)}</strong><small>${a.statut === 'vendu' ? `Vendu ${euros(a.prixVente)} · ${dateFr(a.dateVente)}` : `En vente ${euros(a.prixAffiche)}`}${a.coutAVenir ? ' · coût d’achat à venir' : ''}</small></span><span class="fort">Compléter ›</span></button>`).join('')}
+      ${aCompleter.length > 8 ? `<p class="note">… et ${aCompleter.length - 8} autres (Articles, badge « à compléter »).</p>` : ''}
+      ${aCompleter.filter((a) => a.origineAConfirmer).length > 1 ? '<button type="button" class="bouton-texte petit" id="tout-a-moi">Tout est à moi (sauf les achats à indiquer ensuite)</button>' : ''}
     </div>` : ''}
   </div>`;
 }
 
 function brancherVinted(vue) {
   vue.querySelectorAll('[data-commande]').forEach((b) => b.addEventListener('click', () => envoyerCommande(b.dataset.commande, b.textContent.trim())));
-  vue.querySelectorAll('[data-ouvrir]').forEach((b) => b.addEventListener('click', () => ouvrirArticle(donnees.articles.find((a) => a.id === b.dataset.ouvrir))));
+  vue.querySelectorAll('[data-origine-article]').forEach((b) => b.addEventListener('click', () => ouvrirOrigine(donnees.articles.find((a) => a.id === b.dataset.origineArticle))));
+  const tout = vue.querySelector('#tout-a-moi');
+  if (tout) tout.addEventListener('click', () => {
+    const liste = donnees.articles.filter((a) => a.origineAConfirmer);
+    if (!confirm(`Marquer ${liste.length} articles comme « à moi » ? Tu pourras changer chacun ensuite.`)) return;
+    for (const a of liste) { a.origine = 'perso'; delete a.partGardee; delete a.origineAConfirmer; delete a.aCompleter; }
+    sauver();
+    toast('C’est noté');
+  });
 }
+
+// ---------- « D'où vient cet article ? » (à moi, partagé, acheté) ----------
+function ouvrirOrigine(art) {
+  if (!art) return;
+  const dlg = $('#dialogue-origine');
+  const f = $('#form-origine');
+  f.reset();
+  f.id.value = art.id;
+  f.choix.value = '';
+  $('#origine-titre').textContent = art.titre;
+  $('#origine-sous').textContent = art.statut === 'vendu' ? `Vendu ${euros(art.prixVente)} le ${dateFr(art.dateVente)}` : `En vente à ${euros(art.prixAffiche)}`;
+  f.date.value = ref();
+  f.prix.value = Number.isFinite(art.prixAchat) && art.prixAchat > 0 ? art.prixAchat : '';
+  // Les autres articles qui pourraient être de la même commande (achats sans coût connu).
+  const autres = donnees.articles.filter((a) => a.id !== art.id && a.statut !== 'retire' && (a.origineAConfirmer || a.aCompleter || a.coutAVenir)).slice(0, 15);
+  $('#origine-commande').innerHTML = autres.length ? autres.map((a) => `<label class="ligne-commande"><input type="checkbox" value="${esc(a.id)}"><span>${esc(a.titre)}</span><span class="champ-euro"><input type="number" step="0.01" min="0" inputmode="decimal" placeholder="prix" data-prix-de="${esc(a.id)}" disabled></span></label>`).join('') : '<p class="note">Aucun autre article en attente.</p>';
+  $('#origine-commande').querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () => { const p = $(`[data-prix-de="${c.value}"]`); p.disabled = !c.checked; if (c.checked) p.focus(); }));
+  majOrigine();
+  dlg.showModal();
+}
+
+function majOrigine() {
+  const f = $('#form-origine');
+  f.querySelectorAll('[data-choix]').forEach((b) => b.classList.toggle('actif', b.dataset.choix === f.choix.value));
+  $('#origine-achat').hidden = f.choix.value !== 'achat';
+}
+$('#form-origine').querySelectorAll('[data-choix]').forEach((b) => b.addEventListener('click', () => {
+  const f = $('#form-origine');
+  f.choix.value = b.dataset.choix;
+  majOrigine();
+  if (b.dataset.choix !== 'achat') f.requestSubmit();
+}));
+$('#origine-plus-tard').addEventListener('click', () => {
+  const f = $('#form-origine');
+  const art = donnees.articles.find((a) => a.id === f.id.value);
+  if (!art) return;
+  // Acheté, mais pas encore (Shein après la vente) : le coût viendra.
+  art.origine = 'achat';
+  art.prixAchat = null;
+  art.coutAVenir = true;
+  delete art.origineAConfirmer; delete art.aCompleter; delete art.partGardee;
+  sauver();
+  fermerDialogue($('#dialogue-origine'));
+  toast('Noté : Resold te rappellera d’indiquer le coût');
+});
+$('#form-origine').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const art = donnees.articles.find((a) => a.id === f.id.value);
+  if (!art || !f.choix.value) return;
+  const nettoyer = (a) => { delete a.origineAConfirmer; delete a.aCompleter; delete a.coutAVenir; };
+  if (f.choix.value === 'moi' || f.choix.value === 'partage') {
+    art.origine = 'perso';
+    art.prixAchat = 0;
+    if (f.choix.value === 'partage') art.partGardee = 50; else delete art.partGardee;
+    nettoyer(art);
+  } else {
+    // Acheté : une commande (cet article, et d'autres cochés), port et protection répartis au prorata.
+    const lignes = [{ art, prix: Number(f.prix.value) }];
+    $('#origine-commande').querySelectorAll('input[type=checkbox]:checked').forEach((c) => {
+      const a = donnees.articles.find((x) => x.id === c.value);
+      const p = Number($(`[data-prix-de="${c.value}"]`).value);
+      if (a) lignes.push({ art: a, prix: p });
+    });
+    if (lignes.some((l) => !(l.prix > 0))) { toast('Indique le prix de chaque article de la commande'); return; }
+    const port = Number(f.port.value) || 0;
+    const protection = Number(f.protection.value) || 0;
+    const couts = V.repartirCommande(lignes.map((l) => l.prix), port, protection);
+    const achat = { id: nouvelId(), date: f.date.value || ref(), source: f.source.value || 'Shein', vendeur: '', notes: '', montantArticles: Math.round(lignes.reduce((s, l) => s + l.prix, 0) * 100) / 100, fraisPort: port, fraisProtection: protection };
+    donnees.achats.push(achat);
+    lignes.forEach((l, i) => {
+      l.art.origine = 'achat';
+      l.art.achatId = achat.id;
+      l.art.prixAchat = couts[i];
+      l.art.dateAchat = achat.date;
+      delete l.art.partGardee;
+      nettoyer(l.art);
+    });
+  }
+  sauver();
+  fermerDialogue($('#dialogue-origine'));
+  toast('C’est noté');
+});
 const heuresDepuis = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity);
 
 /** Faut-il rappeler de synchroniser ou de sauvegarder ? Renvoie le rappel ou null. */
@@ -547,6 +663,7 @@ function rendreTableau() {
   const nbEnLigne = donnees.articles.filter((a) => C.dansPeriode(a.dateMiseEnLigne, periode)).length;
   const nbAchetes = donnees.articles.filter((a) => C.dansPeriode(a.dateAchat, periode)).length;
   const nbJours = C.joursDePeriode(donnees.articles, donnees.depenses, periode, r);
+  const nbProvisoires = donnees.articles.filter((a) => a.statut === 'vendu' && V.aCompleter(a) && C.dansPeriode(a.dateVente, periode)).length;
 
   let mois = C.moisDePeriode(donnees.articles, donnees.depenses, periode, r);
   if (mois.length < 3) {
@@ -564,6 +681,7 @@ function rendreTableau() {
 
   // Bénéfice : la grande carte.
   const lignesBenef = [
+    nbProvisoires ? `<div class="kpi-sous provisoire">Provisoire · ${pluriel(nbProvisoires, 'vente')} à compléter (coût ou origine)</div>` : '',
     `<div class="kpi-sous ca-benef">Chiffre d’affaires <strong>${euros(k.ca)}</strong> · ${pluriel(k.nbVentes, 'vente')}</div>`,
     `<div class="kpi-sous">Moyenne <span class="fort">${euros(k.beneficeNet / nbJours)}</span> par jour${nbJours > 1 ? ` sur ${nbJours} jours` : ''}</div>`,
     `<div class="kpi-sous">Marge <span class="fort">${pct(k.tauxBeneficeNet)}</span></div>`,
@@ -865,7 +983,7 @@ function carteArticle(a, r) {
       : `En ligne depuis ${age} jour${age > 1 ? 's' : ''}`;
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
-      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
+      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}${V.aCompleter(a) ? ' <span class="badge-completer">à compléter</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}${(() => { const x = !vendu && direct ? V.annonceDe(a, direct.annonces) : null; return x ? ` <span class="stats-vinted">❤ ${x.favoris} · 👁 ${x.vues}</span>` : ''; })()}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
@@ -986,6 +1104,8 @@ function supprimerArticle(art) {
   if (!art || !confirm(`Supprimer « ${art.titre} » ? Il disparaîtra aussi des statistiques (achat et vente compris).`)) return false;
   donnees.articles = donnees.articles.filter((a) => a.id !== art.id);
   if (photos.delete(art.id)) supprimerPhoto(art.id).catch(() => {});
+  if (art.annonceVinted) ecrireLocal(CLE_ANNONCES_IGNOREES, JSON.stringify([...lireListe(CLE_ANNONCES_IGNOREES), String(art.annonceVinted)].slice(-1000)));
+  if (art.venteVinted) ecrireLocal(CLE_IGNOREES, JSON.stringify([...lireListe(CLE_IGNOREES), art.venteVinted].slice(-500)));
   assurerAchats(donnees, nouvelId); // retire l'achat devenu vide
   sauver();
   toast('Article supprimé');
@@ -1223,6 +1343,7 @@ $('#form-article').addEventListener('submit', (e) => {
   if (!art) return;
   const nombre = (c) => (f[c].value === '' ? null : Number(f[c].value));
   delete art.aCompleter;
+  delete art.origineAConfirmer;
   Object.assign(art, {
     titre: f.titre.value.trim(),
     marque: f.marque.value.trim(),
@@ -1270,6 +1391,7 @@ $('#form-article').addEventListener('submit', (e) => {
     art.achatId = a.id;
     art.prixAchat = totalAchat(a);
     art.dateAchat = a.date;
+    if (art.prixAchat > 0) delete art.coutAVenir;
   }
   if (nouveau) donnees.articles.push(art);
   if (etat.photoEnAttente) { photos.set(art.id, etat.photoEnAttente); enregistrerPhoto(art.id, etat.photoEnAttente).catch(() => toast('Photo non enregistrée (stockage plein ?)')); }

@@ -29,6 +29,12 @@ export function relierVentes(articles, ventes, { dejaReliees = new Set(), ignore
   const vendus = articles.filter((a) => a.statut === 'vendu' && !a.venteVinted);
   for (const v of ventes || []) {
     if (venteAnnulee(v) || dejaReliees.has(v.id) || ignorees.has(v.id)) continue;
+    // D'abord l'annonce exacte (identifiant Vinted), sans ambiguïté possible.
+    const ids = (v.articles || []).map(String);
+    if (ids.length) {
+      const parId = articles.find((a) => a.annonceVinted && ids.includes(String(a.annonceVinted)) && !pris.has(a.id) && (a.statut === 'en_vente' || (a.statut === 'vendu' && !a.venteVinted)));
+      if (parId) { (parId.statut === 'vendu' ? dejaVendues : reliees).push({ vente: v, article: parId }); pris.add(parId.id); continue; }
+    }
     const t = normaliserTitre(v.titre);
     const jour = (v.date || '').slice(0, 10);
     const deja = vendus.find((a) => !pris.has(a.id) && ((t && titresDe(a).includes(t)) || (Number.isFinite(v.prix) && a.prixVente === v.prix && a.dateVente === jour)));
@@ -86,4 +92,53 @@ export function tresProche(vente, articles) {
   if (!premier || premier.s < 2 || premier.s / mv.size < 0.6) return null;
   if (second && second.s === premier.s) return null;
   return premier.a;
+}
+
+/** Un article dont il manque l'origine ou le coût (bénéfice provisoire). */
+export const aCompleter = (a) => !!(a.origineAConfirmer || a.aCompleter || a.coutAVenir);
+
+/** Une annonce encore en ligne (ni brouillon, ni masquée, ni fermée). */
+export const annonceActive = (x) => !x.brouillon && !x.masquee && !x.fermee;
+
+/**
+ * Tes annonces Vinted face aux articles de Resold :
+ * - liees : annonce reliée à un article en vente de même titre (pas encore relié) ;
+ * - nouvelles : annonces qui n'existent pas dans Resold (à créer) ;
+ * - prix : articles reliés dont le prix a changé sur Vinted.
+ */
+export function comparerAnnonces(articles, annonces, { ignorees = new Set() } = {}) {
+  const liees = [];
+  const nouvelles = [];
+  const prix = [];
+  const parAnnonce = new Map(articles.filter((a) => a.annonceVinted).map((a) => [String(a.annonceVinted), a]));
+  const libres = articles.filter((a) => a.statut === 'en_vente' && !a.annonceVinted);
+  const pris = new Set();
+  for (const x of annonces || []) {
+    if (!annonceActive(x) || ignorees.has(String(x.id))) continue;
+    const deja = parAnnonce.get(String(x.id));
+    if (deja) {
+      if (deja.statut === 'en_vente' && Number.isFinite(x.prix) && deja.prixAffiche !== x.prix) prix.push({ article: deja, prix: x.prix });
+      continue;
+    }
+    const t = normaliserTitre(x.titre);
+    const exacts = libres.filter((a) => !pris.has(a.id) && titresDe(a).includes(t));
+    const choisi = exacts.length === 1 ? exacts[0] : exacts.length ? null : tresProche(x, libres.filter((a) => !pris.has(a.id)));
+    if (choisi) { liees.push({ annonce: x, article: choisi }); pris.add(choisi.id); } else nouvelles.push(x);
+  }
+  return { liees, nouvelles, prix };
+}
+
+/**
+ * Répartit le port (et la protection) d'une commande entre ses articles, au
+ * prorata de leur prix ; renvoie le coût de revient de chacun, au centime.
+ */
+export function repartirCommande(prix, port = 0, protection = 0) {
+  const total = prix.reduce((s, p) => s + (Number(p) || 0), 0);
+  const frais = (Number(port) || 0) + (Number(protection) || 0);
+  if (!prix.length) return [];
+  const parts = prix.map((p) => (total > 0 ? (Number(p) || 0) / total : 1 / prix.length));
+  const couts = prix.map((p, i) => Math.round(((Number(p) || 0) + frais * parts[i]) * 100) / 100);
+  const ecart = Math.round((total + frais - couts.reduce((s, c) => s + c, 0)) * 100) / 100;
+  couts[couts.length - 1] = Math.round((couts[couts.length - 1] + ecart) * 100) / 100;
+  return couts;
 }

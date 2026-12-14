@@ -153,3 +153,11 @@ test('jours d’une période pour la moyenne par jour', () => {
   assert.equal(C.joursDePeriode([], [], { debut: '2026-11-04', fin: '2026-12-03' }, '2026-12-03'), 30);
   assert.equal(C.joursDePeriode([art({ dateVente: '2026-11-24' })], [], { debut: null, fin: null }, '2026-12-03'), 10);
 });
+
+test('notifications : vente Vinted à compléter', async () => {
+  const { planning } = await import('../js/notifications.js');
+  const d = { articles: [art({ id: 'x', titre: 'Robe', statut: 'vendu', prixVente: 25, dateVente: '2026-12-14', coutAVenir: true })], achats: [], depenses: [], reglages: {} };
+  const p = planning(d, { maintenant: new Date(2026, 11, 14, 12, 0) }).filter((x) => x.type === 'completer');
+  assert.deepEqual(p.map((x) => x.cle), ['completer-x-soir', 'completer-x-rappel']);
+  assert.match(p[0].corps, /coût d’achat/);
+});

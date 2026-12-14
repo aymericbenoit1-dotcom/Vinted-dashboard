@@ -21,6 +21,7 @@ export const TYPES_NOTIFS = {
   activite: 'Rappel après 7 jours sans activité',
   journee: 'Ta journée, chaque matin à 8 h 30 (plan démarré)',
   urssaf: 'Déclaration URSSAF (7, 3 et 1 jour avant, le jour même matin et soir)',
+  completer: 'Coût à indiquer après une vente Vinted ajoutée toute seule',
 };
 
 const MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -203,6 +204,18 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
           ? `Dernier jour pour déclarer ${p.libelle} : ${euros(p.ca)} de chiffre d’affaires Vinted (environ ${euros(p.cotisations)} de cotisations). Pense à ajouter tes e-books.`
           : `${majuscule(p.libelle)} : ${euros(p.ca)} de chiffre d’affaires à déclarer avant le ${j} ${MOIS_LONG[m - 1]} ${a} (environ ${euros(p.cotisations)} de cotisations).`,
       });
+    }
+  }
+  // Vente arrivée de Vinted dont il manque le coût ou l'origine : rappel le soir
+  // même à 19 h (tout de suite si c'est déjà passé), puis 3 jours après.
+  for (const a of articles) {
+    if (a.statut !== 'vendu' || !a.dateVente || !(a.origineAConfirmer || a.aCompleter || a.coutAVenir)) continue;
+    if (joursEntre(a.dateVente, auj) > 14) continue;
+    const quoi = a.coutAVenir ? 'son coût d’achat (Shein et port)' : 'd’où il vient : à toi, partagé, ou acheté et combien';
+    for (const [k, jours] of [['soir', 0], ['rappel', 3]]) {
+      const quand = instant(decaler(a.dateVente, jours), 19);
+      if (quand < depuis || (jours && quand <= t)) continue;
+      ajouter({ type: 'completer', cle: `completer-${a.id}-${k}`, quand, titre: '🧾 : Vente à compléter', corps: `« ${a.titre || 'Article'} » vendu ${euros(n(a.prixVente))} : indique ${quoi}, pour un bénéfice juste.` });
     }
   }
   return sortie.sort((a, b) => a.quand - b.quand);

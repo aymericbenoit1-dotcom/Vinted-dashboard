@@ -903,3 +903,15 @@ body.sans-defilement { overflow: hidden; }
 .actions-relier .principal { flex: 1; }
 .ligne-completer { all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--bordure); background: var(--surface-2); }
 .ligne-completer small { display: block; color: var(--texte-3); font-size: .8rem; }
+/* D'où vient cet article ? */
+.choix-origine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.choix-origine button { flex-direction: column; gap: 2px; min-height: 64px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--bordure); color: var(--texte); }
+.choix-origine button small { font-weight: 500; font-size: .72rem; color: var(--texte-3); }
+.choix-origine button.actif { border-color: var(--accent); background: var(--accent-doux); }
+.origine-commande { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.ligne-commande { display: grid; grid-template-columns: auto minmax(0, 1fr) 96px; align-items: center; gap: 8px; font-size: .88rem; }
+.ligne-commande input[type=checkbox] { width: 20px; height: 20px; }
+.badge-completer { font-size: .68rem; font-weight: 800; color: var(--attention); border: 1px solid var(--attention); border-radius: 99px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
+.provisoire { color: var(--attention); font-weight: 700; }
+.feuille label.ligne-commande, .ligne-commande { display: grid; grid-template-columns: 22px minmax(0, 1fr) 104px; align-items: center; gap: 10px; text-align: left; }
+.ligne-commande > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
