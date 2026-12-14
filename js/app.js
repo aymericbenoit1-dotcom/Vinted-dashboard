@@ -183,6 +183,13 @@ const CLE_DIRECT = 'vinted-dashboard:direct';
 const CLE_COMMANDES = 'vinted-dashboard:commandes';
 const CLE_IGNOREES = 'vinted-dashboard:ventes-ignorees';
 const CLE_ANNONCES_IGNOREES = 'vinted-dashboard:annonces-ignorees';
+const CLE_JOURNAL = 'vinted-dashboard:journal-vinted';
+/** Note un changement fait tout seul par la synchro Vinted (visible dans Bénéfice › Détail). */
+function journaliser(texte) {
+  const j = lireListe(CLE_JOURNAL);
+  j.unshift({ le: new Date().toISOString(), texte });
+  ecrireLocal(CLE_JOURNAL, JSON.stringify(j.slice(0, 200)));
+}
 let direct = (() => { try { return JSON.parse(lireLocal(CLE_DIRECT)) || null; } catch { return null; } })();
 const lireListe = (cle) => { try { return JSON.parse(lireLocal(cle)) || []; } catch { return []; } };
 
@@ -195,6 +202,7 @@ function appliquerVentesVinted() {
   for (const a of [...donnees.articles]) {
     if (!a.venteVinted || !annulees.has(a.venteVinted)) continue;
     defaites += 1;
+    journaliser(`Vente annulée sur Vinted : « ${a.titre} »${a.venteAuto ? ' (retirée)' : ' (remise en vente)'}`);
     if (a.venteAuto) donnees.articles = donnees.articles.filter((x) => x !== a);
     else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; }
   }
@@ -203,16 +211,16 @@ function appliquerVentesVinted() {
   let corriges = 0;
   for (const v of direct.ventes) {
     const a = Number.isFinite(v.prix) && donnees.articles.find((x) => x.venteVinted === v.id && x.statut === 'vendu');
-    if (a && a.prixVente !== v.prix) { a.prixVente = v.prix; corriges += 1; }
+    if (a && a.prixVente !== v.prix) { journaliser(`Prix de vente corrigé d’après Vinted : « ${a.titre} » ${euros(a.prixVente)} → ${euros(v.prix)}`); a.prixVente = v.prix; corriges += 1; }
   }
   if (corriges) sauver();
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
   const { reliees, dejaVendues, aRelier } = V.relierVentes(donnees.articles, direct.ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)), depuis: V.debutResold(donnees.articles) });
-  for (const { vente, article } of reliees) relierVente(article, vente, false);
+  for (const { vente, article } of reliees) { journaliser(`Vendu sur Vinted : « ${article.titre} » à ${euros(vente.prix)} (article relié)`); relierVente(article, vente, false); }
   // Ventes déjà notées à la main : on retient seulement le lien, sans rien changer.
   for (const { vente, article } of dejaVendues) article.venteVinted = vente.id;
   // Toute autre vente : ajoutée d'office comme article vendu, à compléter (coût d'achat).
-  for (const vente of aRelier) ajouterVenteVinted(vente);
+  for (const vente of aRelier) { journaliser(`Vente Vinted ajoutée (inconnue de Resold) : « ${vente.titre} » à ${euros(vente.prix)} le ${dateFr((vente.date || '').slice(0, 10))}`); ajouterVenteVinted(vente); }
   const nb = reliees.length + aRelier.length;
   if (nb || dejaVendues.length) sauver();
   if (nb) {
@@ -238,7 +246,7 @@ function importerAnnonces() {
   if (!direct || !Array.isArray(direct.annonces) || !direct.annonces.length) return 0;
   const { liees, nouvelles, prix } = V.comparerAnnonces(donnees.articles, direct.annonces, { ignorees: new Set(lireListe(CLE_ANNONCES_IGNOREES)) });
   for (const { annonce, article } of liees) article.annonceVinted = annonce.id;
-  for (const { article, prix: p } of prix) article.prixAffiche = p;
+  for (const { article, prix: p } of prix) { journaliser(`Prix d’annonce suivi depuis Vinted : « ${article.titre} » ${euros(article.prixAffiche)} → ${euros(p)}`); article.prixAffiche = p; }
   // La photo de l'annonce Vinted, pour chaque article relié (mise à jour si elle change).
   const parId = new Map(direct.annonces.map((x) => [String(x.id), x]));
   let photosMaj = 0;
@@ -247,6 +255,7 @@ function importerAnnonces() {
     if (x && x.photo && a.photoVinted !== x.photo) { a.photoVinted = x.photo; photosMaj += 1; }
   }
   for (const x of nouvelles) {
+    journaliser(`Annonce Vinted ajoutée : « ${x.titre} » (${euros(x.prix)})`);
     donnees.articles.push({
       id: nouvelId(), titre: x.titre || 'Annonce Vinted', marque: x.marque || '', taille: x.taille || '', categorie: '',
       origine: 'perso', prixAchat: 0, prixAffiche: x.prix, dateMiseEnLigne: ref(), statut: 'en_vente', prixVente: null, dateVente: null,
@@ -346,6 +355,28 @@ function brancherVinted(vue) {
     sauver();
     toast(shein ? 'Noté : leur coût Shein sera demandé à la vente' : 'C’est noté');
   }));
+}
+
+// ---------- Détail du bénéfice : vente par vente, et journal Vinted ----------
+function ouvrirDetailBenefice(periode) {
+  const ventes = donnees.articles.filter((a) => a.statut === 'vendu' && C.dansPeriode(a.dateVente, periode))
+    .sort((x, y) => (y.dateVente || '').localeCompare(x.dateVente || '') || (y.venduA || '').localeCompare(x.venduA || ''));
+  const frais = donnees.depenses.filter((d) => C.dansPeriode(d.date, periode));
+  const total = ventes.reduce((s, a) => s + C.margeArticle(a), 0) - frais.reduce((s, d) => s + (d.montant || 0), 0);
+  const journal = lireListe(CLE_JOURNAL).slice(0, 40);
+  $('#detail-benefice-corps').innerHTML = `
+    <p class="note">Chaque vente de la période, avec ce qu’elle rapporte. Les ventes arrivées toutes seules de Vinted sont signalées.</p>
+    <ul class="liste-frais">${ventes.map((a) => {
+      const m = C.margeArticle(a);
+      const marques = [a.venteAuto ? 'ajoutée depuis Vinted' : a.venteVinted ? 'reliée à Vinted' : 'saisie à la main', V.aCompleter(a) ? 'coût à compléter' : '', C.partGardee(a) < 1 ? `partagé ${Math.round(C.partGardee(a) * 100)} %` : ''].filter(Boolean).join(' · ');
+      return `<li><span><strong>${esc(a.titre)}</strong><small>${dateFr(a.dateVente)} · vendu ${euros(a.prixVente)} · coût ${a.origine === 'perso' ? '0 €' : euros(a.prixAchat)} · ${marques}</small></span><span class="num ${m < 0 ? 'negatif' : ''}">${m >= 0 ? '+' : ''}${euros(m)}</span><span></span></li>`;
+    }).join('') || '<li><span>Aucune vente sur la période.</span></li>'}
+    ${frais.length ? frais.map((d) => `<li><span><strong>${esc(d.libelle || 'Frais')}</strong><small>${dateFr(d.date)} · frais</small></span><span class="num negatif">−${euros(d.montant)}</span><span></span></li>`).join('') : ''}
+    </ul>
+    <p class="detail-total">Bénéfice net : <strong>${euros(total)}</strong></p>
+    <h3>Changements faits par la synchro Vinted</h3>
+    ${journal.length ? `<ul class="journal-vinted">${journal.map((x) => `<li><small>${new Date(x.le).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small> ${esc(x.texte)}</li>`).join('')}</ul>` : '<p class="note">Rien encore : le journal note désormais chaque vente ajoutée, prix corrigé ou annonce importée.</p>'}`;
+  $('#dialogue-detail-benefice').showModal();
 }
 
 // ---------- « D'où vient cet article ? » (à moi, partagé, acheté) ----------
@@ -757,7 +788,7 @@ function rendreTableau() {
     k.coefficient !== null ? `<div class="kpi-sous"><span class="fort-neutre">×${fmtCoef.format(k.coefficient)}</span> en moyenne</div>` : '',
     `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)}${k.depenses ? ` · frais ${euros(k.depenses)}` : ''}</div>`,
     k.nbAvecCout + k.nbSansCout ? `<div class="kpi-sous discret">${k.nbAvecCout} / ${k.nbAvecCout + k.nbSansCout} ventes d’articles achetés avec prix d’achat${k.nbSansCout ? ` · <span class="fort">${k.nbSansCout} sans</span> (comptées à 0 €)` : ''}</div>` : '',
-    '<div class="kpi-sous discret pied">Après tous les frais · période sélectionnée</div>',
+    '<div class="kpi-sous discret pied">Après tous les frais · période sélectionnée · <button type="button" class="bouton-texte petit" id="detail-benefice">Voir le détail</button></div>',
   ].join('');
 
   // Stock : segments par ancienneté, du plus récent (accent plein) au plus ancien (accent pâle).
@@ -871,6 +902,8 @@ function rendreTableau() {
   brancherObjectif(vue);
   vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.periode; rendre(); }));
   brancherVinted(vue);
+  const det = vue.querySelector('#detail-benefice');
+  if (det) det.addEventListener('click', () => ouvrirDetailBenefice(periode));
   $('#perso-debut').addEventListener('change', (e) => { etat.perso.debut = e.target.value; rendre(); });
   $('#perso-fin').addEventListener('change', (e) => { etat.perso.fin = e.target.value; rendre(); });
   $('#ajouter-rapide').addEventListener('click', () => ouvrirArticle());
