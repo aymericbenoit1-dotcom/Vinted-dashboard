@@ -36,7 +36,10 @@ export function relierVentes(articles, ventes, { dejaReliees = new Set(), ignore
     // Les ventes d'avant tes débuts dans Resold ne sont pas à relier.
     if (depuis && jour && jour < depuis) continue;
     const candidats = enVente.filter((a) => !pris.has(a.id) && titresDe(a).includes(t));
-    if (t && candidats.length === 1) { reliees.push({ vente: v, article: candidats[0] }); pris.add(candidats[0].id); } else aRelier.push(v);
+    let choisi = t && candidats.length === 1 ? candidats[0] : null;
+    // Sinon, le titre le plus ressemblant, s'il est seul et assez proche.
+    if (!choisi && t) choisi = tresProche(v, enVente.filter((a) => !pris.has(a.id)));
+    if (choisi) { reliees.push({ vente: v, article: choisi }); pris.add(choisi.id); } else aRelier.push(v);
   }
   return { reliees, aRelier, dejaVendues };
 }
@@ -64,4 +67,23 @@ export function plusProche(vente, articles) {
     if (s > score) { score = s; meilleur = a; }
   }
   return score >= 2 ? meilleur : null;
+}
+
+const mots = (t) => new Set(normaliserTitre(t).split(' ').filter((m) => m.length > 2));
+
+/**
+ * Un article dont le titre ressemble nettement à celui de la vente : au moins
+ * 60 % des mots de la vente en commun (et 2 mots), et pas d'égalité avec un autre.
+ */
+export function tresProche(vente, articles) {
+  const mv = mots(vente.titre);
+  if (mv.size < 2) return null;
+  const scores = articles.map((a) => {
+    const ma = mots(titresDe(a).join(' '));
+    return { a, s: [...mv].filter((x) => ma.has(x)).length };
+  }).sort((x, y) => y.s - x.s);
+  const [premier, second] = scores;
+  if (!premier || premier.s < 2 || premier.s / mv.size < 0.6) return null;
+  if (second && second.s === premier.s) return null;
+  return premier.a;
 }

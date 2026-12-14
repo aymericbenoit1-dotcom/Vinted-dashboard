@@ -901,3 +901,5 @@ body.sans-defilement { overflow: hidden; }
 .stats-vinted { color: var(--accent); font-weight: 700; white-space: nowrap; }
 .actions-relier { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .actions-relier .principal { flex: 1; }
+.ligne-completer { all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--bordure); background: var(--surface-2); }
+.ligne-completer small { display: block; color: var(--texte-3); font-size: .8rem; }

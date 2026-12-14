@@ -77,3 +77,11 @@ test('Resold : anciennes ventes et ventes déjà notées à la main', async () =
   assert.deepEqual(r.dejaVendues.map((x) => `${x.vente.id}>${x.article.id}`), ['1>v', '2>w']);
   assert.deepEqual(r.aRelier.map((v) => v.id), ['4']);
 });
+
+test('Resold : titre ressemblant relié, sinon rien', async () => {
+  const V = await import('../js/vinted.js');
+  const arts = [{ id: 'p', statut: 'en_vente', titre: 'Pull beige col montant' }, { id: 'q', statut: 'en_vente', titre: 'Pull marron oversize' }];
+  assert.equal(V.tresProche({ titre: 'Pull beige clair à col montant et manches longues' }, arts), null); // 3 mots sur 7 : trop loin
+  assert.equal(V.tresProche({ titre: 'Pull beige col montant' }, arts).id, 'p');
+  assert.equal(V.tresProche({ titre: 'Pull oversize marron chaud' }, arts).id, 'q');
+});

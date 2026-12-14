@@ -129,8 +129,11 @@ elle relie le compte Vinted à Resold par le même Gist (fichier
 notifications ; messages aux favoris en file (2 à 3 minutes d'écart, sans
 plafond par jour, rien de sauté) ; télécommande. Côté Resold (`js/vinted.js`) :
 carte « Vinted en direct » (porte-monnaie, ventes en cours, favoris avec
-Pause/Reprendre), ventes Vinted reliées toutes seules aux articles de même titre
-(sinon « à relier » en un choix), favoris et vues sur les cartes d'articles.
+Pause/Reprendre), chaque vente Vinted entre toute seule dans Resold : reliée à l'article
+en vente de même titre (ou au titre nettement ressemblant), rattachée à une
+vente déjà notée à la main (même titre, ou même prix le même jour), sinon créée
+comme article vendu « à compléter » (coût d'achat) ; une vente annulée sur Vinted
+est défaite ; les ventes d'avant le premier article de Resold sont ignorées, favoris et vues sur les cartes d'articles.
 
 ## Widget iPhone (Scriptable)
 

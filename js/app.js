@@ -186,18 +186,40 @@ const lireListe = (cle) => { try { return JSON.parse(lireLocal(cle)) || []; } ca
 /** Les ventes Vinted reliées sans doute possible passent en « Vendu » toutes seules. */
 function appliquerVentesVinted() {
   if (!direct || !Array.isArray(direct.ventes) || donnees.exemple) return 0;
+  // Ventes annulées sur Vinted après coup : l'article repart en vente (ou disparaît s'il avait été créé d'office).
+  const annulees = new Set(direct.ventes.filter(V.venteAnnulee).map((v) => v.id));
+  let defaites = 0;
+  for (const a of [...donnees.articles]) {
+    if (!a.venteVinted || !annulees.has(a.venteVinted)) continue;
+    defaites += 1;
+    if (a.venteAuto) donnees.articles = donnees.articles.filter((x) => x !== a);
+    else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; }
+  }
+  if (defaites) { sauver(); toast(defaites > 1 ? `${defaites} ventes annulées sur Vinted` : 'Une vente a été annulée sur Vinted'); }
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
-  const { reliees, dejaVendues } = V.relierVentes(donnees.articles, direct.ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)), depuis: V.debutResold(donnees.articles) });
+  const { reliees, dejaVendues, aRelier } = V.relierVentes(donnees.articles, direct.ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)), depuis: V.debutResold(donnees.articles) });
   for (const { vente, article } of reliees) relierVente(article, vente, false);
   // Ventes déjà notées à la main : on retient seulement le lien, sans rien changer.
   for (const { vente, article } of dejaVendues) article.venteVinted = vente.id;
-  if (dejaVendues.length && !reliees.length) sauver();
-  if (reliees.length) {
-    sauver();
-    toast(reliees.length > 1 ? `${reliees.length} ventes Vinted ajoutées` : `Vendu sur Vinted : « ${reliees[0].article.titre} »`);
+  // Toute autre vente : ajoutée d'office comme article vendu, à compléter (coût d'achat).
+  for (const vente of aRelier) ajouterVenteVinted(vente);
+  const nb = reliees.length + aRelier.length;
+  if (nb || dejaVendues.length) sauver();
+  if (nb) {
+    const titres = [...reliees.map((x) => x.article.titre), ...aRelier.map((v) => v.titre)];
+    toast(nb > 1 ? `${nb} ventes Vinted ajoutées` : `Vendu sur Vinted : « ${titres[0]} »`);
     feuDArtifice();
   }
-  return reliees.length;
+  return nb;
+}
+
+function ajouterVenteVinted(vente) {
+  const jour = (vente.date || new Date().toISOString()).slice(0, 10);
+  donnees.articles.push({
+    id: nouvelId(), titre: vente.titre || 'Article Vinted', origine: 'perso', prixAchat: 0, prixAffiche: vente.prix,
+    dateMiseEnLigne: jour, statut: 'vendu', prixVente: vente.prix, dateVente: jour,
+    venteVinted: vente.id, venteAuto: true, aCompleter: true, venduA: new Date().toISOString(), creeA: new Date().toISOString(),
+  });
 }
 
 function relierVente(article, vente, enregistrer = true) {
@@ -228,10 +250,9 @@ function carteVinted(r) {
   const ventes = (direct.ventes || []).filter((v) => !V.venteAnnulee(v));
   const enCours = ventes.filter((v) => !/termin|complet/i.test(`${v.statut} ${v.etape}`));
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
-  const { aRelier } = V.relierVentes(donnees.articles, ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)), depuis: V.debutResold(donnees.articles) });
+  const aCompleter = donnees.articles.filter((a) => a.aCompleter && a.statut === 'vendu').sort((x, y) => (y.dateVente || '').localeCompare(x.dateVente || ''));
   const alerte = direct.etat === 'reconnecter' ? 'Reconnecte-toi à Vinted sur ton PC.'
     : ageMin !== null && ageMin > 30 ? `Pas de nouvelles du PC depuis ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`} (éteint, en veille ou Chrome fermé).` : '';
-  const enVente = donnees.articles.filter((a) => a.statut === 'en_vente');
   return `<div class="carte carte-vinted">
     <div class="carte-tete"><h2>Vinted en direct</h2><span class="note">${ageMin === null ? '' : ageMin < 1 ? 'à l’instant' : `il y a ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}`}</span></div>
     ${alerte ? `<p class="alerte-vinted">${alerte}</p>` : ''}
@@ -246,38 +267,16 @@ function carteVinted(r) {
         ${fav.actif ? `<button type="button" class="secondaire petit" data-commande="${fav.pause ? 'reprendre-favoris' : 'pause-favoris'}">${fav.pause ? 'Reprendre' : 'Pause'}</button>` : '<button type="button" class="secondaire petit" data-commande="activer-favoris">Activer</button>'}
       </span>
     </div>
-    ${aRelier.length ? `<div class="vinted-relier"><span class="libelle">Ventes Vinted à relier (${aRelier.length})</span>
-      <p class="note">Des ventes Vinted que Resold ne retrouve pas. Pour chacune : choisis l’article correspondant puis « Relier », ou « Ajouter » si l’article n’est pas dans Resold, ou « Ignorer » si ça ne te sert pas.</p>
-      ${aRelier.slice(0, 5).map((v) => `<div class="ligne-relier" data-vente="${esc(v.id)}"><span><strong>${esc(v.titre)}</strong><small>${euros(v.prix)} · ${dateFr((v.date || '').slice(0, 10))}</small></span>
-        <select aria-label="Article Resold"><option value="">${enVente.length ? '— Choisir l’article —' : 'Aucun article en vente'}</option>${(() => { const proche = V.plusProche(v, enVente); return enVente.map((a) => `<option value="${esc(a.id)}" ${proche && proche.id === a.id ? 'selected' : ''}>${esc(a.titre)}</option>`).join(''); })()}</select>
-        <span class="actions-relier"><button type="button" class="principal petit" data-relier>Relier</button><button type="button" class="secondaire petit" data-creer>Ajouter</button><button type="button" class="bouton-texte petit" data-ignorer>Ignorer</button></span></div>`).join('')}
+    ${aCompleter.length ? `<div class="vinted-relier"><span class="libelle">Ventes ajoutées automatiquement · à compléter (${aCompleter.length})</span>
+      <p class="note">Resold n’a pas retrouvé ces articles : il les a créés tout seuls comme vendus, sans coût d’achat. Touche-en un pour indiquer ce qu’il t’a coûté (ou « Partagé ») ; s’il doublonne un article existant, supprime-le.</p>
+      ${aCompleter.slice(0, 6).map((a) => `<button type="button" class="ligne-completer" data-ouvrir="${esc(a.id)}"><span><strong>${esc(a.titre)}</strong><small>${euros(a.prixVente)} · ${dateFr(a.dateVente)}</small></span><span class="fort">Compléter ›</span></button>`).join('')}
     </div>` : ''}
   </div>`;
 }
 
 function brancherVinted(vue) {
   vue.querySelectorAll('[data-commande]').forEach((b) => b.addEventListener('click', () => envoyerCommande(b.dataset.commande, b.textContent.trim())));
-  vue.querySelectorAll('.ligne-relier').forEach((l) => {
-    const vente = (direct.ventes || []).find((v) => v.id === l.dataset.vente);
-    l.querySelector('[data-relier]').addEventListener('click', () => {
-      const art = donnees.articles.find((a) => a.id === l.querySelector('select').value);
-      if (!art || !vente) { toast('Choisis d’abord l’article'); return; }
-      relierVente(art, vente);
-      toast(`« ${art.titre} » marqué vendu`);
-    });
-    l.querySelector('[data-creer]').addEventListener('click', () => {
-      if (!vente) return;
-      quitterExempleSiBesoin();
-      const jour = (vente.date || new Date().toISOString()).slice(0, 10);
-      donnees.articles.push({ id: nouvelId(), titre: vente.titre || 'Article Vinted', origine: 'perso', prixAchat: 0, prixAffiche: vente.prix, dateMiseEnLigne: jour, statut: 'vendu', prixVente: vente.prix, dateVente: jour, venteVinted: vente.id, venduA: new Date().toISOString(), creeA: new Date().toISOString() });
-      sauver();
-      toast(`« ${vente.titre} » ajouté en vendu (modifie-le si tu l’avais acheté)`);
-    });
-    l.querySelector('[data-ignorer]').addEventListener('click', () => {
-      ecrireLocal(CLE_IGNOREES, JSON.stringify([...lireListe(CLE_IGNOREES), l.dataset.vente].slice(-500)));
-      rendre();
-    });
-  });
+  vue.querySelectorAll('[data-ouvrir]').forEach((b) => b.addEventListener('click', () => ouvrirArticle(donnees.articles.find((a) => a.id === b.dataset.ouvrir))));
 }
 const heuresDepuis = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity);
 
@@ -1201,7 +1200,8 @@ $('#annuler-vente').addEventListener('click', () => {
   art.statut = 'en_vente';
   art.prixVente = null;
   art.dateVente = null;
-  delete art.venteVinted; // la vente Vinted redevient « à relier » (relier ailleurs ou ignorer)
+  if (art.venteVinted) ecrireLocal(CLE_IGNOREES, JSON.stringify([...lireListe(CLE_IGNOREES), art.venteVinted].slice(-500)));
+  delete art.venteVinted; // annulée à la main : la vente Vinted ne revient pas se relier
   delete art.venduA;
   sauver();
   fermerDialogue($('#dialogue-article'));
@@ -1222,6 +1222,7 @@ $('#form-article').addEventListener('submit', (e) => {
   const art = nouveau ? { id: nouvelId(), statut: 'en_vente', prixVente: null, dateVente: null, creeA: new Date().toISOString() } : donnees.articles.find((a) => a.id === f.id.value);
   if (!art) return;
   const nombre = (c) => (f[c].value === '' ? null : Number(f[c].value));
+  delete art.aCompleter;
   Object.assign(art, {
     titre: f.titre.value.trim(),
     marque: f.marque.value.trim(),
