@@ -28,10 +28,12 @@ const ecrire = (o) => chrome.storage.local.set(o);
 function programmer() {
   chrome.alarms.create('synchro', { delayInMinutes: 0.2, periodInMinutes: 5 });
 }
+// Le service worker peut être relancé par Chrome à tout moment : on s'assure que l'alarme existe.
+chrome.alarms.get('synchro').then((a) => { if (!a) programmer(); });
 chrome.runtime.onInstalled.addListener(programmer);
 chrome.runtime.onStartup.addListener(programmer);
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === 'synchro') enSerie(synchroniser);
+  if (a.name === 'synchro' || a.name === 'reprise') enSerie(synchroniser).catch(() => {});
   if (a.name === 'favoris') enSerie(envoyerUnFavori);
 });
 
@@ -258,15 +260,29 @@ async function synchroniser() {
     await ecrire({ annonces: annonces.map((a) => ({ id: a.id, titre: a.titre })), derniereSynchro: etat.le, etat: { ...etat, ok: true, ventes: ventes.length, annonces: annonces.length } });
     const gist = (await lire('gistId')).gistId || await gistResold();
     await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_DIRECT]: { content: JSON.stringify(resumeDepose) } } }) });
+    await ecrire({ dernierResume: resumeDepose });
+    chrome.notifications.clear('resold-alerte', () => {});
     if (f1.actif && !f1.pause && file.length) await planifierFavori(5);
+    await ecrire({ echecsSuite: 0 });
   } catch (e) {
-    await ecrire({ etat: { ...etat, ok: false, erreur: e.message, code: e.code || null } });
-    if (e.code === 'session') {
-      // Session expirée : on le dit à Resold (le téléphone), la file attend.
+    const { echecsSuite = 0, dernierResume } = await lire(['echecsSuite', 'dernierResume']);
+    const n = echecsSuite + 1;
+    await ecrire({ etat: { ...etat, ok: false, erreur: e.message, code: e.code || null }, echecsSuite: n });
+    // Reprise rapide : on réessaie dans 1 minute (puis 2, puis 5), sans attendre la synchro suivante.
+    chrome.alarms.create('reprise', { delayInMinutes: n === 1 ? 1 : n === 2 ? 2 : 5 });
+    // Au 3e échec d'affilée, on prévient : sur le PC (notification) et sur le téléphone (Resold).
+    if (n === 3 || e.code === 'session') {
       try {
-        const gist = (await lire('gistId')).gistId || await gistResold();
-        await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_DIRECT]: { content: JSON.stringify(L.resume({ etat: 'reconnecter', version: VERSION })) } } }) });
+        chrome.notifications.create('resold-alerte', { type: 'basic', iconUrl: 'icone-128.png', title: 'Resold · Vinted ne synchronise plus', message: e.code === 'session' ? 'Reconnecte-toi à Vinted dans Chrome.' : e.message, priority: 2 });
       } catch { /* rien */ }
+    }
+    if (n >= 3 || e.code === 'session') {
+      try {
+        // Les dernières données restent affichées ; Resold voit l'alerte et sa cause.
+        const base = dernierResume || L.resume({ version: VERSION });
+        const gist = (await lire('gistId')).gistId || await gistResold();
+        await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_DIRECT]: { content: JSON.stringify({ ...base, etat: e.code === 'session' ? 'reconnecter' : 'erreur', erreur: e.message, erreurLe: etat.le }) } } }) });
+      } catch { /* GitHub injoignable : Resold verra l'absence de nouvelles */ }
     }
     throw e;
   }

@@ -305,7 +305,8 @@ function carteVinted(r) {
   const aCompleter = donnees.articles.filter((a) => V.aCompleter(a) && a.statut !== 'retire')
     .sort((x, y) => (x.statut === 'vendu' ? 0 : 1) - (y.statut === 'vendu' ? 0 : 1) || (y.dateVente || y.dateMiseEnLigne || '').localeCompare(x.dateVente || x.dateMiseEnLigne || ''));
   const nbVendusACompleter = aCompleter.filter((a) => a.statut === 'vendu').length;
-  const alerte = direct.etat === 'reconnecter' ? 'Reconnecte-toi à Vinted sur ton PC.'
+  const alerte = direct.etat === 'reconnecter' ? 'Reconnecte-toi à Vinted dans Chrome, sur ton PC.'
+    : direct.etat === 'erreur' ? `Le PC n’arrive plus à synchroniser${direct.erreurLe ? ` (depuis ${new Date(direct.erreurLe).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : ''} : ${direct.erreur || 'erreur inconnue'} Il réessaie tout seul.`
     : ageMin !== null && ageMin > 30 ? `Pas de nouvelles du PC depuis ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`} (éteint, en veille ou Chrome fermé).` : '';
   return `<div class="carte carte-vinted">
     <div class="carte-tete"><h2>Vinted en direct</h2><span class="note">${ageMin === null ? '' : ageMin < 1 ? 'à l’instant' : `il y a ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}`}</span></div>

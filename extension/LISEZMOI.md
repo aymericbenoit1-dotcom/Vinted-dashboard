@@ -41,6 +41,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   jour, sortie de veille du PC) ou si Vinted refuse un appel (en-têtes périmés),
   l'extension recharge l'onglet et réessaie. Sans onglet Vinted, elle en ouvre un,
   épinglé, en arrière-plan.
+- **Panne** (0.7) : après un échec, nouvel essai 1 minute plus tard, puis 2, puis
+  5 ; au 3e échec d'affilée, notification sur le PC et alerte dans Resold avec la
+  cause (les dernières données restent affichées). Dès que ça repart, l'alerte
+  disparaît.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 
