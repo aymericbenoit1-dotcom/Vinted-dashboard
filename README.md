@@ -81,6 +81,9 @@ La photo est réduite en vignette (360 px, JPEG) et gardée sur l'appareil dans
 IndexedDB (`js/photos.js`, base `resold-photos`) : ni réseau, ni synchro, ni
 sauvegarde. Elle s'affiche sur la carte de l'article et dans la feuille « Vendu ».
 
+Sans photo prise dans Resold, la carte affiche celle de l'annonce Vinted
+(`photoVinted`, venue de l'extension), chargée depuis le site d'images de Vinted.
+
 ## Frais (onglet Achats)
 
 Emballages, boosts, envois à sa charge : « Ajouter un frais » en bas de l'onglet
