@@ -19,6 +19,17 @@ export function venteDepuis(o) {
   };
 }
 
+/**
+ * Le détail d'une commande : les annonces vendues et le prix des articles
+ * réellement payé (après une offre ou une négociation), hors port et frais.
+ */
+export function detailVente(d) {
+  const o = (d && d.escrow_order) || {};
+  const pd = o.payment_data || {};
+  const prix = montant(pd.items_price && pd.items_price.price);
+  return { articles: (o.items || []).map((i) => String(i.item_id)), prix: Number.isFinite(prix) ? prix : null };
+}
+
 /** Une annonce de ton dressing. */
 export function annonceDepuis(it) {
   return {

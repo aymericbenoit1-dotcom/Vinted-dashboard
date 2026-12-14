@@ -120,3 +120,10 @@ test('Shein acheté après la vente : aucun achat compté avant la vente', async
   assert.equal(V.aCompleter(d.articles[0]), false); // en vente : rien à compléter
   assert.equal(V.aCompleter({ ...d.articles[0], statut: 'vendu' }), true); // vendu : son coût est demandé
 });
+
+test('extension : prix réellement payé dans le détail de la commande', async () => {
+  const L = await import('../extension/logique.js');
+  const d = L.detailVente({ escrow_order: { items: [{ item_id: 501 }], payment_data: { items_price: { price: { amount: '30.0' } }, shipment_price: { price: { amount: '2.88' } } } } });
+  assert.deepEqual(d, { articles: ['501'], prix: 30 });
+  assert.deepEqual(L.detailVente({}), { articles: [], prix: null });
+});

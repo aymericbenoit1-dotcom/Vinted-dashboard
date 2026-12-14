@@ -129,9 +129,12 @@ elle relie le compte Vinted à Resold par le même Gist (fichier
 (détail de la commande). Côté Resold, tes annonces Vinted entrent dans Resold dès
 leur mise en ligne (« à compléter »), une vente est reliée à son annonce par cet
 identifiant, et la fiche « D'où vient-il ? » règle l'origine en un toucher : à
-moi, partagé 50/50, ou Shein (dropshipping : acheté après la vente, aucun achat
-compté avant ; une fois vendu, on indique son coût Shein, port et protection
-répartis au prorata entre les articles d'une même commande). « Tous Shein » et
+moi, partagé 50/50, ou Shein (dropshipping : à la mise en vente, on note le prix
+Shein et le port prévus, enregistrés mais pas comptés ; à la vente, ils deviennent
+un vrai achat daté du jour de la vente ; sans coût prévu, il est demandé après la
+vente, port réparti au prorata entre les articles d'une même commande). Le prix
+de vente est celui réellement payé (détail de la commande, après négociation),
+et il suit Vinted s'il change. « Tous Shein » et
 « Tous à moi » trient d'un coup le premier import. Tant qu'une
 vente est à compléter, le bénéfice est marqué provisoire et une notification le
 rappelle (soir de la vente, puis 3 jours après). Version 0.3 : synchro des ventes, du dressing, du porte-monnaie et des

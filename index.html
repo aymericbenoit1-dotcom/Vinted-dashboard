@@ -199,17 +199,17 @@
           <button type="button" data-choix="shein"><strong>Shein</strong><small>acheté après la vente</small></button>
         </div>
         <section class="bloc" id="origine-achat" hidden>
-          <h3>Ce que Shein t’a coûté</h3>
+          <h3 id="origine-achat-titre">Ce que Shein t’a coûté</h3>
           <div class="duo">
             <label>Prix de l’article<span class="champ-euro"><input name="prix" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
-            <label>Acheté le<input name="date" type="date"></label>
+            <label class="si-reel">Acheté le<input name="date" type="date"></label>
           </div>
           <div class="duo">
-            <label>Port de la commande<span class="champ-euro"><input name="port" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
+            <label>Port<span class="champ-euro"><input name="port" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
             <label>Protection<span class="champ-euro"><input name="protection" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
           </div>
-          <label>Acheté sur<input name="source" value="Shein" autocomplete="off"></label>
-          <div><span class="etiquette-champ">Autres articles de la même commande Shein (le port est réparti entre eux)</span><div id="origine-commande" class="origine-commande"></div></div>
+          <label class="si-reel">Acheté sur<input name="source" value="Shein" autocomplete="off"></label>
+          <div class="si-reel"><span class="etiquette-champ">Autres articles de la même commande Shein (le port est réparti entre eux)</span><div id="origine-commande" class="origine-commande"></div></div>
           <button type="submit" class="principal">Enregistrer le coût</button>
         </section>
       </div>

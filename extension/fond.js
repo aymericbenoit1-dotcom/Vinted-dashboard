@@ -161,15 +161,21 @@ async function synchroniser() {
     // L'annonce exacte de chaque vente (détail de la commande), lue une seule fois par vente.
     const { ventesArticles = {} } = await lire('ventesArticles');
     let detailsLus = 0;
+    // Et le prix réellement payé pour l'article (après négociation), pas le prix affiché.
     for (const v of ventes) {
-      if (ventesArticles[v.id] || !v.commande || detailsLus >= 15) continue;
+      const connu = ventesArticles[v.id];
+      if ((connu && !Array.isArray(connu)) || !v.commande || detailsLus >= 15) continue;
       try {
         const d = await vinted(`https://api.vinted.fr/escrow-orders/api/v2/escrow-orders/${v.commande}`);
-        ventesArticles[v.id] = ((d.escrow_order && d.escrow_order.items) || []).map((i) => String(i.item_id));
+        ventesArticles[v.id] = L.detailVente(d);
         detailsLus += 1;
       } catch (e) { if (e.code === 'session' || e.code === 'onglet') throw e; }
     }
-    for (const v of ventes) v.articles = ventesArticles[v.id] || [];
+    for (const v of ventes) {
+      const det = ventesArticles[v.id];
+      v.articles = Array.isArray(det) ? det : (det && det.articles) || [];
+      if (det && !Array.isArray(det) && Number.isFinite(det.prix)) v.prix = det.prix;
+    }
     await ecrire({ ventesArticles });
 
     // Dressing (il faut ton identifiant : ouvre ton profil une fois)
