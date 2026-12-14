@@ -1,7 +1,9 @@
 const $ = (s) => document.querySelector(s);
 
 async function afficher() {
-  const { jeton, decouverte = {} } = await chrome.storage.local.get(['jeton', 'decouverte']);
+  const { jeton, decouverte = {}, actifLe } = await chrome.storage.local.get(['jeton', 'decouverte', 'actifLe']);
+  $('#actif').textContent = actifLe ? `✓ Extension active sur Vinted (dernière page : ${new Date(actifLe).toLocaleTimeString('fr-FR')}).` : '✗ Pas encore active sur une page Vinted : recharge ton onglet Vinted (F5).';
+  $('#texte-liste').value = texteListe(decouverte);
   if (jeton) $('#jeton').placeholder = 'Code enregistré (colle-en un autre pour le changer)';
   const lignes = Object.values(decouverte).sort((a, b) => a.chemin.localeCompare(b.chemin));
   $('#notes').innerHTML = lignes.length
@@ -19,11 +21,18 @@ $('#enregistrer').addEventListener('click', async () => {
   afficher();
 });
 
+function texteListe(decouverte) {
+  return Object.values(decouverte).sort((a, b) => a.chemin.localeCompare(b.chemin))
+    .map((n) => `${n.methode} ${n.chemin} [${n.statut}] ?${(n.requete || []).join('&')} → ${(n.champs || []).join(', ')}`).join('\n');
+}
+
 $('#copier').addEventListener('click', async () => {
-  const { decouverte = {} } = await chrome.storage.local.get('decouverte');
-  const texte = Object.values(decouverte).map((n) => `${n.methode} ${n.chemin} [${n.statut}] ?${(n.requete || []).join('&')} → ${(n.champs || []).join(', ')}`).join('\n');
-  await navigator.clipboard.writeText(texte);
-  $('#copier').textContent = 'Copié ✓';
+  const zone = $('#texte-liste');
+  zone.focus();
+  zone.select();
+  let ok = false;
+  try { await navigator.clipboard.writeText(zone.value); ok = true; } catch { ok = document.execCommand && document.execCommand('copy'); }
+  $('#copier').textContent = ok ? 'Copié ✓' : 'Sélectionné : fais Ctrl + C';
 });
 
 $('#vider').addEventListener('click', async () => { await chrome.storage.local.set({ decouverte: {} }); afficher(); });

@@ -11,6 +11,9 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 
 1. Chrome › `chrome://extensions` › active « Mode développeur » (en haut à droite).
 2. « Charger l'extension non empaquetée » › choisis le dossier `extension/`.
+   Mise à jour : remplace le dossier par la nouvelle version, puis ↻ sur la
+   carte de l'extension dans `chrome://extensions`, et recharge (F5) tes
+   onglets Vinted.
 3. Clique l'icône de l'extension › colle ton code GitHub (le même que dans
    Resold) › « Enregistrer et tester ».
 

@@ -6,10 +6,16 @@
 const FICHIER_RESOLD = 'vinted-pro.json';
 export const FICHIER_DIRECT = 'vinted-direct.json';
 const MAX_NOTES = 300;
+let fileNotes = Promise.resolve();
 
 chrome.runtime.onMessage.addListener((msg, _exp, repondre) => {
+  if (msg.type === 'actif') {
+    chrome.storage.local.set({ actifLe: new Date().toISOString() });
+    return;
+  }
   if (msg.type === 'decouverte') {
-    ajouterNote(msg.note);
+    // Une note à la fois : deux écritures en même temps s'écraseraient.
+    fileNotes = fileNotes.then(() => ajouterNote(msg.note)).catch(() => {});
     return;
   }
   if (msg.type === 'tester-gist') {
