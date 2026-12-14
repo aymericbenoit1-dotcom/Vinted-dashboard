@@ -917,3 +917,4 @@ body.sans-defilement { overflow: hidden; }
 .ligne-commande > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choix-origine { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choix-origine button small { text-align: center; line-height: 1.25; }
+.choix-origine { grid-template-columns: repeat(3, minmax(0, 1fr)); }

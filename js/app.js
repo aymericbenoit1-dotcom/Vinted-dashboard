@@ -291,10 +291,10 @@ function carteVinted(r) {
       </span>
     </div>
     ${aCompleter.length ? `<div class="vinted-relier"><span class="libelle">À compléter (${aCompleter.length})${nbVendusACompleter ? ` · dont ${nbVendusACompleter} vendu${nbVendusACompleter > 1 ? 's' : ''}` : ''}</span>
-      <p class="note">Arrivés tout seuls depuis Vinted : dis d’où vient chaque article (à toi, partagé, ou acheté et combien). Tant que ce n’est pas fait, le bénéfice est provisoire.</p>
-      ${aCompleter.slice(0, 8).map((a) => `<button type="button" class="ligne-completer" data-origine-article="${esc(a.id)}"><span><strong>${esc(a.titre)}</strong><small>${a.statut === 'vendu' ? `Vendu ${euros(a.prixVente)} · ${dateFr(a.dateVente)}` : `En vente ${euros(a.prixAffiche)}`}${a.coutAVenir ? ' · coût d’achat à venir' : ''}</small></span><span class="fort">Compléter ›</span></button>`).join('')}
+      <p class="note">Arrivés tout seuls depuis Vinted : dis d’où vient chaque article (à toi, partagé, ou Shein). Pour un article Shein vendu, indique ce qu’il t’a coûté. Tant que ce n’est pas fait, le bénéfice est provisoire.</p>
+      ${aCompleter.slice(0, 8).map((a) => `<button type="button" class="ligne-completer" data-origine-article="${esc(a.id)}"><span><strong>${esc(a.titre)}</strong><small>${a.statut === 'vendu' ? `Vendu ${euros(a.prixVente)} · ${dateFr(a.dateVente)}` : `En vente ${euros(a.prixAffiche)}`}${a.coutAVenir ? ' · Shein : indique ce qu’il t’a coûté' : ''}</small></span><span class="fort">Compléter ›</span></button>`).join('')}
       ${aCompleter.length > 8 ? `<p class="note">… et ${aCompleter.length - 8} autres (Articles, badge « à compléter »).</p>` : ''}
-      ${aCompleter.filter((a) => a.origineAConfirmer).length > 1 ? '<button type="button" class="bouton-texte petit" id="tout-a-moi">Tout est à moi (sauf les achats à indiquer ensuite)</button>' : ''}
+      ${aCompleter.filter((a) => a.origineAConfirmer).length > 1 ? `<div class="actions-relier"><span class="note">Pour tous ceux à trier (${aCompleter.filter((a) => a.origineAConfirmer).length}) :</span><button type="button" class="secondaire petit" data-tous="shein">Tous Shein</button><button type="button" class="secondaire petit" data-tous="moi">Tous à moi</button></div><p class="note">Tu corriges ensuite ceux qui font exception (Partagé…).</p>` : ''}
     </div>` : ''}
   </div>`;
 }
@@ -302,14 +302,18 @@ function carteVinted(r) {
 function brancherVinted(vue) {
   vue.querySelectorAll('[data-commande]').forEach((b) => b.addEventListener('click', () => envoyerCommande(b.dataset.commande, b.textContent.trim())));
   vue.querySelectorAll('[data-origine-article]').forEach((b) => b.addEventListener('click', () => ouvrirOrigine(donnees.articles.find((a) => a.id === b.dataset.origineArticle))));
-  const tout = vue.querySelector('#tout-a-moi');
-  if (tout) tout.addEventListener('click', () => {
+  vue.querySelectorAll('[data-tous]').forEach((b) => b.addEventListener('click', () => {
+    const shein = b.dataset.tous === 'shein';
     const liste = donnees.articles.filter((a) => a.origineAConfirmer);
-    if (!confirm(`Marquer ${liste.length} articles comme « à moi » ? Tu pourras changer chacun ensuite.`)) return;
-    for (const a of liste) { a.origine = 'perso'; delete a.partGardee; delete a.origineAConfirmer; delete a.aCompleter; }
+    if (!confirm(`Marquer ${liste.length} articles comme « ${shein ? 'Shein' : 'à moi'} » ? Tu pourras changer chacun ensuite.`)) return;
+    for (const a of liste) {
+      delete a.partGardee; delete a.origineAConfirmer; delete a.aCompleter;
+      if (shein) { a.origine = 'achat'; a.prixAchat = null; a.dateAchat = null; a.coutAVenir = true; delete a.achatId; } else { a.origine = 'perso'; a.prixAchat = 0; }
+    }
+    assurerAchats(donnees, nouvelId);
     sauver();
-    toast('C’est noté');
-  });
+    toast(shein ? 'Noté : leur coût Shein sera demandé à la vente' : 'C’est noté');
+  }));
 }
 
 // ---------- « D'où vient cet article ? » (à moi, partagé, acheté) ----------
@@ -319,13 +323,15 @@ function ouvrirOrigine(art) {
   const f = $('#form-origine');
   f.reset();
   f.id.value = art.id;
-  f.choix.value = '';
+  // Article Shein déjà vendu : on va droit à son coût.
+  f.choix.value = art.coutAVenir && art.statut === 'vendu' ? 'achat' : '';
   $('#origine-titre').textContent = art.titre;
   $('#origine-sous').textContent = art.statut === 'vendu' ? `Vendu ${euros(art.prixVente)} le ${dateFr(art.dateVente)}` : `En vente à ${euros(art.prixAffiche)}`;
   f.date.value = ref();
   f.prix.value = Number.isFinite(art.prixAchat) && art.prixAchat > 0 ? art.prixAchat : '';
   // Les autres articles qui pourraient être de la même commande (achats sans coût connu).
-  const autres = donnees.articles.filter((a) => a.id !== art.id && a.statut !== 'retire' && (a.origineAConfirmer || a.aCompleter || a.coutAVenir)).slice(0, 15);
+  // Les autres articles Shein vendus dont le coût manque : peut-être la même commande.
+  const autres = donnees.articles.filter((a) => a.id !== art.id && a.statut === 'vendu' && (a.coutAVenir || a.origineAConfirmer || a.aCompleter)).slice(0, 15);
   $('#origine-commande').innerHTML = autres.length ? autres.map((a) => `<label class="ligne-commande"><input type="checkbox" value="${esc(a.id)}"><span>${esc(a.titre)}</span><span class="champ-euro"><input type="number" step="0.01" min="0" inputmode="decimal" placeholder="prix" data-prix-de="${esc(a.id)}" disabled></span></label>`).join('') : '<p class="note">Aucun autre article en attente.</p>';
   $('#origine-commande').querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () => { const p = $(`[data-prix-de="${c.value}"]`); p.disabled = !c.checked; if (c.checked) p.focus(); }));
   majOrigine();
@@ -336,12 +342,16 @@ function majOrigine() {
   const f = $('#form-origine');
   f.querySelectorAll('[data-choix]').forEach((b) => b.classList.toggle('actif', b.dataset.choix === f.choix.value));
   $('#origine-achat').hidden = f.choix.value !== 'achat';
+  f.querySelectorAll('[data-choix="shein"]').forEach((b) => b.classList.toggle('actif', f.choix.value === 'achat' || f.choix.value === 'shein'));
 }
 $('#form-origine').querySelectorAll('[data-choix]').forEach((b) => b.addEventListener('click', () => {
   const f = $('#form-origine');
-  f.choix.value = b.dataset.choix;
+  const art = donnees.articles.find((a) => a.id === f.id.value);
+  // Shein : vendu, on demande son coût ; encore en vente, rien à compter.
+  f.choix.value = b.dataset.choix === 'shein' && art && art.statut === 'vendu' ? 'achat' : b.dataset.choix;
   majOrigine();
-  if (b.dataset.choix !== 'achat') f.requestSubmit();
+  if (f.choix.value !== 'achat') f.requestSubmit();
+  else setTimeout(() => f.prix.focus(), 50);
 }));
 $('#form-origine').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -349,7 +359,7 @@ $('#form-origine').addEventListener('submit', (e) => {
   const art = donnees.articles.find((a) => a.id === f.id.value);
   if (!art || !f.choix.value) return;
   const nettoyer = (a) => { delete a.origineAConfirmer; delete a.aCompleter; delete a.coutAVenir; };
-  if (f.choix.value === 'apres') {
+  if (f.choix.value === 'shein' || f.choix.value === 'apres') {
     // Shein, acheté seulement une fois vendu : aucun achat compté pour l'instant.
     art.origine = 'achat';
     art.prixAchat = null;
@@ -375,7 +385,7 @@ $('#form-origine').addEventListener('submit', (e) => {
       const p = Number($(`[data-prix-de="${c.value}"]`).value);
       if (a) lignes.push({ art: a, prix: p });
     });
-    if (lignes.some((l) => !(l.prix > 0))) { toast('Indique le prix de chaque article de la commande'); return; }
+    if (lignes.some((l) => !(l.prix > 0))) { toast('Indique le prix Shein de chaque article de la commande'); return; }
     const port = Number(f.port.value) || 0;
     const protection = Number(f.protection.value) || 0;
     const couts = V.repartirCommande(lignes.map((l) => l.prix), port, protection);
@@ -983,7 +993,7 @@ function carteArticle(a, r) {
       : `En ligne depuis ${age} jour${age > 1 ? 's' : ''}`;
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
-      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}${V.aCompleter(a) ? ' <span class="badge-completer">à compléter</span>' : a.coutAVenir ? ' <span class="badge-perso">à acheter après la vente</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
+      <span class="carte-article-haut">${vignette(a.id)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}${V.aCompleter(a) ? ' <span class="badge-completer">à compléter</span>' : a.coutAVenir ? ' <span class="badge-perso">Shein</span>' : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}${(() => { const x = !vendu && direct ? V.annonceDe(a, direct.annonces) : null; return x ? ` <span class="stats-vinted">❤ ${x.favoris} · 👁 ${x.vues}</span>` : ''; })()}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>

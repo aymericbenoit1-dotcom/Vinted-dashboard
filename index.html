@@ -196,10 +196,10 @@
         <div class="choix-origine">
           <button type="button" data-choix="moi"><strong>À moi</strong><small>sans coût</small></button>
           <button type="button" data-choix="partage"><strong>Partagé</strong><small>50/50 avec ta copine</small></button>
-          <button type="button" data-choix="achat"><strong>Déjà acheté</strong><small>prix et port</small></button>
-          <button type="button" data-choix="apres"><strong>À acheter après la vente</strong><small>Shein : rien n’est compté tant qu’il n’est pas vendu</small></button>
+          <button type="button" data-choix="shein"><strong>Shein</strong><small>acheté après la vente</small></button>
         </div>
         <section class="bloc" id="origine-achat" hidden>
+          <h3>Ce que Shein t’a coûté</h3>
           <div class="duo">
             <label>Prix de l’article<span class="champ-euro"><input name="prix" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
             <label>Acheté le<input name="date" type="date"></label>
@@ -209,8 +209,8 @@
             <label>Protection<span class="champ-euro"><input name="protection" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></span></label>
           </div>
           <label>Acheté sur<input name="source" value="Shein" autocomplete="off"></label>
-          <div><span class="etiquette-champ">Même commande (le port est réparti entre eux)</span><div id="origine-commande" class="origine-commande"></div></div>
-          <button type="submit" class="principal">Enregistrer l’achat</button>
+          <div><span class="etiquette-champ">Autres articles de la même commande Shein (le port est réparti entre eux)</span><div id="origine-commande" class="origine-commande"></div></div>
+          <button type="submit" class="principal">Enregistrer le coût</button>
         </section>
       </div>
     </form>
