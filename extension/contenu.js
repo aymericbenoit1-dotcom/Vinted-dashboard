@@ -4,8 +4,8 @@ window.addEventListener('message', (e) => {
   if (e.source !== window || !e.data) return;
   if (e.data.source === 'resold-actif') { chrome.runtime.sendMessage({ type: 'actif', page: location.pathname }).catch(() => {}); return; }
   if (e.data.source !== 'resold-decouverte') return;
-  const { methode, chemin, requete, statut, champs } = e.data;
-  chrome.runtime.sendMessage({ type: 'decouverte', note: { methode, chemin, requete, statut, champs, le: new Date().toISOString() } }).catch(() => {});
+  const { methode, chemin, requete, statut, champs, forme, formeEnvoyee } = e.data;
+  chrome.runtime.sendMessage({ type: 'decouverte', note: { methode, chemin, requete, statut, champs, forme, formeEnvoyee, le: new Date().toISOString() } }).catch(() => {});
 });
 
 chrome.runtime.onMessage.addListener((msg, _exp, repondre) => {

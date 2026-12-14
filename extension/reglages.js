@@ -23,7 +23,8 @@ $('#enregistrer').addEventListener('click', async () => {
 
 function texteListe(decouverte) {
   return Object.values(decouverte).sort((a, b) => a.chemin.localeCompare(b.chemin))
-    .map((n) => `${n.methode} ${n.chemin} [${n.statut}] ?${(n.requete || []).join('&')} → ${(n.champs || []).join(', ')}`).join('\n');
+    .filter((n) => !/tracking-events|phishing|info_banners|banners|j3r4zw|vinted\.lt|search-bar|seller_badges/.test(n.chemin))
+    .map((n) => `${n.methode} ${n.chemin} [${n.statut}] ?${(n.requete || []).join('&')}${n.formeEnvoyee ? `\n  ENVOI ${JSON.stringify(n.formeEnvoyee)}` : ''}${n.forme ? `\n  REPONSE ${JSON.stringify(n.forme)}` : ''}`).join('\n');
 }
 
 $('#copier').addEventListener('click', async () => {

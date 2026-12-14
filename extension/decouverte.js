@@ -18,16 +18,35 @@
   window.addEventListener('message', (e) => {
     if (e.source === window && e.data && e.data.source === 'resold-pret') for (const n of tampon) window.postMessage(n, location.origin);
   });
-  const noter = (methode, url, statut, corps) => {
+  // La structure d'une réponse : les noms de champs et leur type, sur 5 niveaux.
+  // Valeurs gardées seulement pour les champs de type « code » (type, status,
+  // entry_type…), courts, qui disent de quoi il s'agit sans rien de personnel.
+  const CODE = /(^|_)(type|status|state|kind|code|entry_type|category|action|reason)$/i;
+  const structure = (v, prof = 0) => {
+    if (Array.isArray(v)) return v.length ? [structure(v[0], prof)] : [];
+    if (v && typeof v === 'object') {
+      if (prof >= 5) return '{…}';
+      const o = {};
+      for (const [k, x] of Object.entries(v).slice(0, 40)) {
+        o[k] = CODE.test(k) && (typeof x === 'string' || typeof x === 'number') && String(x).length <= 40 ? `=${x}` : structure(x, prof + 1);
+      }
+      return o;
+    }
+    return v === null ? 'null' : typeof v;
+  };
+  const noter = (methode, url, statut, corps, envoye) => {
     try {
       const u = new URL(url, location.href);
       if (!/(^|\.)vinted\.[a-z.]+$/.test(u.hostname) || STATIQUE.test(u.pathname)) return;
       let champs = [];
       if (corps && typeof corps === 'object') champs = Object.keys(Array.isArray(corps) ? (corps[0] || {}) : corps).slice(0, 30);
+      const forme = corps && typeof corps === 'object' ? structure(corps) : null;
+      let formeEnvoyee = null;
+      if (envoye) { try { formeEnvoyee = structure(typeof envoye === 'string' ? JSON.parse(envoye) : envoye); } catch { formeEnvoyee = 'non-JSON'; } }
       envoyer({
         source: 'resold-decouverte', methode: String(methode || 'GET').toUpperCase(),
         chemin: `${u.hostname === location.hostname ? '' : u.hostname}${u.pathname.replace(/\/\d{3,}(?=\/|$|-)/g, '/{id}')}`,
-        requete: [...u.searchParams.keys()], statut, champs,
+        requete: [...u.searchParams.keys()], statut, champs, forme, formeEnvoyee,
       });
     } catch { /* rien */ }
   };
@@ -38,20 +57,32 @@
       const url = adresse(entree);
       const methode = (options && options.method) || (entree && entree.method) || 'GET';
       const type = rep.headers.get('content-type') || '';
-      if (type.includes('json')) rep.clone().json().then((j) => noter(methode, url, rep.status, j)).catch(() => noter(methode, url, rep.status, null));
-      else noter(methode, url, rep.status, null);
+      const envoye = options && options.body;
+      if (type.includes('json')) rep.clone().json().then((j) => noter(methode, url, rep.status, j, envoye)).catch(() => noter(methode, url, rep.status, null, envoye));
+      else noter(methode, url, rep.status, null, envoye);
     } catch { /* rien */ }
     return rep;
   };
   const ouvrir = XMLHttpRequest.prototype.open;
+  const envoyerXhr = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (methode, url) {
     this.addEventListener('load', () => {
       let j = null;
       try { j = JSON.parse(this.responseText); } catch { /* pas du JSON */ }
-      noter(methode, adresse(url), this.status, j);
+      noter(methode, adresse(url), this.status, j, this.__resoldCorps);
     });
     return ouvrir.apply(this, arguments);
   };
+  XMLHttpRequest.prototype.send = function (corps) {
+    this.__resoldCorps = typeof corps === 'string' ? corps : null;
+    return envoyerXhr.apply(this, arguments);
+  };
+  // Les données que la page apporte avec elle (page « Mes commandes » par exemple).
+  const donneesPage = () => {
+    const el = document.getElementById('__NEXT_DATA__');
+    if (el) { try { noter('DONNEES', location.href, 200, JSON.parse(el.textContent)); } catch { /* rien */ } }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', donneesPage); else donneesPage();
   // La page elle-même (données intégrées au chargement).
   noter('PAGE', location.href, 200, null);
   window.postMessage({ source: 'resold-actif' }, location.origin);
