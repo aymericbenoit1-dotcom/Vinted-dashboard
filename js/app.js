@@ -1038,7 +1038,9 @@ function carteArticle(a, r) {
   const perso = a.origine === 'perso';
   const debut = C.dateDebutVente(a);
   const age = debut ? Math.max(0, C.joursEntre(debut, r)) : null;
-  const marge = vendu ? C.margeArticle(a) : (Number.isFinite(a.prixAffiche) ? C.margeArticle({ ...a, prixVente: a.prixAffiche }) : null);
+  // Shein pas encore acheté : la marge prévue tient compte du coût prévu (prix + port).
+  const coutPrevu = a.coutAVenir && a.coutPrevu ? a.coutPrevu.prix + (a.coutPrevu.port || 0) + (a.coutPrevu.protection || 0) : null;
+  const marge = vendu ? C.margeArticle(a) : (Number.isFinite(a.prixAffiche) && !(a.coutAVenir && coutPrevu === null) ? C.margeArticle({ ...a, prixVente: a.prixAffiche, prixAchat: coutPrevu ?? a.prixAchat }) : null);
   const baisse = C.derniereBaisse(a);
   const nbBaisses = Array.isArray(a.baisses) ? a.baisses.length : 0;
   const quand = vendu
@@ -1053,7 +1055,7 @@ function carteArticle(a, r) {
       <span class="carte-article-haut">${vignette(a)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}${V.aCompleter(a) ? ' <span class="badge-completer">à compléter</span>' : a.coutAVenir ? ` <span class="badge-perso">Shein${a.coutPrevu ? ` · ${eurosNet(a.coutPrevu.prix + (a.coutPrevu.port || 0) + (a.coutPrevu.protection || 0))}` : ''}</span>` : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
       <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}${(() => { const x = !vendu && direct ? V.annonceDe(a, direct.annonces) : null; return x ? ` <span class="stats-vinted">❤ ${x.favoris} · 👁 ${x.vues}</span>` : ''; })()}</span>
       <span class="prix-ligne">
-        <span><small>${perso ? 'Coût' : 'Acheté'}</small>${perso ? '—' : euros(a.prixAchat)}</span>
+        <span><small>${perso ? 'Coût' : coutPrevu !== null ? 'Coût Shein prévu' : a.coutAVenir ? 'Coût Shein' : 'Acheté'}</small>${perso ? '—' : coutPrevu !== null ? euros(coutPrevu) : a.coutAVenir ? 'à venir' : euros(a.prixAchat)}</span>
         <span class="fleche">→</span>
         <span><small>Prix de vente</small>${euros(vendu ? a.prixVente : a.prixAffiche)}</span>
         ${marge !== null ? `<span class="marge-ligne ${marge < 0 ? 'negatif' : ''}"><small>${vendu ? 'Marge' : 'Marge prévue'}</small>${marge >= 0 ? '+' : ''}${euros(marge)}</span>` : ''}
