@@ -126,6 +126,7 @@ test('extension : prix réellement payé dans le détail de la commande', async 
   const d = L.detailVente({ escrow_order: { items: [{ item_id: 501 }], payment_data: { items_price: { price: { amount: '30.0' } }, shipment_price: { price: { amount: '2.88' } } } } });
   assert.deepEqual(d, { articles: ['501'], prix: 30 });
   assert.deepEqual(L.detailVente({}), { articles: [], prix: null });
+  assert.deepEqual(L.detailVente({ escrow_order: { items: [{ item_id: 501 }] } }), { articles: ['501'], prix: null });
 });
 
 test('Resold : pas de mauvais article vendu, annonces supprimées', async () => {

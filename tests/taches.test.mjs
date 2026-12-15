@@ -10,10 +10,10 @@ test('tâches automatiques', () => {
     { id: 'n', titre: 'Nouvelle', statut: 'en_vente', origineAConfirmer: true, dateMiseEnLigne: ref },
     { id: 'c', titre: 'Jupe', statut: 'vendu', dateVente: '2026-12-14', coutAVenir: true },
   ];
-  const direct = { ventes: [{ id: 'v1', titre: 'Robe', date: '2026-12-15T10:00:00Z', statut: 'En cours', etape: 'waiting' }, { id: 'v2', titre: 'Vieux', date: '2026-12-01T10:00:00Z', statut: 'Terminée' }] };
+  const direct = { ventes: [{ id: 'v1', titre: 'Robe', date: '2026-12-15T10:00:00Z', statut: 'En cours', etape: 'needs_action' }, { id: 'v2', titre: 'Vieux', date: '2026-12-01T10:00:00Z', statut: 'Terminée' }] };
   const t = T.tachesAuto({ articles, direct, plan: { actif: true, annoncesJour: 5 }, reglages: {}, ref });
   assert.deepEqual(t.map((x) => x.id), ['commander-r', 'expedier-v1', 'cout-c', 'trier', `publier-${ref}`, 'baisser-p']);
-  assert.equal(t.find((x) => x.id === 'expedier-v1').echeance, '2026-12-20');
+  assert.equal(t.find((x) => x.id === 'expedier-v1').echeance, '2026-12-22'); // 5 jours ouvrés après le mardi 15
   const b = T.badge(t, [{ fait: null, echeance: '2026-12-14' }], ref);
   assert.deepEqual(b, { urgentes: 3, total: 7 });
 });
@@ -26,4 +26,37 @@ test('tâches à soi, répétées', () => {
   assert.equal(c.echeance, '2026-12-22');
   assert.ok(T.cocher({ ...t, repetition: null }, ref).fait);
   assert.equal(T.prochaine('2026-12-31', 'mois', ref), '2027-01-28');
+});
+
+test('colis à expédier : seulement ceux qui ne sont pas partis, à la bonne date', () => {
+  const ref = '2026-12-15';
+  const ventes = [
+    { id: 'a', titre: 'Envoyée', date: '2026-12-12T10:00:00Z', statut: 'Colis envoyé', etape: 'waiting' },
+    { id: 'b', titre: 'Suivie, partie', date: '2026-12-12T10:00:00Z', aExpedier: false },
+    { id: 'c', titre: 'À envoyer', date: '2026-12-12T10:00:00Z', aExpedier: true, limite: '2026-12-18T23:59:00+01:00' },
+    { id: 'd', titre: 'Prolongée', date: '2026-12-10T10:00:00Z', aExpedier: true, limite: '2026-12-17T10:00:00Z' },
+    { id: 'e', titre: 'Commande shipped', date: '2026-12-12T10:00:00Z', envoi: 'shipped' },
+    { id: 'f', titre: 'Vieille mais suivie', date: '2026-11-20T10:00:00Z', aExpedier: true },
+  ];
+  const reglages = { taches: { delais: { d: '2026-12-22' } } };
+  const t = T.tachesAuto({ articles: [], direct: { ventes }, reglages, ref }).filter((x) => x.id.startsWith('expedier'));
+  assert.deepEqual(t.map((x) => x.id), ['expedier-f', 'expedier-c', 'expedier-d']); // le plus pressé d'abord
+  assert.equal(t[1].echeance, '2026-12-18');
+  assert.match(t[1].detail, /avant le 18\/12\/2026/);
+  assert.equal(t[2].echeance, '2026-12-22'); // prolongation notée, plus tardive que Vinted
+  assert.match(t[2].detail, /prolongé/);
+  assert.equal(T.ajouterJoursOuvres('2026-12-18', 1), '2026-12-21'); // vendredi → lundi
+});
+
+test('extension : statut d’envoi et date limite lus dans la commande', async () => {
+  const L = await import('../extension/logique.js');
+  const d = L.detailVente({ escrow_order: { items: [{ item_id: 1 }], status: 'shipped', transaction_status: 230, shipping_deadline: '2026-12-18T10:00:00Z', extension: { new_deadline: '2026-12-21T10:00:00Z' } } });
+  assert.equal(d.envoi, 'shipped');
+  assert.equal(d.limite, '2026-12-21T10:00:00Z');
+  assert.equal(L.aExpedier({ ...d }), false);
+  assert.equal(L.aExpedier({ envoi: 'payment_completed' }), true);
+  assert.equal(L.aExpedier({ etape: 'waiting', statut: 'En cours' }), false);
+  assert.equal(L.aExpedier({ etape: 'needs_action' }), true);
+  assert.equal(L.aExpedier({ envoi: 'paid', annulee: '2026-12-14' }), false);
+  assert.equal(L.chercherLimite({ created_at: '2026-12-01', price: 3 }), null);
 });

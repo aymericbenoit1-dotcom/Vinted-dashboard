@@ -325,7 +325,8 @@ function carteVinted(r) {
   const pm = direct.portefeuille || {};
   const fav = direct.favoris || {};
   const ventes = (direct.ventes || []).filter((v) => !V.venteAnnulee(v));
-  const enCours = ventes.filter((v) => !/termin|complet/i.test(`${v.statut} ${v.etape}`));
+  // Même règle que la liste « À faire » : seulement les colis pas encore partis.
+  const aEnvoyer = T.tachesAuto({ articles: [], direct: { ventes }, reglages: donnees.reglages, ref: ref() }).filter((x) => x.id.startsWith('expedier-'));
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
   const aCompleter = donnees.articles.filter((a) => V.aCompleter(a) && a.statut !== 'retire')
     .sort((x, y) => (x.statut === 'vendu' ? 0 : 1) - (y.statut === 'vendu' ? 0 : 1) || (y.dateVente || y.dateMiseEnLigne || '').localeCompare(x.dateVente || x.dateMiseEnLigne || ''));
@@ -339,7 +340,7 @@ function carteVinted(r) {
     <div class="vinted-chiffres">
       <div><span class="libelle">Disponible</span><strong>${euros(pm.disponible)}</strong></div>
       <div><span class="libelle">En attente</span><strong>${euros(pm.enAttente)}</strong></div>
-      <div><span class="libelle">Ventes en cours</span><strong>${enCours.length}</strong></div>
+      <div><span class="libelle">À envoyer</span><strong>${aEnvoyer.length}</strong></div>
     </div>
     <div class="vinted-favoris">
       <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs ? ` · ${fav.echecs} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
@@ -377,7 +378,7 @@ function brancherVinted(vue) {
 const CLE_TACHES_MASQUEES = 'vinted-dashboard:taches-masquees';
 const tachesPersoListe = () => ((donnees.reglages.taches && donnees.reglages.taches.liste) || []);
 function ecrireTachesPerso(liste) {
-  donnees.reglages.taches = { liste, maj: new Date().toISOString() };
+  donnees.reglages.taches = { ...(donnees.reglages.taches || {}), liste, maj: new Date().toISOString() };
   sauver();
 }
 function calculerTaches() {
@@ -457,7 +458,8 @@ function dessinerTaches() {
   const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><span class="tache-source">⚡ ${esc(x.source)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
-        ${x.action ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}">${boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span>
+        ${x.action === 'delai' ? `<span class="tache-actions"><label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
+        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}">${boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span>
       ${ech(x.echeance)}</div>`;
   const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
@@ -496,6 +498,14 @@ function dessinerTaches() {
   corps.querySelectorAll('[data-faire]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.faire === 'commande') return sortirTache(b.closest('.tache'), () => faireTache('commande', b.dataset.cible));
     faireTache(b.dataset.faire, b.dataset.cible);
+  }));
+  corps.querySelectorAll('[data-delai]').forEach((champ) => champ.addEventListener('change', () => {
+    const t = donnees.reglages.taches || { liste: [] };
+    const delais = { ...(t.delais || {}) };
+    if (champ.value) delais[champ.dataset.delai] = champ.value; else delete delais[champ.dataset.delai];
+    donnees.reglages.taches = { ...t, liste: t.liste || [], delais, maj: new Date().toISOString() };
+    sauver();
+    toast(champ.value ? `Délai noté : ${dateFr(champ.value)}` : 'Délai de Vinted repris');
   }));
   corps.querySelectorAll('[data-cocher]').forEach((b) => b.addEventListener('click', () => {
     sortirTache(b.closest('.tache'), () => {

@@ -27,7 +27,57 @@ export function detailVente(d) {
   const o = (d && d.escrow_order) || {};
   const pd = o.payment_data || {};
   const prix = montant(pd.items_price && pd.items_price.price);
-  return { articles: (o.items || []).map((i) => String(i.item_id)), prix: Number.isFinite(prix) ? prix : null };
+  const res = { articles: (o.items || []).map((i) => String(i.item_id)), prix: Number.isFinite(prix) ? prix : null };
+  // Où en est l'envoi : relu tant que la vente n'est pas expédiée.
+  if (o.status) res.envoi = String(o.status);
+  if (o.transaction_status !== undefined && o.transaction_status !== null) res.etatTransaction = String(o.transaction_status);
+  if (o.canceled_at) res.annulee = o.canceled_at;
+  if (o.completed_at) res.terminee = o.completed_at;
+  const limite = chercherLimite(o);
+  if (limite) res.limite = limite;
+  return res;
+}
+
+// Statuts d'une commande où le vendeur n'a plus rien à envoyer.
+// Statuts où le colis n'est pas encore parti (testés avant les autres :
+// « payment_completed » contient « complet » mais attend l'envoi).
+const PAS_PARTI = /payment|paid|pending|to_ship|ready|label|bordereau|à envoyer|a envoyer|needs|awaiting_ship|waiting_for_ship/i;
+const DEJA_PARTI = /ship|sent|deliver|transit|complet|cancel|refund|return|disput|receiv|collect|pick|envoy|expédi|livr|termin|annul|rembours|récupér|en route|en chemin/i;
+
+/**
+ * Le colis reste-t-il à envoyer ? D'abord le statut de la commande (détail),
+ * puis l'étape du vendeur dans la liste (« needs_action » : à toi de jouer),
+ * enfin le texte du statut. null : on ne sait pas.
+ */
+export function aExpedier(v) {
+  if (!v) return null;
+  if (v.annulee || v.terminee) return false;
+  if (v.envoi) return PAS_PARTI.test(v.envoi) || !DEJA_PARTI.test(v.envoi);
+  if (/needs?_action|action_required|to_ship|pending_shipment/i.test(v.etape || '')) return true;
+  if (v.etape && v.etape !== 'needs_action') return false; // « waiting » : la balle est dans l'autre camp
+  if (v.statut) return PAS_PARTI.test(v.statut) || !DEJA_PARTI.test(v.statut);
+  return null;
+}
+
+/**
+ * La date limite d'envoi, si Vinted la donne quelque part (prolongation
+ * comprise) : un champ dont le nom parle d'échéance et qui contient une date.
+ * Renvoie la plus tardive trouvée (une prolongation repousse la limite).
+ */
+export function chercherLimite(objet, profondeur = 0) {
+  let meilleure = null;
+  if (!objet || typeof objet !== 'object' || profondeur > 6) return null;
+  for (const [cle, val] of Object.entries(objet)) {
+    let date = null;
+    if (/deadline|due|expir|ship_by|send_by|ship_until|until|limit|extended_to|extension/i.test(cle) && !/created|updated|price/i.test(cle)) {
+      if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)) date = val;
+      else if (typeof val === 'number' && val > 1.5e9 && val < 4e9) date = new Date(val * 1000).toISOString();
+      else if (typeof val === 'number' && val > 1.5e12 && val < 4e12) date = new Date(val).toISOString();
+    }
+    if (!date && val && typeof val === 'object') date = chercherLimite(val, profondeur + 1);
+    if (date && (!meilleure || date > meilleure)) meilleure = date;
+  }
+  return meilleure;
 }
 
 /** Une annonce de ton dressing. */

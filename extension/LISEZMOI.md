@@ -50,6 +50,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   notifications à chaque synchro (jeton qui ne permet rien d'autre). Sans
   nouvelles depuis 45 min, ou en cas d'erreur, l'iPhone reçoit une alerte, même
   Resold fermé ; puis « refonctionne » au retour.
+- **Colis à envoyer** (0.10) : tant qu'une vente des 30 derniers jours n'est
+  pas expédiée, sa commande est relue à chaque synchro (statut de la commande,
+  du colis, et la date limite d'envoi si Vinted la donne, prolongation
+  comprise). Resold ne demande d'envoyer que les colis pas encore partis.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

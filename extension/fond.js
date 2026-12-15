@@ -211,19 +211,40 @@ async function synchroniser() {
     const { ventesArticles = {} } = await lire('ventesArticles');
     let detailsLus = 0;
     // Et le prix réellement payé pour l'article (après négociation), pas le prix affiché.
+    // Une vente encore à envoyer est relue à chaque synchro : expédiée,
+    // annulée ou délai prolongé, Resold le sait dans les minutes qui suivent.
+    const recente = (v) => v.date && Date.now() - new Date(v.date).getTime() < 30 * 86400000;
     for (const v of ventes) {
       const connu = ventesArticles[v.id];
-      if ((connu && !Array.isArray(connu)) || !v.commande || detailsLus >= 15) continue;
+      const complet = connu && !Array.isArray(connu);
+      const aSuivre = complet && recente(v) && L.aExpedier({ ...v, ...connu }) !== false;
+      if ((complet && !aSuivre) || !v.commande || detailsLus >= 15) continue;
       try {
         const d = await vinted(`https://api.vinted.fr/escrow-orders/api/v2/escrow-orders/${v.commande}`);
-        ventesArticles[v.id] = L.detailVente(d);
+        const det = L.detailVente(d);
         detailsLus += 1;
+        if (recente(v) && L.aExpedier({ ...v, ...det }) !== false) {
+          // Le colis lui-même : son statut et une éventuelle date limite.
+          try {
+            const c = await vinted(`https://core.vinted.fr/api/v2/escrow_orders/${v.commande}/shipment`);
+            const colis = c.shipment || c;
+            if (colis && colis.status !== undefined && colis.status !== null) det.colis = String(colis.status);
+            const lim = L.chercherLimite(c);
+            if (lim && (!det.limite || lim > det.limite)) det.limite = lim;
+          } catch (e) { if (e.code === 'session' || e.code === 'onglet') throw e; }
+        }
+        det.lu = new Date().toISOString();
+        ventesArticles[v.id] = det;
       } catch (e) { if (e.code === 'session' || e.code === 'onglet') throw e; }
     }
     for (const v of ventes) {
       const det = ventesArticles[v.id];
       v.articles = Array.isArray(det) ? det : (det && det.articles) || [];
-      if (det && !Array.isArray(det) && Number.isFinite(det.prix)) v.prix = det.prix;
+      if (det && !Array.isArray(det)) {
+        if (Number.isFinite(det.prix)) v.prix = det.prix;
+        for (const k of ['envoi', 'etatTransaction', 'annulee', 'terminee', 'limite', 'colis']) if (det[k]) v[k] = det[k];
+      }
+      v.aExpedier = L.aExpedier(v);
     }
     await ecrire({ ventesArticles });
 

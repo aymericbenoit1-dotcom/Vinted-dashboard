@@ -86,6 +86,13 @@ au-dessus du tableau de bord.
   jours, 5 jours pour envoyer), coût à compléter, annonces à trier, annonces
   du plan à publier, baisses de −10 % dues, déclaration URSSAF. Elles
   disparaissent quand c'est fait ; cocher une tâche ⚡ la masque.
+- **Colis à expédier** : seulement les ventes pas encore parties (l'extension
+  0.10 relit chaque commande en attente : statut, colis, date limite). La date
+  est celle de Vinted si l'extension la trouve ; sinon une estimation, 5 jours
+  ouvrés après la vente, annoncée comme telle. « Délai prolongé ? » note la
+  nouvelle date après une prolongation (`reglages.taches.delais`) ; la plus
+  tardive des deux l'emporte. La carte Vinted en direct compte « À envoyer »
+  avec la même règle.
 - **Mes tâches** : texte, date, répétition (jour, semaine, mois). Une tâche
   répétée revient à sa prochaine date quand on la coche. Elles se
   synchronisent entre téléphone et ordinateur (`reglages.taches`).

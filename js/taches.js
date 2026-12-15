@@ -6,7 +6,50 @@ import { joursEntre, ajouterJoursIso, aBaisser } from './calculs.js';
 import { periodes } from './urssaf.js';
 
 const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
-const enCoursVinted = (v) => !/annul|cancel|rembours|refund|termin|complet/i.test(`${v.statut} ${v.etape}`);
+// Statuts où le colis n'est pas encore parti (testés avant les autres :
+// « payment_completed » contient « complet » mais attend l'envoi).
+const PAS_PARTI = /payment|paid|pending|to_ship|ready|label|bordereau|à envoyer|a envoyer|needs|awaiting_ship|waiting_for_ship/i;
+const DEJA_PARTI = /ship|sent|deliver|transit|complet|cancel|refund|return|disput|receiv|collect|pick|envoy|expédi|livr|termin|annul|rembours|récupér|en route|en chemin/i;
+
+/**
+ * Le colis reste-t-il à envoyer ? L'extension (0.10 et plus) le dit en
+ * relisant la commande ; sinon on lit l'étape du vendeur (« waiting » :
+ * la balle est chez l'acheteur, donc déjà envoyé) puis le texte du statut.
+ */
+export function venteAExpedier(v) {
+  if (typeof v.aExpedier === 'boolean') return v.aExpedier;
+  if (v.annulee || v.terminee) return false;
+  if (v.envoi) return PAS_PARTI.test(v.envoi) || !DEJA_PARTI.test(v.envoi);
+  if (/needs?_action|action_required|to_ship|pending_shipment/i.test(v.etape || '')) return true;
+  if (v.etape) return false;
+  return PAS_PARTI.test(v.statut || '') || !DEJA_PARTI.test(v.statut || '');
+}
+
+/** Ajoute n jours ouvrés (lundi à vendredi) à une date ISO. */
+export function ajouterJoursOuvres(iso, n) {
+  let d = iso;
+  let reste = n;
+  while (reste > 0) {
+    d = ajouterJoursIso(d, 1);
+    const jour = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (jour !== 0 && jour !== 6) reste -= 1;
+  }
+  return d;
+}
+
+/**
+ * Date limite d'envoi : celle de Vinted si l'extension l'a trouvée, celle que
+ * tu as notée après une prolongation, la plus tardive des deux ; sinon une
+ * estimation : 5 jours ouvrés après la vente.
+ */
+export function limiteEnvoi(v, delais = {}) {
+  const jour = (v.date || '').slice(0, 10);
+  const vinted = v.limite ? String(v.limite).slice(0, 10) : null;
+  const notee = delais[v.id] || null;
+  const connue = [vinted, notee].filter(Boolean).sort().pop() || null;
+  if (connue) return { date: connue, source: notee && notee === connue && notee !== vinted ? 'notee' : 'vinted' };
+  return { date: jour ? ajouterJoursOuvres(jour, 5) : null, source: 'estimee' };
+}
 
 /**
  * Les tâches automatiques : [{ id, groupe: urgent|jour|bientot, source, titre, detail, echeance, action, cible }].
@@ -21,11 +64,20 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   }
   // Ventes Vinted en cours : à expédier (ou à suivre), sauf si déjà terminées.
   if (direct && Array.isArray(direct.ventes)) {
+    const delais = (reglages.taches && reglages.taches.delais) || {};
+    const fr = (iso) => iso.split('-').reverse().join('/');
+    const envois = [];
     for (const v of direct.ventes) {
       const jour = (v.date || '').slice(0, 10);
-      if (!enCoursVinted(v) || !jour || joursEntre(jour, ref) > 12) continue;
-      t.push({ id: `expedier-${v.id}`, groupe: 'urgent', source: 'Vinted', titre: `📦 Expédier « ${v.titre} »`, detail: `Vendu le ${jour.split('-').reverse().join('/')} · se coche quand Vinted voit l’envoi terminé`, echeance: ajouterJoursIso(jour, 5), action: null, cible: v.id });
+      if (!jour || !venteAExpedier(v)) continue;
+      // Une vente que l'extension suit reste là tant qu'elle n'est pas partie ;
+      // sans ce suivi, on s'arrête à 12 jours pour ne pas traîner de vieilles ventes.
+      if (joursEntre(jour, ref) > (v.aExpedier === true ? 30 : 12)) continue;
+      const lim = limiteEnvoi(v, delais);
+      const quoi = lim.source === 'vinted' ? `à envoyer avant le ${fr(lim.date)}` : lim.source === 'notee' ? `délai prolongé au ${fr(lim.date)}` : `délai estimé : ${fr(lim.date)} (5 jours ouvrés)`;
+      envois.push({ id: `expedier-${v.id}`, groupe: 'urgent', source: 'Vinted', titre: `📦 Expédier « ${v.titre} »`, detail: `Vendu le ${fr(jour)} · ${quoi}`, echeance: lim.date, action: 'delai', cible: v.id, limiteSource: lim.source });
     }
+    t.push(...envois.sort((a, b) => a.echeance.localeCompare(b.echeance))); // le plus pressé d'abord
   }
   // Coût à compléter (hors Shein à commander, déjà rappelé au-dessus).
   for (const a of articles) {
