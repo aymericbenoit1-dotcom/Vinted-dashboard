@@ -62,6 +62,8 @@
       const m = u.pathname.match(/\/wardrobe\/(\d+)\/items/);
       if (m && corps && Array.isArray(corps.items) && corps.items[0] && String(corps.items[0].user_id) === m[1] && corps.items[0].can_edit) envoyer({ source: 'resold-moi', id: m[1] });
       if (/current-user\/escrow-orders/.test(u.pathname)) envoyer({ source: 'resold-param-ventes', type: u.searchParams.get('type'), status: u.searchParams.get('status') });
+      // Une annonce publiée ou modifiée depuis ce navigateur : synchro rapide.
+      if (/^(POST|PUT|PATCH)$/i.test(String(methode)) && statut >= 200 && statut < 300 && /item_upload\/items|\/items(\/\d+)?$|\/items\/\d+\/(edit|update)/.test(u.pathname)) envoyer({ source: 'resold-annonce-modifiee' });
       let champs = [];
       if (corps && typeof corps === 'object') champs = Object.keys(Array.isArray(corps) ? (corps[0] || {}) : corps).slice(0, 30);
       const forme = corps && typeof corps === 'object' ? structure(corps) : null;

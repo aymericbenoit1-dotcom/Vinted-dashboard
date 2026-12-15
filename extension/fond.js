@@ -57,6 +57,7 @@ chrome.runtime.onMessage.addListener((msg, _exp, repondre) => {
     });
     return;
   }
+  if (msg.type === 'annonce-modifiee') { chrome.alarms.create('reprise', { delayInMinutes: 0.25 }); return; } // ~15 s, le temps que Vinted l'enregistre
   if (msg.type === 'moi') { ecrire({ moi: msg.id }); return; }
   if (msg.type === 'param-ventes') { ecrire({ paramVentes: msg.valeurs }); return; }
   if (msg.type === 'tester-gist') { testerGist().then(repondre, (e) => repondre({ ok: false, erreur: e.message })); return true; }

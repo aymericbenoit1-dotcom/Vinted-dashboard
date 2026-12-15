@@ -6,6 +6,7 @@ window.addEventListener('message', (e) => {
   const d = e.data;
   if (d.source === 'resold-reponse') { const f = attentes.get(d.id); if (f) { attentes.delete(d.id); f(d); } return; }
   if (d.source === 'resold-actif') { chrome.runtime.sendMessage({ type: 'actif', page: location.pathname }).catch(() => {}); return; }
+  if (d.source === 'resold-annonce-modifiee') { chrome.runtime.sendMessage({ type: 'annonce-modifiee' }).catch(() => {}); return; }
   if (d.source === 'resold-moi') { chrome.runtime.sendMessage({ type: 'moi', id: d.id }).catch(() => {}); return; }
   if (d.source === 'resold-param-ventes') { chrome.runtime.sendMessage({ type: 'param-ventes', valeurs: { type: d.type, status: d.status } }).catch(() => {}); return; }
   if (d.source !== 'resold-decouverte') return;
