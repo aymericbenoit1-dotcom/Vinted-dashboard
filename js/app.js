@@ -388,6 +388,32 @@ function calculerTaches() {
   const perso = tachesPersoListe();
   return { auto, perso, r };
 }
+const mouvementReduit = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const animTaches = { ouverture: false, nouvelle: null };
+let badgePrecedent = null;
+/** Relance une animation CSS : retire la classe, force le recalcul, la remet. */
+function relancer(el, classe) {
+  el.classList.remove(classe);
+  void el.offsetWidth;
+  el.classList.add(classe);
+}
+/** Coche, barre, puis replie la ligne avant d'agir. */
+function sortirTache(ligne, action) {
+  if (!ligne || mouvementReduit()) { action(); return apresTache(); }
+  ligne.classList.add('part');
+  setTimeout(() => {
+    ligne.style.height = `${ligne.offsetHeight}px`;
+    void ligne.offsetWidth;
+    ligne.classList.add('replie');
+    setTimeout(() => { action(); apresTache(); }, 300);
+  }, 380);
+}
+function apresTache() {
+  const { auto, perso, r } = calculerTaches();
+  const restantes = auto.filter((x) => x.groupe !== 'bientot').length
+    + perso.filter((x) => !x.fait && (!x.echeance || x.echeance <= r)).length;
+  if (!restantes) { feuDArtifice(); toast('Plus rien pour aujourd’hui 🎉'); }
+}
 function rendreBulle() {
   const bulle = $('#bulle-taches');
   if (!bulle) return;
@@ -398,10 +424,19 @@ function rendreBulle() {
   badge.hidden = !b.total;
   badge.textContent = b.urgentes || b.total;
   badge.classList.toggle('urgent', b.urgentes > 0);
+  bulle.classList.toggle('urgent', b.urgentes > 0);
+  const valeur = `${b.urgentes}/${b.total}`;
+  if (badgePrecedent !== null && valeur !== badgePrecedent) {
+    if (b.total) relancer(badge, 'pop');
+    relancer(bulle, 'secoue');
+  }
+  badgePrecedent = valeur;
   if ($('#dialogue-taches').open) dessinerTaches();
 }
 function ouvrirTaches() {
+  animTaches.ouverture = true;
   dessinerTaches();
+  animTaches.ouverture = false;
   $('#dialogue-taches').showModal();
 }
 function dessinerTaches() {
@@ -413,17 +448,22 @@ function dessinerTaches() {
     const cls = j < 0 || (j === 0) ? 'r' : j <= 3 ? 'a' : 'n';
     return `<span class="ech ${cls}">${j < 0 ? `en retard (${dateFr(d)})` : j === 0 ? 'aujourd’hui' : j === 1 ? 'demain' : `avant le ${dateFr(d)}`}</span>`;
   };
+  let rang = 0;
+  const entree = (id) => {
+    const anime = animTaches.ouverture || (id && id === animTaches.nouvelle);
+    return anime ? ` entre" style="--i:${Math.min(rang++, 12)}` : '';
+  };
   const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir' };
-  const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}" data-auto="${esc(x.id)}">
+  const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><span class="tache-source">⚡ ${esc(x.source)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
         ${x.action ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}">${boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span>
       ${ech(x.echeance)}</div>`;
-  const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}">
+  const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>
       ${ech(x.echeance)}<button type="button" class="icone-seule" data-supprimer-tache="${esc(x.id)}" aria-label="Supprimer">${icone('poubelle')}</button></div>`;
-  const groupe = (nom, cls, lignes) => (lignes.length ? `<div class="groupe-taches ${cls}">${nom}</div>${lignes.join('')}` : '');
+  const groupe = (nom, cls, lignes) => (lignes.length ? `<div class="groupe-taches ${cls}${animTaches.ouverture ? ` entre" style="--i:${Math.min(rang, 12)}` : ''}">${nom}</div>${lignes.join('')}` : '');
   const urgentes = auto.filter((x) => x.groupe === 'urgent');
   const jour = auto.filter((x) => x.groupe === 'jour');
   const bientot = auto.filter((x) => x.groupe === 'bientot');
@@ -440,28 +480,49 @@ function dessinerTaches() {
         <label>Répéter<select name="repetition"><option value="">Non</option><option value="jour">Chaque jour</option><option value="semaine">Chaque semaine</option><option value="mois">Chaque mois</option></select></label></div>
       <button type="submit" class="principal petit">Ajouter</button>
     </form>
-    ${groupe('✓ Faites aujourd’hui', 'fait', faites.map((x) => `<div class="tache fait"><span class="coche-tache coche"></span><span class="tache-texte"><strong>${esc(x.texte)}</strong></span></div>`))}
+    ${groupe('✓ Faites aujourd’hui', 'fait', faites.map((x) => `<div class="tache fait${entree()}"><span class="coche-tache coche"></span><span class="tache-texte"><strong>${esc(x.texte)}</strong></span></div>`))}
     <p class="note">Les tâches ⚡ se créent toutes seules et disparaissent quand c’est fait. Cocher une tâche ⚡ la masque.</p>`;
+  animTaches.nouvelle = null;
   const corps = $('#taches-corps');
   corps.querySelectorAll('[data-masquer]').forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.masquer;
-    if (id.startsWith('commander-')) return faireTache('commande', id.slice(10));
-    ecrireLocal(CLE_TACHES_MASQUEES, JSON.stringify([...lireListe(CLE_TACHES_MASQUEES), id].slice(-300)));
-    rendreBulle();
+    const ligne = b.closest('.tache');
+    if (id.startsWith('commander-')) return sortirTache(ligne, () => faireTache('commande', id.slice(10)));
+    sortirTache(ligne, () => {
+      ecrireLocal(CLE_TACHES_MASQUEES, JSON.stringify([...lireListe(CLE_TACHES_MASQUEES), id].slice(-300)));
+      rendreBulle();
+    });
   }));
-  corps.querySelectorAll('[data-faire]').forEach((b) => b.addEventListener('click', () => faireTache(b.dataset.faire, b.dataset.cible)));
+  corps.querySelectorAll('[data-faire]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.faire === 'commande') return sortirTache(b.closest('.tache'), () => faireTache('commande', b.dataset.cible));
+    faireTache(b.dataset.faire, b.dataset.cible);
+  }));
   corps.querySelectorAll('[data-cocher]').forEach((b) => b.addEventListener('click', () => {
-    ecrireTachesPerso(tachesPersoListe().map((x) => (x.id === b.dataset.cocher ? T.cocher(x, ref()) : x)));
-    toast('Bien joué');
+    sortirTache(b.closest('.tache'), () => {
+      const tache = tachesPersoListe().find((x) => x.id === b.dataset.cocher);
+      ecrireTachesPerso(tachesPersoListe().map((x) => (x.id === b.dataset.cocher ? T.cocher(x, ref()) : x)));
+      if (tache && tache.repetition) animTaches.nouvelle = tache.id; // elle revient à sa prochaine date
+      toast('Bien joué');
+    });
   }));
   corps.querySelectorAll('[data-supprimer-tache]').forEach((b) => b.addEventListener('click', () => {
-    ecrireTachesPerso(tachesPersoListe().filter((x) => x.id !== b.dataset.supprimerTache));
+    const ligne = b.closest('.tache');
+    const action = () => ecrireTachesPerso(tachesPersoListe().filter((x) => x.id !== b.dataset.supprimerTache));
+    if (mouvementReduit()) return action();
+    ligne.style.height = `${ligne.offsetHeight}px`;
+    void ligne.offsetWidth;
+    ligne.classList.add('replie', 'jetee');
+    setTimeout(action, 300);
   }));
   $('#form-tache').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target;
     if (!f.texte.value.trim()) return;
-    ecrireTachesPerso([...tachesPersoListe(), { id: nouvelId(), texte: f.texte.value.trim(), echeance: f.echeance.value || null, repetition: f.repetition.value || null, fait: null }]);
+    const id = nouvelId();
+    animTaches.nouvelle = id;
+    ecrireTachesPerso([...tachesPersoListe(), { id, texte: f.texte.value.trim(), echeance: f.echeance.value || null, repetition: f.repetition.value || null, fait: null }]);
+    const champ = $('#form-tache [name=texte]');
+    if (champ) champ.focus();
   });
 }
 function faireTache(action, cible) {
