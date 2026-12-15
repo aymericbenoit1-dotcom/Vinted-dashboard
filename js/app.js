@@ -344,6 +344,10 @@ function carteVinted(r) {
     </div>
     <div class="vinted-favoris">
       <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs ? ` · ${fav.echecs} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+      ${fav.erreurEnCours || (fav.dernierEchec && fav.dernierEchec.erreur) ? `<span class="alerte-vinted">Dernière erreur d’envoi : ${esc(fav.erreurEnCours || fav.dernierEchec.erreur)}</span>` : ''}
+      ${Array.isArray(fav.notifs) ? `<details class="diag-favoris"><summary>Ce que le PC voit des notifications</summary>
+        <p class="note">${fav.notifs.filter((x) => x.favori).length} favori(s) reconnu(s) parmi les ${fav.notifs.length} dernières notifications${fav.ajoutesCetteSynchro ? ` · ${fav.ajoutesCetteSynchro} ajouté(s) à la file à la dernière synchro` : ''}.</p>
+        <ul>${fav.notifs.map((x) => `<li>${x.favori ? '❤' : '·'} type ${esc(String(x.type))} · <code>${esc(x.lien || '(sans lien)')}</code>${x.le ? ` · ${new Date(x.le).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</li>`).join('')}</ul></details>` : ''}
       <span class="vinted-actions">
         ${fav.actif ? `<button type="button" class="secondaire petit" data-commande="${fav.pause ? 'reprendre-favoris' : 'pause-favoris'}">${fav.pause ? 'Reprendre' : 'Pause'}</button>` : '<button type="button" class="secondaire petit" data-commande="activer-favoris">Activer</button>'}
       </span>

@@ -144,3 +144,12 @@ test('Resold : pas de mauvais article vendu, annonces supprimées', async () => 
   assert.deepEqual(s.map((a) => a.id), ['sup']);
   assert.deepEqual(V.annoncesSupprimees(arts, [], []), []); // dressing non lu : rien
 });
+
+test('favoris : une notification regroupée et mise à jour n’est pas « déjà vue »', async () => {
+  const L = await import('../extension/logique.js');
+  const avant = { id: 'n1', updated_at: '2026-12-14T08:00:00Z', link: '/inbox/want_it?receiver_id=43&item_id=9' };
+  const apres = { ...avant, updated_at: '2026-12-15T09:00:00Z', link: '/inbox/want_it?receiver_id=44&item_id=9' };
+  assert.notEqual(L.cleNotif(avant), L.cleNotif(apres));
+  const a = L.apercuNotifs([apres, { id: 'x', entry_type: 7, link: 'https://www.vinted.fr/items/123-robe?ref=4' }]);
+  assert.deepEqual(a.map((x) => [x.favori, x.lien]), [[true, '/inbox/want_it?receiver_id=…&item_id=…'], [false, '/items/#-robe?ref=…']]);
+});

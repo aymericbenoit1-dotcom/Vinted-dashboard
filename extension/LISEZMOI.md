@@ -54,6 +54,12 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   pas expédiée, sa commande est relue à chaque synchro (statut de la commande,
   du colis, et la date limite d'envoi si Vinted la donne, prolongation
   comprise). Resold ne demande d'envoyer que les colis pas encore partis.
+- **Favoris regroupés** (0.10.1) : Vinted réunit les favoris d'un même article
+  dans une seule notification qu'il met à jour. Une notification est désormais
+  notée avec sa date : quand elle change, le nouveau favori entre dans la file.
+  Au passage à cette version, seuls les favoris des 3 derniers jours sont
+  rattrapés. Resold montre ce que le PC voit des dernières notifications (type
+  et forme du lien, sans nom) et la dernière erreur d'envoi.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

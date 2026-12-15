@@ -267,12 +267,18 @@ async function synchroniser() {
     for (let p = 1; p <= 15; p++) {
       const d = await vinted(`https://api.vinted.fr/inbox-notifications/v1/notifications?page=${p}&per_page=20`);
       const liste = d.notifications || [];
-      const neuves = liste.filter((n) => !vues.has(String(n.id)));
+      if (p === 1) etat.apercuNotifs = L.apercuNotifs(liste);
+      // Nouvelle, ou déjà vue mais mise à jour depuis (favoris regroupés).
+      const neuves = liste.filter((n) => !vues.has(L.cleNotif(n)) && !(vues.has(String(n.id)) && !n.updated_at));
       nouvelles.push(...neuves);
       if (neuves.length < liste.length || !liste.length || (d.pagination && p >= d.pagination.total_pages)) break;
     }
-    for (const n of nouvelles) vues.add(String(n.id));
-    const ignorerAvant = premierPassageFait ? null : new Date(Date.now() - (favoris.ignorerJours ?? 7) * 86400000).toISOString();
+    for (const n of nouvelles) vues.add(L.cleNotif(n));
+    // Passage à la 0.10 (notifications notées avec leur date) : toutes paraissent
+    // neuves une fois ; on ne rattrape que les favoris des 3 derniers jours.
+    const migration = notifsVues.length > 0 && !notifsVues.some((x) => String(x).includes('@'));
+    const jours = !premierPassageFait ? (favoris.ignorerJours ?? 7) : migration ? 3 : null;
+    const ignorerAvant = jours === null ? null : new Date(Date.now() - jours * 86400000).toISOString();
     const ajoutes = L.ajouterAFile(file, traites, L.favorisDepuis(nouvelles), { ignorerAvant });
     await ecrire({ notifsVues: [...vues].slice(-3000), file, traites, premierPassageFait: true });
     etat.favorisAjoutes = ajoutes.length;
@@ -286,6 +292,10 @@ async function synchroniser() {
       ventes, annonces, portefeuille, version: VERSION,
       favoris: {
         actif: !!f1.actif, pause: !!f1.pause, enAttente: file.length, envoyes, echecs: echecs.length, prochainEnvoi: prochainEnvoi || null,
+        dernierEchec: echecs.length ? { erreur: echecs[echecs.length - 1].erreur || null, le: echecs[echecs.length - 1].ajoute || null } : null,
+        erreurEnCours: file[0] && file[0].erreur ? file[0].erreur : null,
+        ajoutesCetteSynchro: etat.favorisAjoutes || 0,
+        notifs: etat.apercuNotifs || [],
         prochains: file.slice(0, 10).map((x) => ({ article: titres[x.article] || 'Article', depuis: x.depuis })),
       },
     });

@@ -119,6 +119,26 @@ export function favorisDepuis(notifications) {
 }
 
 /**
+ * Clé d'une notification : son identifiant ET sa date de mise à jour. Vinted
+ * regroupe les favoris d'un même article dans une seule notification, qu'il
+ * met à jour : avec l'identifiant seul, le 2e favori passait pour déjà vu.
+ */
+export const cleNotif = (n) => `${n.id}@${n.updated_at || ''}`;
+
+/**
+ * Aperçu anonyme des dernières notifications, pour comprendre un favori raté :
+ * le type et la forme du lien (chiffres masqués), jamais de nom ni de texte.
+ */
+export function apercuNotifs(notifications, n = 12) {
+  return (notifications || []).slice(0, n).map((x) => ({
+    type: x.entry_type ?? null,
+    lien: String(x.link || '').replace(/^https?:\/\/[^/]+/, '').replace(/=[^&]*/g, '=…').replace(/\d+/g, '#').slice(0, 80),
+    favori: !!(x.link && /want_it/.test(x.link)),
+    le: x.updated_at || null,
+  }));
+}
+
+/**
  * Ajoute les nouveaux favoris à la file, sans doublon ni retour d'un favori déjà
  * traité. La file reste triée du plus ancien au plus récent : rien n'est sauté.
  * `ignorerAvant` (ISO) : au tout premier lancement, les favoris plus anciens
