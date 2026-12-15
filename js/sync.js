@@ -13,7 +13,7 @@ export const FICHIER_DIRECT = 'vinted-direct.json';
 export const FICHIER_COMMANDES = 'resold-commandes.json';
 /** Dernier résumé Vinted lu dans le Gist (null s'il n'y en a pas). */
 export let derniereLectureDirect = null;
-const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp', 'plan', 'urssaf'];
+const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp', 'plan', 'urssaf', 'taches'];
 
 const empreinte = (rec) => {
   const { maj, ...reste } = rec;

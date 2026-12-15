@@ -14,6 +14,7 @@ import { SERVEUR_NOTIFS } from './config.js';
 import { animerEntree, compterValeurs, feuDArtifice } from './animations.js';
 import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce, annoncePossible } from './annonce.js';
 import * as P from './plan.js';
+import * as T from './taches.js';
 import * as U from './urssaf.js';
 import { toutesLesPhotos, enregistrerPhoto, supprimerPhoto, reduirePhoto } from './photos.js';
 
@@ -152,6 +153,7 @@ $('#ouvrir-plan').addEventListener('click', () => {
 });
 
 function rendre() {
+  setTimeout(rendreBulle, 0);
   if (etat.vue !== 'tableau') etat.chiffresPleinEcran = false;
   document.body.classList.toggle('sans-defilement', !!etat.chiffresPleinEcran);
   document.querySelectorAll('.onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === etat.vue));
@@ -287,6 +289,7 @@ function relierVente(article, vente, enregistrer = true) {
   article.venteVinted = vente.id;
   article.venduA = new Date().toISOString();
   if (!article.photoVinted && vente.photo) article.photoVinted = vente.photo;
+  if (article.coutAVenir) article.aCommander = true; // Shein : à commander maintenant
   concretiserCout(article);
   if (enregistrer) sauver();
 }
@@ -369,6 +372,114 @@ function brancherVinted(vue) {
     toast(shein ? 'Noté : leur coût Shein sera demandé à la vente' : 'C’est noté');
   }));
 }
+
+// ---------- À faire : la bulle en bas à droite ----------
+const CLE_TACHES_MASQUEES = 'vinted-dashboard:taches-masquees';
+const tachesPersoListe = () => ((donnees.reglages.taches && donnees.reglages.taches.liste) || []);
+function ecrireTachesPerso(liste) {
+  donnees.reglages.taches = { liste, maj: new Date().toISOString() };
+  sauver();
+}
+function calculerTaches() {
+  const r = ref();
+  const masquees = new Set(lireListe(CLE_TACHES_MASQUEES));
+  const plan = donnees.reglages.plan ? planActuel() : null;
+  const auto = T.tachesAuto({ articles: donnees.articles, direct, plan, reglages: donnees.reglages, ref: r }).filter((x) => !masquees.has(x.id));
+  const perso = tachesPersoListe();
+  return { auto, perso, r };
+}
+function rendreBulle() {
+  const bulle = $('#bulle-taches');
+  if (!bulle) return;
+  bulle.hidden = !!donnees.exemple && !donnees.articles.length;
+  const { auto, perso, r } = calculerTaches();
+  const b = T.badge(auto, perso, r);
+  const badge = $('#badge-taches');
+  badge.hidden = !b.total;
+  badge.textContent = b.urgentes || b.total;
+  badge.classList.toggle('urgent', b.urgentes > 0);
+  if ($('#dialogue-taches').open) dessinerTaches();
+}
+function ouvrirTaches() {
+  dessinerTaches();
+  $('#dialogue-taches').showModal();
+}
+function dessinerTaches() {
+  const { auto, perso, r } = calculerTaches();
+  const { aFaire, faites } = T.tachesPerso(perso, r);
+  const ech = (d) => {
+    if (!d) return '';
+    const j = C.joursEntre(r, d);
+    const cls = j < 0 || (j === 0) ? 'r' : j <= 3 ? 'a' : 'n';
+    return `<span class="ech ${cls}">${j < 0 ? `en retard (${dateFr(d)})` : j === 0 ? 'aujourd’hui' : j === 1 ? 'demain' : `avant le ${dateFr(d)}`}</span>`;
+  };
+  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir' };
+  const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}" data-auto="${esc(x.id)}">
+      <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
+      <span class="tache-texte"><span class="tache-source">⚡ ${esc(x.source)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
+        ${x.action ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}">${boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span>
+      ${ech(x.echeance)}</div>`;
+  const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}">
+      <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
+      <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>
+      ${ech(x.echeance)}<button type="button" class="icone-seule" data-supprimer-tache="${esc(x.id)}" aria-label="Supprimer">${icone('poubelle')}</button></div>`;
+  const groupe = (nom, cls, lignes) => (lignes.length ? `<div class="groupe-taches ${cls}">${nom}</div>${lignes.join('')}` : '');
+  const urgentes = auto.filter((x) => x.groupe === 'urgent');
+  const jour = auto.filter((x) => x.groupe === 'jour');
+  const bientot = auto.filter((x) => x.groupe === 'bientot');
+  const total = auto.length + aFaire.length;
+  $('#taches-corps').innerHTML = `
+    ${total ? '' : '<p class="vide">Rien à faire pour l’instant. 🎉</p>'}
+    ${groupe('🔥 Urgent', 'urgent', urgentes.map(ligneAuto))}
+    ${groupe('📅 Aujourd’hui', '', jour.map(ligneAuto))}
+    ${groupe('🗓️ Bientôt', '', bientot.map(ligneAuto))}
+    ${groupe('✏️ Mes tâches', '', aFaire.map(lignePerso))}
+    <form class="ajout-tache" id="form-tache">
+      <input name="texte" placeholder="+ Ajouter une tâche…" autocomplete="off" required>
+      <div class="duo"><label>Pour le<input name="echeance" type="date"></label>
+        <label>Répéter<select name="repetition"><option value="">Non</option><option value="jour">Chaque jour</option><option value="semaine">Chaque semaine</option><option value="mois">Chaque mois</option></select></label></div>
+      <button type="submit" class="principal petit">Ajouter</button>
+    </form>
+    ${groupe('✓ Faites aujourd’hui', 'fait', faites.map((x) => `<div class="tache fait"><span class="coche-tache coche"></span><span class="tache-texte"><strong>${esc(x.texte)}</strong></span></div>`))}
+    <p class="note">Les tâches ⚡ se créent toutes seules et disparaissent quand c’est fait. Cocher une tâche ⚡ la masque.</p>`;
+  const corps = $('#taches-corps');
+  corps.querySelectorAll('[data-masquer]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.masquer;
+    if (id.startsWith('commander-')) return faireTache('commande', id.slice(10));
+    ecrireLocal(CLE_TACHES_MASQUEES, JSON.stringify([...lireListe(CLE_TACHES_MASQUEES), id].slice(-300)));
+    rendreBulle();
+  }));
+  corps.querySelectorAll('[data-faire]').forEach((b) => b.addEventListener('click', () => faireTache(b.dataset.faire, b.dataset.cible)));
+  corps.querySelectorAll('[data-cocher]').forEach((b) => b.addEventListener('click', () => {
+    ecrireTachesPerso(tachesPersoListe().map((x) => (x.id === b.dataset.cocher ? T.cocher(x, ref()) : x)));
+    toast('Bien joué');
+  }));
+  corps.querySelectorAll('[data-supprimer-tache]').forEach((b) => b.addEventListener('click', () => {
+    ecrireTachesPerso(tachesPersoListe().filter((x) => x.id !== b.dataset.supprimerTache));
+  }));
+  $('#form-tache').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (!f.texte.value.trim()) return;
+    ecrireTachesPerso([...tachesPersoListe(), { id: nouvelId(), texte: f.texte.value.trim(), echeance: f.echeance.value || null, repetition: f.repetition.value || null, fait: null }]);
+  });
+}
+function faireTache(action, cible) {
+  const art = donnees.articles.find((a) => a.id === cible);
+  if (action === 'commande' && art) {
+    delete art.aCommander;
+    sauver();
+    toast('Commande Shein notée');
+    if (art.coutAVenir || !(art.prixAchat > 0)) { fermerDialogue($('#dialogue-taches')); ouvrirOrigine(art); }
+  } else if (action === 'origine' && art) { fermerDialogue($('#dialogue-taches')); ouvrirOrigine(art); }
+  else if (action === 'trier') {
+    const a = donnees.articles.find((x) => x.statut === 'en_vente' && x.origineAConfirmer);
+    fermerDialogue($('#dialogue-taches'));
+    if (a) ouvrirOrigine(a);
+  } else if (action === 'baisser' && art) baisserPrix(art);
+  else if (action === 'urssaf') { fermerDialogue($('#dialogue-taches')); etat.vue = 'bilan'; rendre(); }
+}
+$('#bulle-taches').addEventListener('click', ouvrirTaches);
 
 // ---------- Détail du bénéfice : vente par vente, et journal Vinted ----------
 function ouvrirDetailBenefice(periode) {
@@ -1568,6 +1679,7 @@ $('#form-vente').addEventListener('submit', (e) => {
   if (!art) return;
   art.statut = 'vendu';
   art.venduA = new Date().toISOString();
+  if (art.coutAVenir) { art.aCommander = true; art.dateVente = f.dateVente.value; concretiserCout(art); }
   art.prixVente = Number(f.prixVente.value);
   art.dateVente = f.dateVente.value;
   art.frais = f.frais.value === '' ? null : Number(f.frais.value);

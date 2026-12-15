@@ -74,6 +74,22 @@ le plancher). Chaque baisse est gardée (`baisses` : date, avant, après) et
 s'affiche dans la fiche (« Historique du prix »), et sur la carte d'un article
 vendu (« après 2 baisses »). Le prix est à changer aussi sur Vinted.
 
+## À faire (la bulle en bas à droite)
+
+Une bulle flottante, en bas à droite, ouvre la liste de ce qu'il reste à
+faire. Son chiffre est rouge quand quelque chose presse. Rien n'est ajouté
+au-dessus du tableau de bord.
+
+- **Tâches ⚡ automatiques** (`js/taches.js`, calculées, jamais stockées) :
+  commande Shein à passer dès qu'un article Shein se vend (bouton
+  « Commandé »), colis à expédier (ventes Vinted en cours des 12 derniers
+  jours, 5 jours pour envoyer), coût à compléter, annonces à trier, annonces
+  du plan à publier, baisses de −10 % dues, déclaration URSSAF. Elles
+  disparaissent quand c'est fait ; cocher une tâche ⚡ la masque.
+- **Mes tâches** : texte, date, répétition (jour, semaine, mois). Une tâche
+  répétée revient à sa prochaine date quand on la coche. Elles se
+  synchronisent entre téléphone et ordinateur (`reglages.taches`).
+
 ## Photos des articles
 
 Dans la fiche d'un article, « Ajouter une photo » (appareil photo ou galerie).

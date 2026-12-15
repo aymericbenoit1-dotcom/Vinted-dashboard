@@ -227,6 +227,19 @@
     </div>
   </dialog>
 
+  <button type="button" class="bulle-taches" id="bulle-taches" aria-label="À faire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg><span class="badge-taches" id="badge-taches" hidden></span></button>
+
+  <dialog id="dialogue-taches" class="feuille" aria-labelledby="titre-taches">
+    <div class="feuille-form">
+      <header class="feuille-tete">
+        <button type="button" class="bouton-texte" data-fermer>Fermer</button>
+        <h2 id="titre-taches">À faire</h2>
+        <span></span>
+      </header>
+      <div class="feuille-corps" id="taches-corps"></div>
+    </div>
+  </dialog>
+
   <dialog id="dialogue-vente" class="feuille petite">
     <form id="form-vente" class="feuille-form">
       <header class="feuille-tete">
