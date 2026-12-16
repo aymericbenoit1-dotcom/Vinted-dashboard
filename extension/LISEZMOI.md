@@ -60,6 +60,9 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   Au passage à cette version, seuls les favoris des 3 derniers jours sont
   rattrapés. Resold montre ce que le PC voit des dernières notifications (type
   et forme du lien, sans nom) et la dernière erreur d'envoi.
+- **Favoris au format de l'API** (0.10.2) : une notification de type 20 au lien
+  « vintedfr://messaging?item_id=…&user_id=… » est un favori (forme vue sur ton
+  compte), comme « /inbox/want_it?receiver_id=… ». Jamais de message à toi-même.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

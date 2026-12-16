@@ -100,19 +100,27 @@ export function annonceDepuis(it) {
   };
 }
 
+// Une notification de favori : type 20 chez Vinted. Son lien a deux formes
+// vues sur ton compte : « /inbox/want_it?receiver_id=…&item_id=… » (site) et
+// « vintedfr://messaging?item_id=…&user_id=…&portal=… » (celle de l'API).
+export const TYPE_FAVORI = 20;
+export const estFavori = (n) => !!n && (Number(n.entry_type) === TYPE_FAVORI || /want_it/.test(n.link || ''));
+
 /**
- * Les favoris d'une page de notifications : celles dont le lien mène à
- * « /inbox/want_it?receiver_id=…&item_id=… » (quelqu'un a aimé ton article).
+ * Les favoris d'une page de notifications : qui a aimé quel article.
+ * `moi` (ton identifiant) : jamais de message à toi-même.
  */
-export function favorisDepuis(notifications) {
+export function favorisDepuis(notifications, moi = null) {
   const res = [];
   for (const n of notifications || []) {
-    if (!n || !n.link || !/want_it/.test(n.link)) continue;
+    if (!estFavori(n) || !n.link) continue;
     let u;
     try { u = new URL(n.link, 'https://www.vinted.fr'); } catch { continue; }
-    const membre = u.searchParams.get('receiver_id');
-    const article = u.searchParams.get('item_id') || (n.subject_id != null ? String(n.subject_id) : null);
-    if (!membre || !article) continue;
+    // « vintedfr://messaging?… » : selon le navigateur, la requête est lue telle quelle.
+    const q = u.search ? u.searchParams : new URLSearchParams(String(n.link).split('?')[1] || '');
+    const membre = q.get('receiver_id') || q.get('user_id');
+    const article = q.get('item_id') || (n.subject_id != null ? String(n.subject_id) : null);
+    if (!membre || !article || (moi && String(membre) === String(moi))) continue;
     res.push({ cle: `${membre}-${article}`, membre, article, notification: String(n.id), depuis: n.updated_at || null });
   }
   return res;
@@ -133,7 +141,7 @@ export function apercuNotifs(notifications, n = 12) {
   return (notifications || []).slice(0, n).map((x) => ({
     type: x.entry_type ?? null,
     lien: String(x.link || '').replace(/^https?:\/\/[^/]+/, '').replace(/=[^&]*/g, '=…').replace(/\d+/g, '#').slice(0, 80),
-    favori: !!(x.link && /want_it/.test(x.link)),
+    favori: estFavori(x),
     le: x.updated_at || null,
   }));
 }

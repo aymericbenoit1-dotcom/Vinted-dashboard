@@ -279,7 +279,7 @@ async function synchroniser() {
     const migration = notifsVues.length > 0 && !notifsVues.some((x) => String(x).includes('@'));
     const jours = !premierPassageFait ? (favoris.ignorerJours ?? 7) : migration ? 3 : null;
     const ignorerAvant = jours === null ? null : new Date(Date.now() - jours * 86400000).toISOString();
-    const ajoutes = L.ajouterAFile(file, traites, L.favorisDepuis(nouvelles), { ignorerAvant });
+    const ajoutes = L.ajouterAFile(file, traites, L.favorisDepuis(nouvelles, moi), { ignorerAvant });
     await ecrire({ notifsVues: [...vues].slice(-3000), file, traites, premierPassageFait: true });
     etat.favorisAjoutes = ajoutes.length;
 

@@ -153,3 +153,13 @@ test('favoris : une notification regroupée et mise à jour n’est pas « déj�
   const a = L.apercuNotifs([apres, { id: 'x', entry_type: 7, link: 'https://www.vinted.fr/items/123-robe?ref=4' }]);
   assert.deepEqual(a.map((x) => [x.favori, x.lien]), [[true, '/inbox/want_it?receiver_id=…&item_id=…'], [false, '/items/#-robe?ref=…']]);
 });
+
+test('favoris : le lien de l’API « vintedfr://messaging?item_id&user_id » (type 20)', async () => {
+  const L = await import('../extension/logique.js');
+  const fav = L.favorisDepuis([
+    { id: 'a', entry_type: 20, link: 'vintedfr://messaging?item_id=9&user_id=55&portal=fr', updated_at: '2026-12-16T11:55:00Z' },
+    { id: 'b', entry_type: 290, link: 'vintedfr://user/leave_transaction_feedback?transaction_id=3' },
+    { id: 'c', entry_type: 20, link: 'vintedfr://messaging?item_id=9&user_id=123&portal=fr' },
+  ], '123');
+  assert.deepEqual(fav.map((f) => [f.membre, f.article]), [['55', '9']]);
+});
