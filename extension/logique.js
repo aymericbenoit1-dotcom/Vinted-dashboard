@@ -189,13 +189,14 @@ export const MESSAGES_DEFAUT = [
   'Bonjour ! J’ai vu que {article} vous plaisait 😊 Toujours disponible, n’hésitez pas si vous avez une question !',
   'Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si ça vous intéresse.',
   'Hello ! {article} vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊',
-  'Bonjour ! Je viens de voir que {article} vous plaît 😊 Si ça peut vous décider, je peux vous faire une petite offre : dites-moi ce qui vous conviendrait !',
+  'Bonjour ! Je viens de voir que {article} vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !',
 ];
 // Les premières versions (« Il est toujours disponible » ne va pas à une robe) : remplacées d'office.
 const ANCIENS_MESSAGES = new Map([
   ['Bonjour ! J’ai vu que {article} vous plaisait 😊 Il est toujours disponible, n’hésitez pas si vous avez une question !', 0],
   ['Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si vous êtes intéressé(e).', 1],
   ['Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊', 2],
+  ['Bonjour ! Je viens de voir que {article} vous plaît 😊 Si ça peut vous décider, je peux vous faire une petite offre : dites-moi ce qui vous conviendrait !', 3],
 ]);
 
 /**

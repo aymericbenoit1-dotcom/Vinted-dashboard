@@ -79,9 +79,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   mise en ligne (champ de création, sinon horodatage de la première photo).
   Resold compte ainsi les annonces publiées du jour et l'âge réel de chaque
   annonce (une annonce dort après 7 jours sans favori).
-- **Quatrième message type** (0.12.2) : « Bonjour ! Je viens de voir que
-  {article} vous plaît 😊 Si ça peut vous décider, je peux vous faire une
-  petite offre : dites-moi ce qui vous conviendrait ! ». La liste type jamais
+- **Quatrième message type** (0.12.3) : « Bonjour ! Je viens de voir que
+  {article} vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon
+  dressing avant de partir, alors je peux vous faire une petite remise :
+  dites-moi si ça peut vous convenir ! ». La liste type jamais
   retouchée le reçoit d'office ; une liste à toi reste telle quelle.
 - **Radar, adresse apprise** (0.12.1) : le PC note le résultat de chaque
   recherche (réponse de Vinted, annonces reçues, de moins de 3 jours, sans

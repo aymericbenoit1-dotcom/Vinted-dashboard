@@ -203,5 +203,5 @@ test('messages types : la liste jamais retouchée suit les nouveaux messages', (
   assert.equal(L.MESSAGES_DEFAUT.length, 4);
   assert.deepEqual(L.modelesEffectifs(L.MESSAGES_DEFAUT.slice(0, 3)), L.MESSAGES_DEFAUT);
   assert.deepEqual(L.modelesEffectifs(['Mon message à moi {article}']), ['Mon message à moi {article}']);
-  assert.equal(L.composerMessage([L.MESSAGES_DEFAUT[3]], 'Robe satin noire'), 'Bonjour ! Je viens de voir que cette robe vous plaît 😊 Si ça peut vous décider, je peux vous faire une petite offre : dites-moi ce qui vous conviendrait !');
+  assert.equal(L.composerMessage([L.MESSAGES_DEFAUT[3]], 'Robe satin noire'), 'Bonjour ! Je viens de voir que cette robe vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !');
 });
