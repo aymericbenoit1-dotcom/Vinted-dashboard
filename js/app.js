@@ -531,6 +531,7 @@ function rendreRadar() {
 
 // ---------- À faire : la bulle en bas à droite ----------
 const CLE_TACHES_MASQUEES = 'vinted-dashboard:taches-masquees';
+const CLE_TACHES_FAITES = 'vinted-dashboard:taches-faites';
 const tachesPersoListe = () => ((donnees.reglages.taches && donnees.reglages.taches.liste) || []);
 function ecrireTachesPerso(liste) {
   donnees.reglages.taches = { ...(donnees.reglages.taches || {}), liste, maj: new Date().toISOString() };
@@ -542,7 +543,12 @@ function calculerTaches() {
   const plan = donnees.reglages.plan ? planActuel() : null;
   const auto = T.tachesAuto({ articles: donnees.articles, direct, plan, reglages: donnees.reglages, ref: r }).filter((x) => !masquees.has(x.id));
   const perso = tachesPersoListe();
-  return { auto, perso, r };
+  // Ce qui disparaît de la liste est fait : on le garde en bas, en vert, jusqu'à demain.
+  let journal = null;
+  try { journal = JSON.parse(lireLocal(CLE_TACHES_FAITES)); } catch { /* vide */ }
+  const nouveau = T.journalFaites(journal, auto, r);
+  ecrireLocal(CLE_TACHES_FAITES, JSON.stringify(nouveau));
+  return { auto, perso, r, faitesAuto: nouveau.faites };
 }
 const mouvementReduit = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const animTaches = { ouverture: false, nouvelle: null };
@@ -596,8 +602,17 @@ function ouvrirTaches() {
   $('#dialogue-taches').showModal();
 }
 function dessinerTaches() {
-  const { auto, perso, r } = calculerTaches();
+  const { auto, perso, r, faitesAuto } = calculerTaches();
   const { aFaire, faites } = T.tachesPerso(perso, r);
+  // Tes tâches répétées cochées aujourd'hui comptent aussi.
+  const repetees = perso.filter((x) => x.repetition && x.derniereFois && x.derniereFois.slice(0, 10) === r);
+  const heure = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '');
+  const ligneFaite = (x) => `<div class="tache fait${entree()}"><span class="coche-tache coche"></span>${x.photo ? `<img class="tache-photo" src="${esc(x.photo)}" alt="" loading="lazy">` : ''}<span class="tache-texte"><strong>${esc(x.titre)}</strong><small>${x.source ? `${esc(x.source)} · ` : ''}fait${x.le ? ` à ${heure(x.le)}` : ''}</small></span></div>`;
+  const toutesFaites = [
+    ...faitesAuto.map((x) => ({ titre: x.titre, photo: x.photo, le: x.le })),
+    ...faites.map((x) => ({ titre: x.texte, le: x.fait })),
+    ...repetees.map((x) => ({ titre: x.texte, le: x.derniereFois })),
+  ].sort((a, b) => String(b.le || '').localeCompare(String(a.le || '')));
   const ech = (d) => {
     if (!d) return '';
     const j = C.joursEntre(r, d);
@@ -638,8 +653,8 @@ function dessinerTaches() {
         <label>Répéter<select name="repetition"><option value="">Non</option><option value="jour">Chaque jour</option><option value="semaine">Chaque semaine</option><option value="mois">Chaque mois</option></select></label></div>
       <button type="submit" class="principal petit">Ajouter</button>
     </form>
-    ${groupe('✓ Faites aujourd’hui', 'fait', faites.map((x) => `<div class="tache fait${entree()}"><span class="coche-tache coche"></span><span class="tache-texte"><strong>${esc(x.texte)}</strong></span></div>`))}
-    <p class="note">Les tâches ⚡ se créent toutes seules et disparaissent quand c’est fait. Cocher une tâche ⚡ la masque.</p>`;
+    ${groupe(`✓ Fait aujourd’hui (${toutesFaites.length})`, 'fait', toutesFaites.map(ligneFaite))}
+    <p class="note">Les tâches ⚡ se créent toutes seules. Quand c’est fait (ou que tu les coches), elles descendent ici, en vert, jusqu’à demain.</p>`;
   animTaches.nouvelle = null;
   const corps = $('#taches-corps');
   corps.querySelectorAll('[data-masquer]').forEach((b) => b.addEventListener('click', () => {

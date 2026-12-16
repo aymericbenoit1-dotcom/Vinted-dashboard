@@ -1060,3 +1060,10 @@ main { padding-bottom: 90px; }
 .tache-photo { flex: none; width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: var(--surface); }
 .tache-jumeaux { color: var(--avertissement, #f0a640) !important; }
 .tache-actions a.bouton { text-decoration: none; }
+/* Faites aujourd'hui : en vert, en bas de la liste. */
+.groupe-taches.fait { color: #3ccf6e; }
+.tache.fait { opacity: 1; border-color: color-mix(in srgb, #3ccf6e 45%, var(--bordure)); background: color-mix(in srgb, #3ccf6e 9%, var(--surface-2)); }
+.tache.fait strong { text-decoration: none; color: var(--texte-2); }
+.tache.fait small { color: #3ccf6e; }
+.tache.fait .coche-tache.coche { background: #3ccf6e; border-color: #3ccf6e; }
+.tache.fait .tache-photo { width: 40px; height: 40px; opacity: .8; }

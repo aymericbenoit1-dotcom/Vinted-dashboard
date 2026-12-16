@@ -179,3 +179,22 @@ export function badge(auto, perso, ref) {
   const total = auto.length + perso.filter((x) => !x.fait).length;
   return { urgentes, total };
 }
+
+/**
+ * Les tâches ⚡ faites aujourd'hui : une tâche vue puis disparue de la liste
+ * (colis parti, commande passée, annonces publiées, tâche cochée…) passe dans
+ * les faites, avec l'heure. Le journal repart à zéro chaque jour.
+ * journal : { jour, vues: { id: {titre, detail, photo} }, faites: [...] }.
+ */
+export function journalFaites(journal, auto, ref, maintenant = new Date().toISOString()) {
+  const j = journal && journal.jour === ref ? journal : { jour: ref, vues: {}, faites: [] };
+  const presentes = new Set(auto.map((x) => x.id));
+  const faites = [...(j.faites || [])].filter((f) => !presentes.has(f.id)); // revenue : plus faite
+  const dejaFaites = new Set(faites.map((f) => f.id));
+  for (const [id, v] of Object.entries(j.vues || {})) {
+    if (!presentes.has(id) && !dejaFaites.has(id)) faites.push({ id, ...v, le: maintenant });
+  }
+  const vues = {};
+  for (const x of auto) vues[x.id] = { titre: x.titre, detail: x.detail || '', photo: x.photo || null };
+  return { jour: ref, vues, faites: faites.slice(-60) };
+}

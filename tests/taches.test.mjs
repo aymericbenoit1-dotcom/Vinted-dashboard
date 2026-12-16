@@ -95,3 +95,17 @@ test('colis : photo, prix, conversation, même article vendu deux fois', () => {
   assert.equal(t[1].lien, null);
   assert.equal(t[0].jumeaux, 2);
 });
+
+test('tâches faites : ce qui disparaît passe en fait, jusqu’au lendemain', () => {
+  const a = { id: 'expedier-1', titre: '📦 Expédier « Pull »', photo: 'p.jpg' };
+  const b = { id: 'publier-x', titre: '✍️ Publier 2 annonces' };
+  let j = T.journalFaites(null, [a, b], '2026-12-16', 't1');
+  assert.equal(j.faites.length, 0);
+  j = T.journalFaites(j, [b], '2026-12-16', 't2');
+  assert.deepEqual(j.faites.map((f) => [f.id, f.le, f.photo]), [['expedier-1', 't2', 'p.jpg']]);
+  j = T.journalFaites(j, [], '2026-12-16', 't3');
+  assert.deepEqual(j.faites.map((f) => f.id), ['expedier-1', 'publier-x']);
+  j = T.journalFaites(j, [b], '2026-12-16', 't4'); // revenue : plus faite
+  assert.deepEqual(j.faites.map((f) => f.id), ['expedier-1']);
+  assert.equal(T.journalFaites(j, [], '2026-12-17', 't5').faites.length, 0);
+});
