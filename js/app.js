@@ -395,7 +395,7 @@ function carteVinted(r) {
       <div><span class="libelle">À envoyer</span><strong>${aEnvoyer.length}</strong></div>
     </div>
     <div class="vinted-favoris">
-      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs ? ` · ${fav.echecs} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs ? ` · ${fav.echecs} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? ' · envoi en cours' : ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`) : ''}</span>
       ${fav.erreurEnCours || (fav.dernierEchec && fav.dernierEchec.erreur) ? `<span class="alerte-vinted">Dernière erreur d’envoi : ${esc(fav.erreurEnCours || fav.dernierEchec.erreur)}</span>` : ''}
       ${Array.isArray(fav.notifs) ? `<details class="diag-favoris"><summary>Ce que le PC voit des notifications</summary>
         <p class="note">${fav.notifs.filter((x) => x.favori).length} favori(s) reconnu(s) parmi les ${fav.notifs.length} dernières notifications${fav.ajoutesCetteSynchro ? ` · ${fav.ajoutesCetteSynchro} ajouté(s) à la file à la dernière synchro` : ''}.</p>
