@@ -454,7 +454,8 @@ function carteRadarAnnonce(s, rechs, parti) {
     <div class="radar-infos">
       <strong class="radar-titre">${esc(s.titre)}</strong>
       <span class="radar-prix">${s.prix !== null && s.prix !== undefined ? fmtEuro.format(s.prix) : '—'}${s.marque ? ` · ${esc(s.marque)}` : ''}${s.taille ? ` · ${esc(s.taille)}` : ''}</span>
-      <span class="radar-chiffres"><b>${s.favoris} ❤</b> en ${dureeH(s.ageH)} · <b>${String(s.parJour).replace('.', ',')}</b> ❤/jour</span>
+      <span class="radar-chiffres">${s.ageH !== null ? `<b>${s.favoris} ❤</b> en ${dureeH(s.ageH)}` : `<b>+${s.gagnes ? s.gagnes.favoris : 0} ❤</b> en ${dureeH(s.gagnes ? s.gagnes.heures : 0)} de suivi`} · <b>${String(s.parJour).replace('.', ',')}</b> ❤/jour</span>
+      ${s.ageH === null ? `<span class="radar-date">${s.favoris} ❤ en tout · date de mise en ligne inconnue</span>` : ''}
       ${parti ? `<span class="radar-fin">${s.fin.quoi === 'vendue' ? '✓ Vendue' : 'Disparue (vendue ou retirée)'} ${depuis(s.fin.le)}</span>` : s.montee && s.montee.favoris > 0 ? `<span class="radar-montee">↗ +${s.montee.favoris} ❤ en ${s.montee.heures} h</span>` : ''}
       ${r ? `<span class="radar-tag">${esc(r.texte)}</span>` : ''}
       <span class="radar-actions"><a class="bouton secondaire petit" href="${esc(s.url)}" target="_blank" rel="noopener">Voir sur Vinted</a><a class="bouton principal petit" href="${esc(RAD.lienShein(s.titre))}" target="_blank" rel="noopener">Chercher sur Shein</a></span>
@@ -490,7 +491,8 @@ function rendreRadar() {
     corps = `<div class="radar-recherches">${a.recherches.map((r, i) => `<div class="radar-recherche">
         <span class="radar-rang">${i + 1}</span>
         <div><strong>${esc(r.texte)}</strong>${r.prixMax ? ` <small>· jusqu’à ${fmtEuro.format(r.prixMax)}</small>` : ''}
-          <small>${r.suivies ? `${String(r.demande).replace('.', ',')} ❤/jour en moyenne (top 10) · ${r.partis} partie${r.partis > 1 ? 's' : ''} vite · prix médian ${r.prixMedian !== null ? fmtEuro.format(r.prixMedian) : '—'} · ${r.suivies} suivie${r.suivies > 1 ? 's' : ''}` : etatRecherche(r.passe)}</small></div>
+          <small>${r.suivies ? `${String(r.demande).replace('.', ',')} ❤/jour en moyenne (top 10) · ${r.partis} partie${r.partis > 1 ? 's' : ''} vite · prix médian ${r.prixMedian !== null ? fmtEuro.format(r.prixMedian) : '—'} · ${r.suivies} suivie${r.suivies > 1 ? 's' : ''}${r.sansDate ? ` dont ${r.sansDate} sans date` : ''}` : etatRecherche(r.passe)}</small>
+          ${r.suivies && r.passe ? `<small class="radar-diag">Dernière recherche : ${esc(etatRecherche(r.passe))}</small>` : ''}</div>
         <button type="button" class="icone-seule" data-retirer-recherche="${esc(r.id)}" aria-label="Retirer">${icone('poubelle')}</button>
       </div>`).join('')}</div>
       ${reglage.recherches.length < 10 ? `<form class="radar-ajout" id="form-recherche"><input name="texte" placeholder="Ajouter une recherche (ex. robe pull)" required maxlength="60" autocomplete="off"><input name="prixMax" type="number" inputmode="decimal" min="1" step="1" placeholder="Prix max"><button type="submit" class="principal petit">Ajouter</button></form>` : '<p class="note">10 recherches au plus : c’est ce qui garde le radar discret.</p>'}`;

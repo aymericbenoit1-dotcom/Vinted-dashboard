@@ -35,3 +35,22 @@ test('radar : mots pour Shein', () => {
   assert.equal(R.motsShein('Robe satin noire longue taille M neuve avec étiquette'), 'Robe satin noire longue');
   assert.match(R.lienShein('Robe satin'), /^https:\/\/fr\.shein\.com\/pdsearch\/Robe%20satin\/$/);
 });
+
+test('radar : date inconnue, seulement les favoris gagnés pendant le suivi', async () => {
+  const L = await import('../extension/logique.js');
+  const m = '2026-12-16T22:00:00.000Z';
+  const vieille = { id: 'v', r: 'r1', titre: 'Robe soirée', prix: 20, publie: null, vu1: '2026-12-16T21:00:00Z', rel: [['2026-12-16T21:00:00Z', 220]] };
+  const suivie = { id: 's', r: 'r1', titre: 'Robe satin', prix: 14, publie: null, vu1: '2026-12-16T16:00:00Z', rel: [['2026-12-16T16:00:00Z', 150], ['2026-12-16T22:00:00Z', 156]] };
+  const a = R.analyser({ suivis: [vieille, suivie], recherches: [{ id: 'r1', texte: 'robe' }] }, m);
+  assert.deepEqual(a.chauds.map((s) => s.id), ['s']); // 220 ❤ vus une fois : rien à en dire
+  assert.equal(a.chauds[0].parJour, 24); // +6 en 6 h
+  assert.deepEqual(a.chauds[0].gagnes, { favoris: 6, heures: 6 });
+  assert.equal(a.recherches[0].sansDate, 2);
+  // L'extension relit d'abord les fiches sans date, et la fiche donne la date.
+  const radar = { suivis: { v: { ...vieille, rel: [['2026-12-16T18:00:00Z', 220]] }, s: suivie } };
+  assert.equal(L.aRevoir(radar, 1, m)[0].id, 'v');
+  L.releve(radar.suivis.v, { favoris: 221, vues: 10, publie: '2026-11-20T10:00:00Z' }, m);
+  assert.equal(radar.suivis.v.publie, '2026-11-20T10:00:00Z');
+  L.nettoyerRadar(radar, m);
+  assert.ok(!radar.suivis.v); // vieille de 3 semaines : oubliée
+});

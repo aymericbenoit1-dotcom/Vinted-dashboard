@@ -7,10 +7,27 @@ export const RECHERCHES_DEPART = ['robes de fête femme', 'robe longue', 'robe s
 const age = (s, fin) => Math.max(0, (Date.parse(fin) - Date.parse(s.publie || s.vu1)) / H);
 const dernier = (s) => s.rel[s.rel.length - 1];
 
-/** Favoris par jour depuis la mise en ligne (3 h au moins, pour ne pas s'emballer). */
+/**
+ * Favoris par jour. Date de mise en ligne connue : depuis la mise en ligne
+ * (3 h au moins, pour ne pas s'emballer). Inconnue : seulement ceux gagnés
+ * depuis que le PC la suit (1 h de suivi au moins), sinon null : une annonce
+ * vue une seule fois a peut-être des semaines, ses favoris ne disent rien.
+ */
 export function favorisParJour(s, maintenant) {
-  const h = Math.max(3, age(s, s.fin ? s.fin.le : maintenant));
-  return Math.round((dernier(s)[1] / (h / 24)) * 10) / 10;
+  if (s.publie) {
+    const h = Math.max(3, age(s, s.fin ? s.fin.le : maintenant));
+    return Math.round((dernier(s)[1] / (h / 24)) * 10) / 10;
+  }
+  const g = gagnes(s);
+  return g && g.heures >= 1 ? Math.round((g.favoris / Math.max(3, g.heures)) * 24 * 10) / 10 : null;
+}
+
+/** Favoris gagnés depuis le premier relevé. */
+export function gagnes(s) {
+  if (!s.rel || s.rel.length < 2) return null;
+  const [t1, f1] = s.rel[0];
+  const [t2, f2] = dernier(s);
+  return { favoris: Math.max(0, f2 - f1), heures: Math.round((Date.parse(t2) - Date.parse(t1)) / H) };
 }
 
 /** Favoris gagnés entre les deux derniers relevés, ramenés à l'heure. */
@@ -41,22 +58,26 @@ export function analyser(donnees, maintenant = new Date().toISOString()) {
   const enrichis = suivis.map((s) => ({
     ...s,
     favoris: dernier(s)[1],
-    ageH: Math.round(age(s, s.fin ? s.fin.le : maintenant)),
+    ageH: s.publie ? Math.round(age(s, s.fin ? s.fin.le : maintenant)) : null,
     parJour: favorisParJour(s, maintenant),
     montee: montee(s),
+    gagnes: s.publie ? null : gagnes(s),
   }));
-  const chauds = enrichis.filter((s) => !s.fin && s.ageH <= 72 && s.favoris >= 1)
+  // Récente : mise en ligne il y a moins de 3 jours, ou date inconnue (suivie depuis peu).
+  const recente = (s) => (s.ageH === null ? true : s.ageH <= 72);
+  const chauds = enrichis.filter((s) => !s.fin && recente(s) && s.parJour !== null && s.parJour > 0)
     .sort((a, b) => b.parJour - a.parJour || b.favoris - a.favoris).slice(0, 40);
-  const partis = enrichis.filter((s) => s.fin && s.ageH <= 72 && s.favoris >= 3)
+  const partis = enrichis.filter((s) => s.fin && recente(s) && s.parJour !== null && s.favoris >= 3)
     .sort((a, b) => b.parJour - a.parJour).slice(0, 20);
   const recherches = ((donnees && donnees.recherches) || []).map((r) => {
     const siens = enrichis.filter((s) => s.r === r.id);
-    const top = [...siens].sort((a, b) => b.parJour - a.parJour).slice(0, 10);
+    const top = siens.filter((s) => s.parJour !== null).sort((a, b) => b.parJour - a.parJour).slice(0, 10);
     const passe = (donnees.passes || {})[r.id] || null;
     return {
       ...r,
       suivies: siens.length,
-      partis: siens.filter((s) => s.fin && s.ageH <= 72 && s.favoris >= 3).length,
+      partis: siens.filter((s) => s.fin && recente(s) && s.favoris >= 3).length,
+      sansDate: siens.filter((s) => !s.publie).length,
       demande: top.length ? Math.round((top.reduce((x, s) => x + s.parJour, 0) / top.length) * 10) / 10 : 0,
       prixMedian: mediane(siens.map((s) => s.prix)),
       passe,

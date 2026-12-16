@@ -90,6 +90,11 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   recherche que le site Vinted appelle lui-même, apprise la première fois que
   tu fais une recherche sur vinted.fr dans Chrome ; à défaut,
   `/api/v2/catalog/items`.
+- **Radar, vitesses justes** (0.12.4) : la recherche de Vinted ne donne pas
+  la date de mise en ligne. Une annonce sans date n'est plus jugée sur le
+  temps écoulé depuis que le radar l'a vue (d'où des « 220 ❤ en 1 h »), mais
+  sur les favoris gagnés entre deux passages. Le PC relit d'abord les fiches
+  sans date pour apprendre leur vraie date quand la fiche la donne.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

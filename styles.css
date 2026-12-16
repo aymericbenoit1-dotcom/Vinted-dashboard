@@ -1067,3 +1067,4 @@ main { padding-bottom: 90px; }
 .tache.fait small { color: #3ccf6e; }
 .tache.fait .coche-tache.coche { background: #3ccf6e; border-color: #3ccf6e; }
 .tache.fait .tache-photo { width: 40px; height: 40px; opacity: .8; }
+.radar-date, .radar-diag { font-size: .75rem; color: var(--texte-3); }

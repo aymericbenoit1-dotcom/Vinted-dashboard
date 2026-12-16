@@ -328,6 +328,8 @@ export function noterRecherche(radar, recherche, annonces, { moi = null, mainten
 
 /** Un relevé de plus pour une annonce suivie (au plus 16, le premier gardé). */
 export function releve(s, a, maintenant) {
+  // La fiche donne parfois la date de mise en ligne que la recherche taisait.
+  if (a.publie && !s.publie) s.publie = a.publie;
   if (a.prix !== null && a.prix !== undefined) s.prix = a.prix;
   if (a.photo) s.photo = a.photo;
   s.rel.push([maintenant, a.favoris, a.vues]);
@@ -342,11 +344,19 @@ export function disparue(s, maintenant) {
 }
 
 const derniers = (s) => s.rel[s.rel.length - 1];
-/** Favoris par jour depuis la mise en ligne. */
+/**
+ * Favoris par jour : depuis la mise en ligne si on la connaît, sinon
+ * seulement ceux gagnés depuis le premier relevé (0 tant qu'il n'y en a qu'un).
+ */
 export function favorisParJour(s, maintenant) {
   const fin = s.fin ? s.fin.le : maintenant;
-  const h = Math.max(3, ageHeures(s, fin));
-  return Math.round((derniers(s)[1] / (h / 24)) * 10) / 10;
+  if (s.publie) {
+    const h = Math.max(3, ageHeures(s, fin));
+    return Math.round((derniers(s)[1] / (h / 24)) * 10) / 10;
+  }
+  if (s.rel.length < 2) return 0;
+  const h = Math.max(3, (Date.parse(derniers(s)[0]) - Date.parse(s.rel[0][0])) / 3600e3);
+  return Math.round((Math.max(0, derniers(s)[1] - s.rel[0][1]) / (h / 24)) * 10) / 10;
 }
 
 /**
@@ -356,7 +366,8 @@ export function favorisParJour(s, maintenant) {
 export function aRevoir(radar, n, maintenant) {
   return Object.values(radar.suivis || {})
     .filter((s) => !s.fin && ageHeures(s, maintenant) <= RADAR_JOURS * 24 && Date.parse(maintenant) - Date.parse(derniers(s)[0]) >= 2 * 3600e3)
-    .sort((a, b) => favorisParJour(b, maintenant) - favorisParJour(a, maintenant))
+    // D'abord celles dont on ignore la date (la fiche la donne), les plus aimées en tête.
+    .sort((a, b) => (!a.publie - !b.publie) * -1 || (!a.publie && !b.publie ? derniers(b)[1] - derniers(a)[1] : favorisParJour(b, maintenant) - favorisParJour(a, maintenant)))
     .slice(0, n);
 }
 
