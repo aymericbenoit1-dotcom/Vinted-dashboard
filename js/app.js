@@ -602,7 +602,7 @@ function dessinerTaches() {
     if (!d) return '';
     const j = C.joursEntre(r, d);
     const cls = j < 0 || (j === 0) ? 'r' : j <= 3 ? 'a' : 'n';
-    return `<span class="ech ${cls}">${j < 0 ? `en retard (${dateFr(d)})` : j === 0 ? 'aujourd’hui' : j === 1 ? 'demain' : `avant le ${dateFr(d)}`}</span>`;
+    return `<span class="ech ${cls}">${j < 0 ? `en retard (${dateFr(d).slice(0, 5)})` : j === 0 ? 'aujourd’hui' : j === 1 ? 'demain' : `avant le ${dateFr(d).slice(0, 5)}`}</span>`;
   };
   let rang = 0;
   const entree = (id) => {
@@ -612,10 +612,11 @@ function dessinerTaches() {
   const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait' };
   const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
-      <span class="tache-texte"><span class="tache-source">⚡ ${esc(x.source)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
-        ${x.action === 'delai' ? `<span class="tache-actions"><label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
-        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}">${boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span>
-      ${ech(x.echeance)}</div>`;
+      ${x.photo ? `<img class="tache-photo" src="${esc(x.photo)}" alt="" loading="lazy">` : ''}
+      <span class="tache-texte"><span class="tache-tete"><span class="tache-source">⚡ ${esc(x.source)}</span>${ech(x.echeance)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
+        ${x.jumeaux ? `<small class="tache-jumeaux">${x.jumeaux} ventes de cet article : la photo, le prix et la conversation font la différence</small>` : ''}
+        ${x.action === 'delai' ? `<span class="tache-actions">${x.lien ? `<a class="bouton principal petit" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir la conversation</a>` : ''}<label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
+        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}">${boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span></div>`;
   const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>

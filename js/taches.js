@@ -7,6 +7,8 @@ import { periodes } from './urssaf.js';
 import { santeAnnonces } from './programme.js';
 
 const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
+const JOURS_COURTS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 // Statuts où le colis n'est pas encore parti (testés avant les autres :
 // « payment_completed » contient « complet » mais attend l'envoi).
 const PAS_PARTI = /payment|paid|pending|to_ship|ready|label|bordereau|à envoyer|a envoyer|needs|awaiting_ship|waiting_for_ship/i;
@@ -67,6 +69,12 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   if (direct && Array.isArray(direct.ventes)) {
     const delais = (reglages.taches && reglages.taches.delais) || {};
     const fr = (iso) => iso.split('-').reverse().join('/');
+    // « mar. 9 déc. » : plus facile à retrouver qu'une date en chiffres.
+    const jourCourt = (iso) => {
+      const [a, m, j] = iso.split('-').map(Number);
+      return `${JOURS_COURTS[new Date(Date.UTC(a, m - 1, j)).getUTCDay()]} ${j} ${MOIS_COURTS[m - 1]}`;
+    };
+    const parVente = new Map(articles.filter((a) => a.venteVinted).map((a) => [String(a.venteVinted), a]));
     const envois = [];
     for (const v of direct.ventes) {
       const jour = (v.date || '').slice(0, 10);
@@ -75,8 +83,22 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
       // sans ce suivi, on s'arrête à 12 jours pour ne pas traîner de vieilles ventes.
       if (joursEntre(jour, ref) > (v.aExpedier === true ? 30 : 12)) continue;
       const lim = limiteEnvoi(v, delais);
-      const quoi = lim.source === 'vinted' ? `à envoyer avant le ${fr(lim.date)}` : lim.source === 'notee' ? `délai prolongé au ${fr(lim.date)}` : `délai estimé : ${fr(lim.date)} (5 jours ouvrés)`;
-      envois.push({ id: `expedier-${v.id}`, groupe: 'urgent', source: 'Vinted', titre: `📦 Expédier « ${v.titre} »`, detail: `Vendu le ${fr(jour)} · ${quoi}`, echeance: lim.date, action: 'delai', cible: v.id, limiteSource: lim.source });
+      const quoi = lim.source === 'vinted' ? `à envoyer avant le ${jourCourt(lim.date)}` : lim.source === 'notee' ? `délai prolongé au ${jourCourt(lim.date)}` : `à envoyer avant le ${jourCourt(lim.date)} (estimé)`;
+      const art = parVente.get(String(v.id));
+      const prix = Number.isFinite(v.prix) ? `${String(v.prix).replace('.', ',')} €` : null;
+      envois.push({
+        id: `expedier-${v.id}`, groupe: 'urgent', source: 'Vinted', titre: `📦 Expédier « ${v.titre} »`,
+        detail: `Vendu le ${jourCourt(jour)}${prix ? ` · ${prix}` : ''} · ${quoi}`,
+        echeance: lim.date, action: 'delai', cible: v.id, limiteSource: lim.source,
+        photo: v.photo || (art && art.photoVinted) || null,
+        lien: v.conversation ? `https://www.vinted.fr/inbox/${v.conversation}` : null,
+        titreSeul: v.titre,
+      });
+    }
+    // Le même article vendu plusieurs fois (repost) : on le signale.
+    for (const e of envois) {
+      const memes = envois.filter((x) => x.titreSeul === e.titreSeul).length;
+      if (memes > 1) e.jumeaux = memes;
     }
     t.push(...envois.sort((a, b) => a.echeance.localeCompare(b.echeance))); // le plus pressé d'abord
   }

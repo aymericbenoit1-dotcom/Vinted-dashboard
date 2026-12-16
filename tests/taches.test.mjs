@@ -42,7 +42,7 @@ test('colis à expédier : seulement ceux qui ne sont pas partis, à la bonne da
   const t = T.tachesAuto({ articles: [], direct: { ventes }, reglages, ref }).filter((x) => x.id.startsWith('expedier'));
   assert.deepEqual(t.map((x) => x.id), ['expedier-f', 'expedier-c', 'expedier-d']); // le plus pressé d'abord
   assert.equal(t[1].echeance, '2026-12-18');
-  assert.match(t[1].detail, /avant le 18\/12\/2026/);
+  assert.match(t[1].detail, /avant le ven\. 18 déc\./);
   assert.equal(t[2].echeance, '2026-12-22'); // prolongation notée, plus tardive que Vinted
   assert.match(t[2].detail, /prolongé/);
   assert.equal(T.ajouterJoursOuvres('2026-12-18', 1), '2026-12-21'); // vendredi → lundi
@@ -78,4 +78,20 @@ test('annonces : republier, offre aux favoris, −10 % en dernier recours', () =
   const t = T.tachesAuto({ articles, direct: { annonces }, reglages: {}, ref });
   assert.deepEqual(t.map((x) => x.id), ['republier-a', 'offre-b', 'baisser-c']);
   assert.match(t[1].detail, /27 €/);
+});
+
+test('colis : photo, prix, conversation, même article vendu deux fois', () => {
+  const ref = '2026-12-16';
+  const ventes = [
+    { id: 'a', titre: 'Pull bordeaux', date: '2026-12-09T10:00:00Z', aExpedier: true, prix: 18, photo: 'https://img/a.jpg', conversation: 555 },
+    { id: 'b', titre: 'Pull bordeaux', date: '2026-12-11T10:00:00Z', aExpedier: true, prix: 20 },
+  ];
+  const articles = [{ id: 'x', titre: 'Pull bordeaux', statut: 'vendu', venteVinted: 'b', photoVinted: 'https://img/b.jpg' }];
+  const t = T.tachesAuto({ articles, direct: { ventes }, reglages: {}, ref }).filter((x) => x.id.startsWith('expedier'));
+  assert.equal(t[0].photo, 'https://img/a.jpg');
+  assert.equal(t[0].lien, 'https://www.vinted.fr/inbox/555');
+  assert.match(t[0].detail, /^Vendu le mer\. 9 déc\. · 18 € · /);
+  assert.equal(t[1].photo, 'https://img/b.jpg');
+  assert.equal(t[1].lien, null);
+  assert.equal(t[0].jumeaux, 2);
 });

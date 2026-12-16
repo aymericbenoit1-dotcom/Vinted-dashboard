@@ -1055,3 +1055,8 @@ main { padding-bottom: 90px; }
 .pg-kpis .a, .pg-etiq.a { color: #f0a640; }
 .pg-etiq.r, .pg-types .r { color: #ff5c5c; }
 .pg-alerte { color: var(--texte-2); }
+.tache-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tache-tete .ech { margin-top: 0; }
+.tache-photo { flex: none; width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: var(--surface); }
+.tache-jumeaux { color: var(--avertissement, #f0a640) !important; }
+.tache-actions a.bouton { text-decoration: none; }
