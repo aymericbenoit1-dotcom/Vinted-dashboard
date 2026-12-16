@@ -198,3 +198,10 @@ test('radar : adresse de recherche apprise du site, bilan de chaque recherche', 
   const b = L.bilanRecherche(200, [{ publie: '2026-12-15T10:00:00Z' }, { publie: '2026-12-01T10:00:00Z' }, { publie: null }], m);
   assert.deepEqual([b.resultats, b.recentes, b.sansDate], [3, 1, 1]);
 });
+
+test('messages types : la liste jamais retouchée suit les nouveaux messages', () => {
+  assert.equal(L.MESSAGES_DEFAUT.length, 4);
+  assert.deepEqual(L.modelesEffectifs(L.MESSAGES_DEFAUT.slice(0, 3)), L.MESSAGES_DEFAUT);
+  assert.deepEqual(L.modelesEffectifs(['Mon message à moi {article}']), ['Mon message à moi {article}']);
+  assert.equal(L.composerMessage([L.MESSAGES_DEFAUT[3]], 'Robe satin noire'), 'Bonjour ! Je viens de voir que cette robe vous plaît 😊 Si ça peut vous décider, je peux vous faire une petite offre : dites-moi ce qui vous conviendrait !');
+});

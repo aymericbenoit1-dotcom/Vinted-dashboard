@@ -189,6 +189,7 @@ export const MESSAGES_DEFAUT = [
   'Bonjour ! J’ai vu que {article} vous plaisait 😊 Toujours disponible, n’hésitez pas si vous avez une question !',
   'Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si ça vous intéresse.',
   'Hello ! {article} vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊',
+  'Bonjour ! Je viens de voir que {article} vous plaît 😊 Si ça peut vous décider, je peux vous faire une petite offre : dites-moi ce qui vous conviendrait !',
 ];
 // Les premières versions (« Il est toujours disponible » ne va pas à une robe) : remplacées d'office.
 const ANCIENS_MESSAGES = new Map([
@@ -196,6 +197,22 @@ const ANCIENS_MESSAGES = new Map([
   ['Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si vous êtes intéressé(e).', 1],
   ['Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊', 2],
 ]);
+
+/**
+ * Les messages à utiliser : les anciens messages types deviennent les
+ * nouveaux, et la liste type jamais retouchée (les trois messages d'avant)
+ * reçoit les nouveaux messages types. Tes propres messages, ou une liste
+ * que tu as réduite, restent tels quels.
+ */
+export function modelesEffectifs(modeles) {
+  const liste = (modeles || []).map((m) => String(m).trim()).filter(Boolean)
+    .map((m) => (ANCIENS_MESSAGES.has(m) ? MESSAGES_DEFAUT[ANCIENS_MESSAGES.get(m)] : m));
+  if (!liste.length) return MESSAGES_DEFAUT;
+  // Les trois messages types d'avant, gardés tels quels : on y ajoute les nouveaux.
+  const anciensTypes = MESSAGES_DEFAUT.slice(0, 3);
+  if (liste.every((m) => MESSAGES_DEFAUT.includes(m)) && anciensTypes.every((m) => liste.includes(m))) return MESSAGES_DEFAUT;
+  return liste;
+}
 
 // Le nom court d'un article, avec son déterminant, tiré du premier mot connu du titre.
 const NOMS = [
@@ -221,9 +238,7 @@ export function nomCourt(titre) {
 
 /** Le message envoyé : une des formulations, au hasard, avec le nom court de l'article. */
 export function composerMessage(modeles, titre, alea = Math.random) {
-  const liste = (modeles || []).map((m) => String(m).trim()).filter(Boolean)
-    .map((m) => (ANCIENS_MESSAGES.has(m) ? MESSAGES_DEFAUT[ANCIENS_MESSAGES.get(m)] : m));
-  const choisis = liste.length ? liste : MESSAGES_DEFAUT;
+  const choisis = modelesEffectifs(modeles);
   const m = choisis[Math.floor(alea() * choisis.length) % choisis.length];
   const nom = nomCourt(titre);
   // En début de phrase, une majuscule : « Ce pull vous a tapé dans l'œil ? »

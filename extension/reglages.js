@@ -1,4 +1,4 @@
-import { MESSAGES_DEFAUT } from './logique.js';
+import { MESSAGES_DEFAUT, modelesEffectifs } from './logique.js';
 const $ = (s) => document.querySelector(s);
 const heure = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -19,7 +19,7 @@ async function afficher() {
   const f = { actif: false, pause: false, modeles: MESSAGES_DEFAUT, min: 120, max: 180, ignorerJours: 7, ...(s.favoris || {}) };
   $('#fav-actif').checked = !!f.actif;
   $('#fav-pause').checked = !!f.pause;
-  if (document.activeElement !== $('#fav-modeles')) $('#fav-modeles').value = (f.modeles || []).join('\n');
+  if (document.activeElement !== $('#fav-modeles')) $('#fav-modeles').value = modelesEffectifs(f.modeles).join('\n');
   $('#fav-min').value = f.min; $('#fav-max').value = f.max; $('#fav-jours').value = f.ignorerJours;
   $('#n-attente').textContent = (s.file || []).length;
   $('#n-envoyes').textContent = s.envoyes || 0;
