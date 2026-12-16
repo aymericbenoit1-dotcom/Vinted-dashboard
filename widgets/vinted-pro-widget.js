@@ -96,6 +96,17 @@ async function chargerDonnees() {
     let texte = f.content;
     if (f.truncated) texte = await new Request(`${f.raw_url}?_=${Date.now()}`).loadString();
     const donnees = JSON.parse(texte);
+    // Les annonces relevées par l'extension (vinted-direct.json) : les
+    // publications du jour comptent sans attendre que Resold soit ouvert.
+    try {
+      const fd = gist.files['vinted-direct.json'];
+      if (fd) {
+        const td = fd.truncated ? await new Request(`${fd.raw_url}?_=${Date.now()}`).loadString() : fd.content;
+        const direct = JSON.parse(td);
+        donnees.publicationsVinted = (direct.annonces || [])
+          .filter((x) => x.publie && !x.brouillon && !x.masquee && !x.fermee).map((x) => x.publie);
+      }
+    } catch (e) { /* sans l'extension : les articles de Resold suffisent */ }
     fm.writeString(chemin, JSON.stringify({ le: new Date().toISOString(), donnees }));
     // Si les notifications de l'application sont activées (au nom de Resold),
     // le widget n'envoie plus les siennes : pas de doublon.
@@ -199,7 +210,12 @@ function calculerPlan(d, articles, depenses, auj) {
     aujourdhui,
     ventesJour: vJour.length,
     ratioJour: plan.objectifJour > 0 ? Math.max(0, aujourdhui) / plan.objectifJour : 0,
-    annonces: articles.filter((a) => a.dateMiseEnLigne === auj).length,
+    // Le plus grand des deux : articles de Resold mis en ligne aujourd'hui, ou
+    // annonces publiées aujourd'hui sur Vinted (extension 0.12 et plus).
+    annonces: Math.max(
+      articles.filter((a) => a.dateMiseEnLigne === auj).length,
+      (Array.isArray(d.publicationsVinted) ? d.publicationsVinted : []).filter((t) => { const x = new Date(t); return !Number.isNaN(x.getTime()) && isoJour(x) === auj; }).length,
+    ),
     cibleAnnonces: plan.annoncesJour,
     pourAcheter,
     achetables: Math.floor(pourAcheter / coutMoyen + 1e-9),
