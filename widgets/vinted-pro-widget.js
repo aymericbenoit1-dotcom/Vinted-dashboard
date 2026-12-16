@@ -103,8 +103,9 @@ async function chargerDonnees() {
       if (fd) {
         const td = fd.truncated ? await new Request(`${fd.raw_url}?_=${Date.now()}`).loadString() : fd.content;
         const direct = JSON.parse(td);
-        donnees.publicationsVinted = (direct.annonces || [])
-          .filter((x) => x.publie && !x.brouillon && !x.masquee && !x.fermee).map((x) => x.publie);
+        const actives = (direct.annonces || []).filter((x) => !x.brouillon && !x.masquee && !x.fermee);
+        donnees.publicationsVinted = actives.filter((x) => x.publie).map((x) => x.publie);
+        donnees.annoncesVinted = actives.map((x) => ({ id: String(x.id), favoris: x.favoris, publie: x.publie || null }));
       }
     } catch (e) { /* sans l'extension : les articles de Resold suffisent */ }
     fm.writeString(chemin, JSON.stringify({ le: new Date().toISOString(), donnees }));
@@ -220,13 +221,50 @@ function calculerPlan(d, articles, depenses, auj) {
     pourAcheter,
     achetables: Math.floor(pourAcheter / coutMoyen + 1e-9),
     enLigne: enLigne.length,
-    aBaisser: enLigne.filter((a) => {
-      // 30 jours et plus en ligne, sans baisse de prix dans les 14 derniers jours.
-      const dd = a.dateMiseEnLigne || a.dateAchat;
-      const b = Array.isArray(a.baisses) && a.baisses.length ? a.baisses[a.baisses.length - 1] : null;
-      return a.statut === 'en_vente' && dd && ecartJours(dd, auj) >= 30 && !(b && ecartJours(b.date, auj) < 14);
-    }).length,
+    ...remedes(d, enLigne, auj, Number.isFinite(r.coefMin) && r.coefMin >= 1 ? r.coefMin : 2),
   };
+}
+
+/**
+ * Les règles du plan (comme js/programme.js dans Resold) : une annonce dort
+ * après 7 jours sans favori → republier ; republiée depuis 7 à 30 jours et
+ * toujours rien → −10 % en dernier recours (pas deux baisses en 14 jours) ;
+ * des favoris mais pas vendue après 7 jours → offre à −10 %, jamais sous
+ * ×2 le coût, une par semaine. Sans l'extension : l'ancienne règle des 30 jours.
+ */
+function remedes(d, enLigne, auj, coefMin) {
+  const res = { republier: 0, offre: 0, baisser: 0 };
+  const derniereBaisse = (a) => (Array.isArray(a.baisses) && a.baisses.length ? a.baisses[a.baisses.length - 1] : null);
+  const baissable = (a) => { const b = derniereBaisse(a); return !(b && ecartJours(b.date, auj) < 14); };
+  const annonces = Array.isArray(d.annoncesVinted) && d.annoncesVinted.length ? new Map(d.annoncesVinted.map((x) => [x.id, x])) : null;
+  if (!annonces) {
+    res.baisser = enLigne.filter((a) => {
+      const dd = a.dateMiseEnLigne || a.dateAchat;
+      return a.statut === 'en_vente' && dd && ecartJours(dd, auj) >= 30 && baissable(a);
+    }).length;
+    res.ancienneRegle = true;
+    return res;
+  }
+  for (const a of enLigne) {
+    const x = a.statut === 'en_vente' && a.annonceVinted && annonces.get(String(a.annonceVinted));
+    if (!x || !Number.isFinite(x.favoris)) continue;
+    const debut = x.publie ? isoJour(new Date(x.publie)) : a.dateMiseEnLigne;
+    if (!debut || !/^\d{4}-\d{2}-\d{2}$/.test(debut)) continue;
+    const age = ecartJours(debut, auj);
+    if (age < 7) continue;
+    if (x.favoris === 0) {
+      const depuis = a.republieLe ? ecartJours(a.republieLe, auj) : null;
+      if (depuis === null || depuis >= 30) res.republier += 1;
+      else if (depuis >= 7 && baissable(a)) res.baisser += 1;
+    } else if (!a.offreLe || ecartJours(a.offreLe, auj) >= 7) {
+      const prix = n(a.prixAffiche);
+      const c = a.coutPrevu;
+      const cout = n(a.prixAchat) > 0 ? a.prixAchat : c && n(c.prix) > 0 ? n(c.prix) + n(c.port) + n(c.protection) : 0;
+      const offre = Math.max(Math.floor(prix * 0.9), cout ? Math.ceil(cout * coefMin) : 0);
+      if (prix > 1 && offre < prix) res.offre += 1;
+    }
+  }
+  return res;
 }
 
 // ---------- Dessin ----------
@@ -509,12 +547,15 @@ function widgetGrand(k, info) {
   };
   const reste = Math.max(0, p.cibleAnnonces - p.annonces);
   tache(!reste, reste ? `Publier ${pl(reste, 'annonce')}` : `Les ${p.cibleAnnonces} annonces du jour sont en ligne`);
-  if (p.aBaisser) tache(false, `${pl(p.aBaisser, 'annonce')} à baisser (30 jours et plus)`);
+  let lignes = 0;
+  if (p.republier) { tache(false, `${pl(p.republier, 'annonce')} à republier`); lignes += 1; }
+  if (p.offre) { tache(false, `${pl(p.offre, 'offre')} aux favoris`); lignes += 1; }
+  if (p.baisser && lignes < 2) { tache(false, p.ancienneRegle ? `${pl(p.baisser, 'annonce')} à baisser (30 jours et plus)` : `${p.baisser} à baisser de 10 % (dernier recours)`); lignes += 1; }
   w.addSpacer(8);
   texte(w, 'DERNIÈRES VENTES', 9, 'gras', C_TEXTE3);
   w.addSpacer(4);
   if (!k.dernieres.length) texte(w, 'Pas encore de vente.', 12, 'normal', C_TEXTE2);
-  for (const a of k.dernieres.slice(0, p.aBaisser ? 2 : 3)) {
+  for (const a of k.dernieres.slice(0, Math.max(1, 3 - lignes))) {
     const l = w.addStack();
     l.centerAlignContent();
     texte(l, a.titre || 'Article', 12, 'moyen', C_TEXTE);
