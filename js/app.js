@@ -147,6 +147,12 @@ document.querySelectorAll('.onglets button').forEach((b) => {
   b.addEventListener('click', () => { etat.vue = b.dataset.vue; rendre(); });
 });
 // Le plan s'ouvre par le bouton en haut à droite (pas d'onglet), et se referme sur l'onglet d'avant.
+// « Chercher sur Shein » : les mots partent aussi dans le presse-papiers, au cas où Shein n'en garde qu'un.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('[data-copier]');
+  if (!a || !navigator.clipboard) return;
+  navigator.clipboard.writeText(a.dataset.copier).then(() => toast(`« ${a.dataset.copier} » copié : colle-le dans Shein si besoin`)).catch(() => {});
+});
 $('#ouvrir-plan').addEventListener('click', () => {
   if (etat.vue === 'plan') { etat.vue = etat.avantPlan || 'tableau'; rendre(); return; }
   etat.avantPlan = etat.vue;
@@ -458,7 +464,8 @@ function carteRadarAnnonce(s, rechs, parti) {
       ${s.ageH === null ? `<span class="radar-date">${s.favoris} ❤ en tout · date de mise en ligne inconnue</span>` : ''}
       ${parti ? `<span class="radar-fin">${s.fin.quoi === 'vendue' ? '✓ Vendue' : 'Disparue (vendue ou retirée)'} ${depuis(s.fin.le)}</span>` : s.montee && s.montee.favoris > 0 ? `<span class="radar-montee">↗ +${s.montee.favoris} ❤ en ${s.montee.heures} h</span>` : ''}
       ${r ? `<span class="radar-tag">${esc(r.texte)}</span>` : ''}
-      <span class="radar-actions"><a class="bouton secondaire petit" href="${esc(s.url)}" target="_blank" rel="noopener">Voir sur Vinted</a><a class="bouton principal petit" href="${esc(RAD.lienShein(s.titre))}" target="_blank" rel="noopener">Chercher sur Shein</a></span>
+      <span class="radar-actions"><a class="bouton secondaire petit" href="${esc(RAD.lienVinted(s))}" target="_blank" rel="noopener">Voir sur Vinted</a><a class="bouton principal petit" href="${esc(RAD.lienShein(s.titre))}" data-copier="${esc(RAD.motsShein(s.titre) || s.titre || '')}" target="_blank" rel="noopener">Chercher sur Shein</a></span>
+      <span class="radar-diag">Recherche Shein : « ${esc(RAD.motsShein(s.titre) || s.titre || '')} »</span>
     </div>
   </article>`;
 }

@@ -95,6 +95,9 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   temps écoulé depuis que le radar l'a vue (d'où des « 220 ❤ en 1 h »), mais
   sur les favoris gagnés entre deux passages. Le PC relit d'abord les fiches
   sans date pour apprendre leur vraie date quand la fiche la donne.
+- **Liens du radar** (0.12.5) : l'adresse d'une annonce trouvée par la
+  recherche est toujours complète (`https://www.vinted.fr/items/…`) ; avant,
+  un chemin seul ouvrait une page 404 sur github.io.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

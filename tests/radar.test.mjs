@@ -33,6 +33,9 @@ test('radar : extension, suivi des annonces de moins de 3 jours', async () => {
 
 test('radar : mots pour Shein', () => {
   assert.equal(R.motsShein('Robe satin noire longue taille M neuve avec étiquette'), 'Robe satin noire longue');
+  assert.equal(R.lienVinted({ url: '/items/12-robe' }), 'https://www.vinted.fr/items/12-robe');
+  assert.equal(R.lienVinted({ url: 'https://www.vinted.fr/items/1' }), 'https://www.vinted.fr/items/1');
+  assert.equal(R.lienVinted({ id: '7', url: null }), 'https://www.vinted.fr/items/7');
   assert.match(R.lienShein('Robe satin'), /^https:\/\/fr\.shein\.com\/pdsearch\/Robe%20satin\/$/);
 });
 

@@ -92,4 +92,14 @@ export function motsShein(titre) {
   return String(titre || '').replace(/[^\p{L}\p{N}&' -]/gu, ' ').split(/\s+/).filter((m) => m && !vides.test(m)).slice(0, 6).join(' ');
 }
 
+/** Adresse complète d'une annonce Vinted : la recherche du site donne parfois un chemin seul (/items/…). */
+export function lienVinted(s) {
+  const u = String((s && s.url) || '').trim();
+  if (/^https?:\/\//i.test(u)) return u;
+  if (u.startsWith('//')) return `https:${u}`;
+  if (u.startsWith('/')) return `https://www.vinted.fr${u}`;
+  if (u && /^www\.vinted\./i.test(u)) return `https://${u}`;
+  return s && s.id ? `https://www.vinted.fr/items/${encodeURIComponent(s.id)}` : 'https://www.vinted.fr/';
+}
+
 export const lienShein = (titre) => `https://fr.shein.com/pdsearch/${encodeURIComponent(motsShein(titre) || titre || '')}/`;

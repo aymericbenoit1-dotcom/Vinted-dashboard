@@ -289,7 +289,7 @@ export function annonceCatalogue(it) {
     marque: it.brand_title || (it.brand && it.brand.title) || '',
     taille: it.size_title || (it.size && it.size.title) || '',
     photo: ph.url || ph.full_size_url || null,
-    url: it.url || (it.path ? `https://www.vinted.fr${it.path}` : `https://www.vinted.fr/items/${it.id}`),
+    url: /^https?:/i.test(it.url || '') ? it.url : (it.url || it.path) ? `https://www.vinted.fr/${String(it.url || it.path).replace(/^\/+/, '')}` : `https://www.vinted.fr/items/${it.id}`,
     vendeur: it.user && it.user.id !== undefined ? String(it.user.id) : (it.user_id !== undefined ? String(it.user_id) : null),
     publie: ts ? new Date(Number(ts) * 1000).toISOString() : (it.created_at_ts ? new Date(it.created_at_ts).toISOString() : null),
     // Fiche d'une annonce : vendue, fermée, réservée ?
