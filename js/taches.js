@@ -4,6 +4,7 @@
 
 import { joursEntre, ajouterJoursIso, aBaisser } from './calculs.js';
 import { periodes } from './urssaf.js';
+import { santeAnnonces } from './programme.js';
 
 const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
 // Statuts où le colis n'est pas encore parti (testés avant les autres :
@@ -93,9 +94,27 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
     const reste = Math.max(0, (plan.annoncesJour || 0) - publiees);
     if (reste) t.push({ id: `publier-${ref}`, groupe: 'jour', source: 'Plan', titre: `✍️ Publier ${pl(reste, 'annonce')}`, detail: `${publiees} / ${plan.annoncesJour} publiées aujourd’hui`, echeance: ref, action: null, cible: null });
   }
-  // Annonces qui dorment : baisser le prix (5 au plus).
-  for (const a of articles.filter((x) => aBaisser(x, ref)).slice(0, 5)) {
-    t.push({ id: `baisser-${a.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `📉 Baisser « ${a.titre} » de 10 %`, detail: `En ligne depuis ${joursEntre(a.dateMiseEnLigne || a.dateAchat, ref)} jours`, echeance: null, action: 'baisser', cible: a.id });
+  // Annonces qui dorment ou qui ont des favoris : republier, offre aux
+  // favoris, −10 % en dernier recours (5 de chaque au plus). Sans les
+  // annonces relevées par l'extension, on garde l'ancienne règle (30 jours).
+  const annonces = direct && Array.isArray(direct.annonces) && direct.annonces.length ? direct.annonces : null;
+  if (annonces) {
+    const sante = santeAnnonces(articles, annonces, ref, { coefMin: (plan && plan.coefMin) || undefined }).liste
+      .filter((s) => s.remede).sort((x, y) => (y.age || 0) - (x.age || 0));
+    const de = (remede) => sante.filter((s) => s.remede === remede).slice(0, 5);
+    for (const s of de('republier')) {
+      t.push({ id: `republier-${s.article.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `🔁 Republier « ${s.article.titre} »`, detail: `${s.age} jours sans favori${s.vues !== null ? ` · ${s.vues} vues` : ''}`, echeance: null, action: 'republier', cible: s.article.id });
+    }
+    for (const s of de('offre')) {
+      t.push({ id: `offre-${s.article.id}`, groupe: 'jour', source: 'Favoris', titre: `💬 Offre aux ${pl(s.favoris, 'favori')} de « ${s.article.titre} »`, detail: `Propose ${String(s.offre).replace('.', ',')} € au lieu de ${String(s.article.prixAffiche).replace('.', ',')} €`, echeance: null, action: 'offre', cible: s.article.id });
+    }
+    for (const s of de('baisser')) {
+      t.push({ id: `baisser-${s.article.id}`, groupe: 'jour', source: 'Dernier recours', titre: `📉 Baisser « ${s.article.titre} » de 10 %`, detail: 'Déjà republiée, toujours sans favori', echeance: null, action: 'baisser', cible: s.article.id });
+    }
+  } else {
+    for (const a of articles.filter((x) => aBaisser(x, ref)).slice(0, 5)) {
+      t.push({ id: `baisser-${a.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `📉 Baisser « ${a.titre} » de 10 %`, detail: `En ligne depuis ${joursEntre(a.dateMiseEnLigne || a.dateAchat, ref)} jours`, echeance: null, action: 'baisser', cible: a.id });
+    }
   }
   // URSSAF : période à déclarer.
   for (const p of periodes({ articles }, reglages, ref)) {

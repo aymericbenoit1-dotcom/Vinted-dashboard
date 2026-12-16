@@ -16,6 +16,7 @@ import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce, annoncePoss
 import * as P from './plan.js';
 import * as T from './taches.js';
 import * as RAD from './radar.js';
+import * as PG from './programme.js';
 import * as U from './urssaf.js';
 import { toutesLesPhotos, enregistrerPhoto, supprimerPhoto, reduirePhoto } from './photos.js';
 
@@ -243,6 +244,7 @@ function appliquerVentesVinted() {
   for (const a of disparues) {
     if (!vuesAvant.has(a.id)) continue;
     a.statut = 'retire';
+    a.retireAuto = ref(); // republiée plus tard (même titre) : l'article revient en vente
     journaliser(`Annonce supprimée sur Vinted : « ${a.titre} » passe en retiré`);
     retires += 1;
   }
@@ -296,17 +298,40 @@ function importerAnnonces() {
     const sansSignature = (u) => String(u || '').split('?')[0];
     if (x && x.photo && sansSignature(a.photoVinted) !== sansSignature(x.photo)) { a.photoVinted = x.photo; photosMaj += 1; }
   }
+  // La vraie date de mise en ligne (extension 0.12+), sauf après une republication.
+  let datesMaj = 0;
+  for (const a of donnees.articles) {
+    const x = a.statut === 'en_vente' && a.annonceVinted && parId.get(String(a.annonceVinted));
+    const jour = x && x.publie && PG.jourLocal(x.publie);
+    if (jour && !a.republieLe && !(a.annoncesPrecedentes || []).length && a.dateMiseEnLigne !== jour) { a.dateMiseEnLigne = jour; datesMaj += 1; }
+  }
+  const creees = [];
   for (const x of nouvelles) {
+    // Une annonce remise en ligne : on garde l'article, on change son annonce.
+    const ancien = PG.republication(x, donnees.articles, direct.annonces, ref());
+    if (ancien) {
+      ancien.annoncesPrecedentes = [...(ancien.annoncesPrecedentes || []), String(ancien.annonceVinted)];
+      ancien.annonceVinted = x.id;
+      ancien.republieLe = ref();
+      ancien.statut = 'en_vente';
+      delete ancien.retireAuto;
+      if (x.photo) ancien.photoVinted = x.photo;
+      if (Number.isFinite(x.prix)) ancien.prixAffiche = x.prix;
+      journaliser(`Annonce republiée : « ${ancien.titre} »`);
+      datesMaj += 1;
+      continue;
+    }
+    creees.push(x);
     journaliser(`Annonce Vinted ajoutée : « ${x.titre} » (${euros(x.prix)})`);
     donnees.articles.push({
       id: nouvelId(), titre: x.titre || 'Annonce Vinted', marque: x.marque || '', taille: x.taille || '', categorie: '',
-      origine: 'perso', prixAchat: 0, prixAffiche: x.prix, dateMiseEnLigne: ref(), statut: 'en_vente', prixVente: null, dateVente: null,
+      origine: 'perso', prixAchat: 0, prixAffiche: x.prix, dateMiseEnLigne: (x.publie && PG.jourLocal(x.publie)) || ref(), statut: 'en_vente', prixVente: null, dateVente: null,
       annonceVinted: x.id, annonceAuto: true, origineAConfirmer: true, photoVinted: x.photo || undefined, creeA: new Date().toISOString(),
     });
   }
-  if (liees.length || prix.length || nouvelles.length || photosMaj) sauver();
-  if (nouvelles.length) toast(nouvelles.length > 1 ? `${nouvelles.length} annonces Vinted ajoutées : dis d’où elles viennent` : `Nouvelle annonce : « ${nouvelles[0].titre} »`);
-  return nouvelles.length;
+  if (liees.length || prix.length || nouvelles.length || photosMaj || datesMaj) sauver();
+  if (creees.length) toast(creees.length > 1 ? `${creees.length} annonces Vinted ajoutées : dis d’où elles viennent` : `Nouvelle annonce : « ${creees[0].titre} »`);
+  return creees.length;
 }
 
 function relierVente(article, vente, enregistrer = true) {
@@ -575,7 +600,7 @@ function dessinerTaches() {
     const anime = animTaches.ouverture || (id && id === animTaches.nouvelle);
     return anime ? ` entre" style="--i:${Math.min(rang++, 12)}` : '';
   };
-  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir' };
+  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait' };
   const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><span class="tache-source">⚡ ${esc(x.source)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
@@ -617,7 +642,7 @@ function dessinerTaches() {
     });
   }));
   corps.querySelectorAll('[data-faire]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.faire === 'commande') return sortirTache(b.closest('.tache'), () => faireTache('commande', b.dataset.cible));
+    if (['commande', 'republier', 'offre'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
     faireTache(b.dataset.faire, b.dataset.cible);
   }));
   corps.querySelectorAll('[data-delai]').forEach((champ) => champ.addEventListener('change', () => {
@@ -668,10 +693,18 @@ function faireTache(action, cible) {
     const a = donnees.articles.find((x) => x.statut === 'en_vente' && x.origineAConfirmer);
     fermerDialogue($('#dialogue-taches'));
     if (a) ouvrirOrigine(a);
-  } else if (action === 'baisser' && art) baisserPrix(art);
+  } else if ((action === 'republier' || action === 'offre') && art) noterAnnonce(art, action);
+  else if (action === 'baisser' && art) baisserPrix(art);
   else if (action === 'urssaf') { fermerDialogue($('#dialogue-taches')); etat.vue = 'bilan'; rendre(); }
 }
 $('#bulle-taches').addEventListener('click', ouvrirTaches);
+
+/** « Fait » sur une annonce : republiée ou offre envoyée aux favoris, notée à la date du jour. */
+function noterAnnonce(art, action) {
+  if (action === 'republier') art.republieLe = ref(); else art.offreLe = ref();
+  sauver();
+  toast(action === 'republier' ? 'Republication notée : Resold reliera la nouvelle annonce toute seule' : 'Offre notée : prochaine possible dans 7 jours');
+}
 
 // ---------- Détail du bénéfice : vente par vente, et journal Vinted ----------
 function ouvrirDetailBenefice(periode) {
@@ -1902,161 +1935,142 @@ function rendrePlan() {
   const vue = $('#vue-plan');
   const r = ref();
   const plan = planActuel();
-  const b = P.budgetPlan(donnees, plan, r);
-  const ry = P.rythme(donnees, plan, r);
-  const pr = P.progression(donnees, plan, r);
-  const ph = P.phases(donnees, plan, r);
-  const mois = r.slice(0, 7);
-  const objMois = C.objectifDe(donnees.reglages, mois);
-  const suggere = P.objectifMoisSuggere(donnees, plan, r);
-  const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
+  const coefMin = plan.coefMin || PG.COEF_MIN;
   const E = eurosNet;
-  const parJour = (v) => `${E(Math.round(v * 100) / 100)}/jour`;
-  const barre = (x, cible) => `<div class="jauge"><span style="width:${Math.round(Math.min(1, cible > 0 ? Math.max(0, x) / cible : 0) * 100)}%"></span></div>`;
   const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
-  const phase = ph.liste[ph.actuelle];
-  const resteJour = Math.max(0, ry.cibleJour - ry.jour);
-  const manque = pr.suivant !== null ? Math.max(0, pr.suivant - pr.trente.parJour) : 0;
+  const coef = (x) => `×${String(Math.round(x * 10) / 10).replace('.', ',')}`;
+  const barre = (x, cible) => `<div class="jauge"><span style="width:${Math.round(Math.min(1, cible > 0 ? Math.max(0, x) / cible : 0) * 100)}%"></span></div>`;
+  const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
+  const jourNom = new Date(`${r}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short' });
+
+  const annonces = direct && Array.isArray(direct.annonces) && direct.annonces.length ? direct.annonces : null;
+  const sante = annonces ? PG.santeAnnonces(donnees.articles, annonces, r, { coefMin }) : null;
+  const o = PG.versObjectif(donnees, plan, r);
+  const types = PG.parType(donnees.articles, plan.debut, r, { coefMin });
+  const reglage = reglageRadar();
+  const niche = reglage.actif && radarDonnees ? PG.nicheDuMoment(RAD.analyser({ ...radarDonnees, recherches: reglage.recherches }).recherches, coefMin) : null;
+  const { auto } = calculerTaches();
+  const colis = auto.filter((x) => x.id.startsWith('expedier-'));
+  const publiees = PG.publieesLe(donnees.articles, r);
 
   // Bandeau d'état : démarré, aperçu en exemple, ou pas encore démarré.
   let tete = '';
   if (!plan.actif && donnees.exemple) {
     tete = `<div class="plan-etat"><strong>Aperçu sur les données d’exemple</strong><span>Comme si le plan avait commencé le ${dateFr(plan.debut)}. Les chiffres sont fictifs.</span></div>`;
   } else if (!plan.actif) {
-    tete = `<div class="plan-etat"><strong>Plan pas encore démarré</strong><span>Tu vois ce qu’il donnera. Les compteurs partiront du jour où tu démarres, et le suivi de ta déclaration URSSAF (chaque mois) aussi.</span><button type="button" class="principal petit" id="demarrer-plan">Démarrer aujourd’hui</button></div>`;
+    tete = `<div class="plan-etat"><strong>Plan pas encore démarré</strong><span>Les compteurs partiront du jour où tu démarres, et le suivi de ta déclaration URSSAF (chaque mois) aussi.</span><button type="button" class="principal petit" id="demarrer-plan">Démarrer aujourd’hui</button></div>`;
   }
+
+  // ---- Aujourd'hui ----
+  const action = (ic, titre, sous, extra = '', fait = false) => `<li class="pg-act${fait ? ' fait' : ''}"><span class="pg-ic" aria-hidden="true">${ic}</span><span class="pg-corps"><strong>${titre}</strong>${sous ? `<small>${sous}</small>` : ''}${extra}</span></li>`;
+  const actions = [];
+  actions.push(action('✍️', publiees >= plan.annoncesJour ? `Les ${plan.annoncesJour} annonces du jour sont en ligne` : `Publier ${pl(plan.annoncesJour, 'annonce')} · ${publiees} / ${plan.annoncesJour}`,
+    annonces ? 'Comptées depuis Vinted, à la date de publication' : 'Comptées à la date de mise en ligne de tes articles',
+    barre(publiees, plan.annoncesJour), publiees >= plan.annoncesJour));
+  if (niche) {
+    actions.push(action('🔎', `Niche du moment : « ${esc(niche.texte)} »`,
+      `${String(niche.demande).replace('.', ',')} ❤/jour en moyenne sur le Radar${niche.prixMedian ? ` · prix médian ${E(niche.prixMedian)}` : ''}${niche.coutMax ? `<br>Vise un coût Shein + port ≤ ${E(niche.coutMax)} (règle ${coef(coefMin)})` : ''}`,
+      '<span class="pg-boutons"><button type="button" class="secondaire petit" data-aller="radar">Voir le Radar</button></span>'));
+  } else if (!reglage.actif) {
+    actions.push(action('🔎', 'Trouver quoi publier', 'Allume le Radar : il repère les articles qui prennent des favoris vite', '<span class="pg-boutons"><button type="button" class="secondaire petit" data-aller="radar">Ouvrir le Radar</button></span>'));
+  }
+  const remedes = sante ? sante.liste.filter((s) => s.remede).sort((x, y) => (y.age || 0) - (x.age || 0)) : [];
+  for (const s of remedes.filter((x) => x.remede === 'republier').slice(0, 5)) {
+    actions.push(action('🔁', `Republier « ${esc(s.article.titre)} »`, `${s.age} jours sans favori${s.vues !== null ? ` · ${s.vues} vues` : ''}`,
+      `<span class="pg-boutons"><button type="button" class="secondaire petit" data-comment="republier">Comment faire</button><button type="button" class="principal petit" data-noter="republier" data-cible="${esc(s.article.id)}">Fait</button></span>`));
+  }
+  for (const s of remedes.filter((x) => x.remede === 'offre').slice(0, 5)) {
+    const cout = PG.coutDe(s.article);
+    actions.push(action('💬', `Offre aux ${pl(s.favoris, 'favori')} de « ${esc(s.article.titre)} »`,
+      `Rien depuis ${s.age} jours · propose ${E(s.offre)} au lieu de ${E(s.article.prixAffiche)}${cout ? ` (encore ${coef(s.offre / cout)} le coût)` : ''}`,
+      `<span class="pg-boutons"><button type="button" class="secondaire petit" data-comment="offre">Comment faire</button><button type="button" class="principal petit" data-noter="offre" data-cible="${esc(s.article.id)}">Fait</button></span>`));
+  }
+  for (const s of remedes.filter((x) => x.remede === 'baisser').slice(0, 5)) {
+    actions.push(action('📉', `Baisser « ${esc(s.article.titre)} » de 10 %`, `Dernier recours : republiée${s.article.republieLe ? ` le ${dateFr(s.article.republieLe).slice(0, 5)}` : ''}, toujours sans favori`,
+      `<span class="pg-boutons"><button type="button" class="secondaire petit" data-baisser="${esc(s.article.id)}">−10 %</button></span>`));
+  }
+  if (colis.length) actions.push(action('📦', `${pl(colis.length, 'colis')} à envoyer`.replace('coliss', 'colis'), `Le plus pressé : avant le ${dateFr(colis[0].echeance).slice(0, 5)}`));
+
+  // ---- Vers l'objectif ----
+  const pourSuivant = o.suivant !== null
+    ? `<div class="pg-ligne"><span>Pour le palier ${o.palierAtteint + 1} (${E(o.suivant)}/jour)</span><b>+${E(o.manque)}/jour</b></div>
+       ${o.ventesEnPlus !== null ? `<p class="note">Soit environ <strong>${fmtNb.format(o.ventesEnPlus)} vente${o.ventesEnPlus >= 2 ? 's' : ''} de plus par jour</strong> à ta marge moyenne (${E(o.margeMoyenne)}).${o.annoncesPourVente ? ` À ton taux de vente (≈ 1 vente pour ${o.annoncesPourVente} annonces), il faudrait publier environ <strong>${o.annoncesJour} annonces par jour</strong>.` : ' Le nombre d’annonces nécessaire s’affichera après quelques ventes de plus.'}</p>` : ''}`
+    : '<p class="note">Objectif tenu sur 30 jours. Tu peux le relever dans « Régler le plan ».</p>';
+
+  // ---- Santé ----
+  const libelles = { republier: ['a', 'Republier'], offre: ['a', 'Offre'], baisser: ['r', '−10 %'] };
+  const miniature = (s) => {
+    const [cl, txt] = s.remede ? libelles[s.remede] : s.etat === 'marche' ? ['v', 'Ça marche'] : ['', ''];
+    const img = s.article.photoVinted ? `<img src="${esc(s.article.photoVinted)}" alt="" loading="lazy">` : '';
+    return `<li class="pg-mini"><span class="pg-ph">${img}</span><span class="pg-corps"><strong>${esc(s.article.titre)}</strong><small>${s.favoris} ❤ · ${s.vues ?? '—'} vues · ${pl(s.age ?? 0, 'jour')}${s.article.republieLe ? ` · republiée le ${dateFr(s.article.republieLe).slice(0, 5)}` : ''}</small></span>${txt ? `<span class="pg-etiq ${cl}">${txt}</span>` : ''}</li>`;
+  };
+  const marchent = sante ? sante.liste.filter((s) => s.etat === 'marche').sort((x, y) => y.favoris - x.favoris).slice(0, 3) : [];
+  const aSoigner = remedes.filter((s) => !marchent.includes(s)).slice(0, 6);
 
   vue.innerHTML = `
     <div class="plan-entete">
       <button type="button" class="bouton-texte" id="fermer-plan">‹ Retour</button>
       <h2>Mon plan</h2>
-      <span class="note">${plan.actif ? `depuis le ${dateFr(plan.debut)}` : ''}</span>
+      <span class="note">${E(plan.objectifJour)}/jour</span>
     </div>
     ${tete}
 
-    <section class="carte plan-aujourdhui">
-      <div class="carte-tete"><h2>À faire aujourd’hui</h2><span class="note">${dateFr(r)}</span></div>
-      <ul class="plan-faire">
-        ${resteJour ? `<li>Publier <strong>${pl(resteJour, 'annonce')}</strong>${b.articlesAchetables < resteJour ? ' : commence par ce que tu as déjà (à toi ou confié)' : ''}.</li>` : `<li class="fait">Les ${ry.cibleJour} annonces du jour sont en ligne.</li>`}
-        ${b.articlesAchetables > 0 ? `<li>Tu peux acheter jusqu’à <strong>${E(b.pourAcheter)}</strong> de stock. Vérifie chaque achat avec le calculateur plus bas.</li>` : '<li>Pas d’achat pour l’instant : la caisse se reconstitue avec les ventes.</li>'}
-        ${(() => { const n = donnees.articles.filter((a) => C.aBaisser(a, r)).length; return n ? `<li>${pl(n, 'annonce')} à baisser (30 jours et plus en ligne) : bouton « −10 % » dans Articles, puis change le prix sur Vinted.</li>` : ''; })()}
-      </ul>
-    </section>
-
-    <section class="carte plan-cap">
-      <span class="libelle">Objectif</span>
-      <p class="plan-but"><strong>${E(plan.objectifJour)}</strong> de bénéfice net par jour, soit ${E(plan.objectifJour * 30)} par mois.</p>
-      <div class="plan-cap-corps">
-        ${demiJauge(pr.ratio)}
-        <div>
-          <span class="kpi-sous discret">Tu en es à</span>
-          <div class="kpi-valeur ${pr.trente.parJour < 0 ? 'negatif' : ''}">${parJour(pr.trente.parJour)}</div>
-          <span class="kpi-sous discret">moyenne sur ${pl(pr.trente.jours, 'jour')}${pr.trente.jours < 30 ? ' (depuis le début du plan)' : ''}</span>
-        </div>
-      </div>
-      <ol class="paliers" aria-label="Paliers">${pr.paliers.map((p, i) => `<li class="${i < pr.palierAtteint ? 'fait' : i === pr.palierAtteint ? 'en-cours' : ''}"><small>Palier ${i + 1}</small><strong>${p} €</strong></li>`).join('')}</ol>
-      <p class="plan-phrase">${pr.suivant === null ? `Objectif tenu. Tu peux le relever dans « Modifier le plan ».` : `Prochain palier : <strong>${pr.suivant} €/jour</strong>. Il manque ${parJour(manque)}.`}</p>
-      ${objMois && objMois.montant >= suggere ? '' : `<div class="plan-suggestion"><span>Objectif de ${nomMois} conseillé : <strong>${E(suggere)}</strong>${objMois ? `<small>Tu as mis ${E(objMois.montant)}.</small>` : '<small>Le palier suivant, tenu tout le mois.</small>'}</span><button type="button" class="secondaire petit" id="appliquer-objectif">Appliquer</button></div>`}
-    </section>
-
-    <div class="plan-bref">
-      <div class="carte">
-        <span class="libelle">Annonces du jour</span>
-        <div class="kpi-valeur">${ry.jour}<small> / ${ry.cibleJour}</small></div>
-        ${barre(ry.jour, ry.cibleJour)}
-        <span class="kpi-sous discret">sem. ${ry.semaine}/${ry.cibleSemaine}</span>
-      </div>
-      <div class="carte">
-        <span class="libelle">Pour racheter</span>
-        <div class="kpi-valeur ${b.pourAcheter > 0 ? 'fort' : ''}">${eurosRond(Math.floor(b.pourAcheter))}</div>
-        <span class="kpi-sous discret">${b.articlesAchetables > 0 ? `≈ ${pl(b.articlesAchetables, 'article')} à ${E(b.coutMoyen)}` : 'rien pour l’instant'}</span>
-      </div>
-      <div class="carte">
-        <span class="libelle">Phase ${ph.actuelle + 1} sur 4</span>
-        <div class="kpi-valeur plan-phase-nom">${phase.nom}</div>
-        <span class="kpi-sous discret">${phase.etapes.filter((e) => e.fait).length} / ${phase.etapes.length} étapes</span>
-      </div>
-    </div>
-
-
-    <section class="carte">
-      <h2>Ta caisse</h2>
-      <p class="plan-explique">L’argent du business, depuis le ${dateFr(plan.debut)}.</p>
-      <table class="tableau compact plan-caisse"><tbody>
-        <tr><td>Budget de départ</td><td class="num">${E(b.budget)}</td></tr>
-        <tr><td>Ventes encaissées <small>ta part</small></td><td class="num">+ ${E(b.encaisse)}</td></tr>
-        <tr><td>Achats de stock</td><td class="num">− ${E(b.achats)}</td></tr>
-        ${b.frais ? `<tr><td>Frais</td><td class="num">− ${E(b.frais)}</td></tr>` : ''}
-        <tr class="total"><td>En caisse</td><td class="num ${b.caisse < 0 ? 'negatif' : ''}">${E(b.caisse)}</td></tr>
-        ${plan.miseDeCote ? `<tr><td>À mettre de côté <small>cotisations, ${plan.miseDeCote} % des ventes d’articles achetés</small></td><td class="num">− ${E(b.miseDeCote)}</td></tr>` : ''}
-        <tr><td>Pour toi <small>${Math.round((1 - b.tauxReinvest) * 100)} % du bénéfice, le reste est réinvesti</small></td><td class="num">− ${E(b.pourToi)}</td></tr>
-        <tr class="total"><td>Pour racheter</td><td class="num fort">${E(b.pourAcheter)}</td></tr>
-      </tbody></table>
-      ${b.reverse ? `<p class="note">${E(b.reverse)} reversés pour les articles confiés (non comptés).</p>` : ''}
+    <section class="carte pg-jour">
+      <div class="carte-tete"><h2>Aujourd’hui</h2><span class="note">${jourNom} ${dateFr(r).slice(0, 5)}</span></div>
+      <ul class="pg-actions">${actions.join('')}</ul>
+      <p class="note">Republier, offres et colis sont aussi dans la bulle « À faire ».${annonces ? '' : ' Branche l’extension Vinted pour la santé de tes annonces.'}</p>
     </section>
 
     <section class="carte">
-      <h2>Le calcul pour ${E(plan.objectifJour)}/jour</h2>
-      ${pr.margeMoyenne > 0 ? `<ol class="plan-calcul">
-        <li><span>Marge moyenne par vente</span><strong>${E(pr.margeMoyenne)}</strong><small>sur tes ${pl(pr.nbVentesRef, 'dernière vente').replace('dernière ventes', 'dernières ventes')}</small></li>
-        <li><span>Ventes nécessaires</span><strong>${fmtNb.format(pr.ventesJourNecessaires)} / jour</strong><small>${E(plan.objectifJour)} ÷ ${E(pr.margeMoyenne)}</small></li>
-        ${pr.enLigneNecessaires !== null ? `<li><span>Annonces à garder en ligne</span><strong>${pr.enLigneNecessaires}</strong><small>${fmtNb.format(pr.ventesJourNecessaires)} ventes × ${jours(pr.delaiMoyen)} pour vendre · tu en as ${ry.enLigne}</small></li>` : ''}
-      </ol>
-      <p class="note">Chaque euro de marge en plus par vente réduit le nombre de ventes nécessaires.</p>` : '<p class="note">Après tes premières ventes : la marge moyenne, le nombre de ventes par jour et le nombre d’annonces en ligne qu’il te faut.</p>'}
+      <div class="carte-tete"><h2>Vers ${E(o.mois.objectif)}</h2><span class="note">${nomMois}</span></div>
+      <div class="pg-gros ${o.mois.benefice < 0 ? 'negatif' : ''}">${E(o.mois.benefice)} <small>sur ${E(o.mois.objectif)}</small></div>
+      ${barre(o.mois.benefice, o.mois.objectif)}
+      <div class="pg-ligne"><span>Au rythme actuel, fin ${nomMois}</span><b>≈ ${E(Math.max(0, o.mois.projection))}</b></div>
+      <div class="pg-ligne"><span>Ta moyenne (${pl(o.moyenne.jours, 'jour')})</span><b>${E(o.moyenne.parJour)}/jour</b></div>
+      <ol class="paliers" aria-label="Paliers">${o.paliers.map((p, i) => `<li class="${i < o.palierAtteint ? 'fait' : i === o.palierAtteint ? 'en-cours' : ''}"><small>Palier ${i + 1}</small><strong>${p} €</strong></li>`).join('')}</ol>
+      ${pourSuivant}
+      <p class="note">Projection et ventes nécessaires sont des estimations, à partir de ton rythme et de tes ventes passées.</p>
     </section>
 
     <section class="carte">
-      <h2>Feuille de route</h2>
-      <ol class="phases">${ph.liste.map((x, i) => `<li class="phase ${i < ph.actuelle ? 'faite' : i === ph.actuelle ? 'actuelle' : ''}">
-        <details ${i === ph.actuelle ? 'open' : ''}>
-          <summary><span class="phase-num">${i < ph.actuelle ? '✓' : i + 1}</span><span><strong>${x.nom}</strong><small>${x.but}</small></span></summary>
-          <ul class="etapes">${x.etapes.map((e) => `<li class="${e.fait ? 'fait' : ''}"><span class="coche" aria-hidden="true">${e.fait ? '✓' : ''}</span><span>${esc(e.texte)}${e.detail ? ` <small>${esc(e.detail)}</small>` : ''}</span></li>`).join('')}</ul>
-        </details>
-      </li>`).join('')}</ol>
-      <p class="note">Les étapes se cochent seules d’après tes ventes.</p>
-    </section>
-
-    <section class="carte" id="calculateur">
-      <h2>Est-ce que j’achète ?</h2>
-      <p class="plan-explique">Avant un achat Shein ou ailleurs : le prix, et ce que des articles identiques se sont vendus sur Vinted.</p>
-      <div class="duo">
-        <label>Prix de l’article<span class="champ-euro"><input id="calc-prix" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
-        <label>Revente estimée<span class="champ-euro"><input id="calc-revente" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0,00"></span></label>
+      <div class="carte-tete"><h2>Santé de tes annonces</h2><span class="note">${sante ? `${sante.enLigne} en ligne` : ''}</span></div>
+      ${!sante ? '<p class="note">Il faut l’extension Vinted sur le PC : elle relève les favoris et les vues de chaque annonce.</p>'
+        : !sante.enLigne ? '<p class="note">Aucune annonce en ligne reliée à un article.</p>' : `
+      <div class="pg-kpis">
+        <div><b class="v">${sante.avecFavoris}</b><span>avec favoris</span></div>
+        <div><b class="${sante.dorment ? 'a' : ''}">${sante.dorment}</b><span>dorment (${PG.SEUIL_DORT} j)</span></div>
+        <div><b>${sante.vuesMoyennes ?? '—'}</b><span>vues en moyenne</span></div>
       </div>
-      <div class="duo">
-        <label>Frais de port<span class="champ-euro"><input id="calc-port" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
-        <label>Protection acheteur<span class="champ-euro"><input id="calc-protection" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></span></label>
-      </div>
-      <div id="calc-resultat" class="calc-resultat"></div>
+      <ul class="pg-minis">${[...marchent, ...aSoigner].map(miniature).join('')}</ul>
+      <p class="note">Une annonce dort après ${PG.SEUIL_DORT} jours sans favori. Ordre : republier → offre aux favoris → −10 % en dernier recours. Des règles du plan, pas des garanties.</p>`}
     </section>
 
     <section class="carte">
-      <h2>Les règles</h2>
-      <dl class="regles">${P.regles(plan).map((x) => `<div><dt>${x.titre}</dt><dd>${x.texte}</dd></div>`).join('')}</dl>
-      <p class="note">Cotisations d’une micro-entreprise d’achat-revente : environ 12 % du chiffre d’affaires, à vérifier sur autoentrepreneur.urssaf.fr. Les ventes de tes propres affaires n’en font pas partie. Ces seuils sont des règles du plan, pas des garanties.</p>
+      <div class="carte-tete"><h2>Ce qui marche chez toi</h2><span class="note">depuis le ${dateFr(plan.debut).slice(0, 5)}</span></div>
+      ${types.lignes.length ? `<ul class="pg-types">${types.lignes.slice(0, 6).map((l) => `<li><strong>${l.type}</strong><span>${pl(l.ventes, 'vente')} · ${E(l.margeMoyenne)} de marge</span><b class="${l.coefficient === null ? '' : l.coefficient >= coefMin ? 'v' : 'r'}">${l.coefficient === null ? '—' : coef(l.coefficient)}</b></li>`).join('')}</ul>
+      ${types.sousRegle.length ? `<p class="note pg-alerte">⚠️ ${pl(types.sousRegle.length, 'vente')} sous ${coef(coefMin)} : vérifie ton prix avant de publier (${coef(coefMin)} le coût Shein + port).</p>` : `<p class="note">Toutes tes ventes respectent la règle ${coef(coefMin)}.</p>`}` : '<p class="note">Après tes premières ventes : les types d’articles qui se vendent le mieux, leur marge et leur coefficient.</p>'}
+    </section>
+
+    <section class="carte">
+      <h2>Notifications</h2>
+      <div class="pg-ligne"><span>☀️ Programme du matin</span><b>9 h</b></div>
+      <div class="pg-ligne"><span>🌙 Bilan du soir</span><b>21 h</b></div>
+      <div class="pg-ligne"><span>📅 Bilan de la semaine</span><b>dim. 20 h</b></div>
+      <p class="note">${configNotifs() ? 'Activées sur cet appareil.' : 'Pas encore activées sur cet appareil.'} Calculées à chaque ouverture de Resold.</p>
+      <button type="button" class="secondaire petit" data-aller="donnees">Régler les notifications</button>
     </section>
 
     <details class="carte reglages-plan">
-      <summary><h2>Modifier le plan</h2></summary>
+      <summary><h2>Régler le plan</h2></summary>
       <form id="form-plan">
         <div class="duo">
           <label>Début du plan<input name="debut" type="date" value="${plan.debut}"></label>
-          <label>Budget de départ<span class="champ-euro"><input name="budget" type="number" min="0" step="1" inputmode="numeric" value="${plan.budget}"></span></label>
-        </div>
-        <div class="duo">
           <label>Bénéfice visé par jour<span class="champ-euro"><input name="objectifJour" type="number" min="1" step="1" inputmode="numeric" value="${plan.objectifJour}"></span></label>
+        </div>
+        <div class="duo">
           <label>Annonces par jour<input name="annoncesJour" type="number" min="1" step="1" inputmode="numeric" value="${plan.annoncesJour}"></label>
+          <label>Prix minimum (× le coût)<input name="coefMin" type="number" min="1" step="0.1" inputmode="decimal" value="${coefMin}"></label>
         </div>
-        <div class="duo">
-          <label>Coefficient visé (×)<input name="coefficient" type="number" min="1" step="0.5" inputmode="decimal" value="${plan.coefficient}"></label>
-          <label>Mise de côté cotisations<span class="champ-pct"><input name="miseDeCote" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="${plan.miseDeCote}"></span></label>
-        </div>
-        <div class="duo">
-          <label>Réinvesti, 3 premiers mois<span class="champ-pct"><input name="reinvestDebut" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestDebut}"></span></label>
-          <label>Réinvesti ensuite<span class="champ-pct"><input name="reinvestEnsuite" type="number" min="0" max="100" step="5" inputmode="numeric" value="${plan.reinvestEnsuite}"></span></label>
-        </div>
-        <label>Coût prévu d’un article acheté<span class="champ-euro"><input name="coutAchat" type="number" min="1" step="0.5" inputmode="decimal" value="${plan.coutAchat}"></span>
-          <small>Sert à estimer combien d’articles tu peux racheter, jusqu’à tes 5 premiers achats. Ensuite, c’est ta vraie moyenne.</small></label>
         <button type="submit" class="principal">${plan.actif ? 'Enregistrer le plan' : 'Enregistrer et démarrer'}</button>
       </form>
     </details>`;
@@ -2078,41 +2092,30 @@ function rendrePlan() {
     enregistrerPlan({ debut: r });
     toast('Plan démarré : c’est parti');
   });
-  if ($('#appliquer-objectif')) $('#appliquer-objectif').addEventListener('click', () => {
-    donnees.reglages.objectifs = donnees.reglages.objectifs || {};
-    donnees.reglages.objectifs[mois] = { type: 'benefice', montant: suggere, maj: new Date().toISOString() };
-    sauver();
-    toast(`Objectif de ${nomMois} : ${E(suggere)}`);
-  });
+  vue.querySelectorAll('[data-aller]').forEach((b) => b.addEventListener('click', () => { etat.vue = b.dataset.aller; rendre(); window.scrollTo(0, 0); }));
+  vue.querySelectorAll('[data-noter]').forEach((b) => b.addEventListener('click', () => {
+    const art = donnees.articles.find((a) => a.id === b.dataset.cible);
+    if (art) noterAnnonce(art, b.dataset.noter);
+  }));
+  vue.querySelectorAll('[data-baisser]').forEach((b) => b.addEventListener('click', () => baisserPrix(donnees.articles.find((a) => a.id === b.dataset.baisser))));
+  vue.querySelectorAll('[data-comment]').forEach((b) => b.addEventListener('click', () => {
+    alert(b.dataset.comment === 'republier'
+      ? 'Republier une annonce qui dort :\n\n1. Sur Vinted, ouvre l’annonce et garde ses photos et sa description.\n2. Supprime-la.\n3. Recrée-la avec le même titre (change la première photo si tu peux).\n\nResold reconnaît le même titre et garde l’article, avec ses chiffres. Appuie sur « Fait » une fois en ligne.'
+      : 'Offre aux favoris :\n\nEnvoie ce prix aux personnes qui ont mis l’annonce en favori (par message sur Vinted). Il ne descend jamais sous ta règle de prix minimum. Appuie sur « Fait » une fois envoyé : la prochaine offre sera proposée dans 7 jours au plus tôt.');
+  }));
   $('#form-plan').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target;
     const v = {};
-    for (const c of ['budget', 'objectifJour', 'annoncesJour', 'coefficient', 'miseDeCote', 'reinvestDebut', 'reinvestEnsuite', 'coutAchat']) {
-      if (f[c].value !== '' && Number(f[c].value) >= 0) v[c] = Number(f[c].value);
+    for (const c of ['objectifJour', 'annoncesJour', 'coefMin']) {
+      if (f[c].value !== '' && Number(f[c].value) > 0) v[c] = Number(f[c].value);
     }
+    if (v.coefMin !== undefined) v.coefMin = Math.max(1, v.coefMin);
     v.debut = f.debut.value || r;
     if (donnees.exemple && !confirm('Tu es en mode exemple : le plan sera enregistré, mais les chiffres resteront fictifs tant que tu n’auras pas quitté l’exemple. Continuer ?')) return;
     enregistrerPlan(v);
     toast('Plan enregistré');
   });
-  const calc = () => {
-    const val = (id) => ($(id).value === '' ? 0 : Number($(id).value));
-    const res = P.verdictAchat({ prix: val('#calc-prix'), port: val('#calc-port'), protection: val('#calc-protection'), revente: val('#calc-revente') }, plan.coefficient);
-    const zone = $('#calc-resultat');
-    if (!res) { zone.innerHTML = `<p class="note">Bon achat : revente d’au moins ×${String(plan.coefficient).replace('.', ',')} le coût et 8 € de marge.</p>`; return; }
-    const mots = { oui: 'Achète', limite: 'À la limite', non: 'Passe ton tour' };
-    zone.innerHTML = `<div class="verdict verdict-${res.verdict}"><strong>${mots[res.verdict]}</strong><span>${res.raison}</span></div>
-      <div class="calc-chiffres">
-        <span><small>Coût total</small>${E(res.cout)}</span>
-        <span><small>Marge</small>${res.marge >= 0 ? '+' : ''}${E(res.marge)}</span>
-        <span><small>Coefficient</small>×${fmtNb.format(res.coefficient)}</span>
-        <span><small>Afficher à</small>${E(res.affiche)}</span>
-        <span><small>Plancher</small>${E(res.plancher)}</span>
-      </div>`;
-  };
-  vue.querySelectorAll('#calculateur input').forEach((i) => i.addEventListener('input', calc));
-  calc();
 }
 
 // ---------- Achats : tout ce que tu as acheté pour revendre ----------
@@ -2746,7 +2749,7 @@ function planifierNotifs() {
     const c = configNotifs();
     if (!c || !SERVEUR_NOTIFS || donnees.exemple) return;
     try {
-      const notifications = planning(donnees, { maintenant: new Date(), depuis: c.depuis, coupes: c.coupes || {} });
+      const notifications = planning(donnees, { maintenant: new Date(), depuis: c.depuis, coupes: c.coupes || {}, vinted: direct });
       await appelNotifs(`/abonnements/${c.id}/planning`, { method: 'PUT', body: JSON.stringify({ notifications }) });
     } catch (e) {
       console.warn('Planning des notifications non envoyé', e);

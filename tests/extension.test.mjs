@@ -36,7 +36,7 @@ test('favoris : lecture des notifications, file sans doublon ni oubli', () => {
 
 test('messages et délais', () => {
   assert.equal(L.composerMessage(['Coucou {article} !'], 'Robe satin'), 'Coucou cette robe !');
-  assert.match(L.composerMessage([], ''), /cet article/);
+  assert.match(L.composerMessage([], ''), /cet article/i);
   for (let i = 0; i < 50; i++) { const d = L.delaiSuivant(120, 180); assert.ok(d >= 120 && d <= 180); }
   assert.equal(L.delaiSuivant(10, 20, () => 0), 30); // jamais sous 30 s
 });
@@ -174,4 +174,12 @@ test('favoris : message naturel, nom court de l’article', async () => {
   const m = L.composerMessage(['Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊'], 'Robe satin noire', () => 0);
   assert.equal(m, 'Hello ! Cette robe vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊'); // ancien modèle remplacé
   assert.doesNotMatch(L.composerMessage(null, 'Robe satin noire longue fendue taille M', () => 0), /«|satin/);
+});
+
+test('date de publication d\'une annonce', () => {
+  const t = Math.floor(Date.UTC(2026, 11, 3, 18) / 1000);
+  assert.equal(L.datePublication({ photos: [{ high_resolution: { timestamp: t } }] }), '2026-12-03T18:00:00.000Z');
+  assert.equal(L.datePublication({ created_at_ts: '2026-12-01T10:00:00+01:00', photos: [{ high_resolution: { timestamp: t } }] }), '2026-12-01T09:00:00.000Z');
+  assert.equal(L.datePublication({ photos: [] }), null);
+  assert.equal(L.annonceDepuis({ id: 1, photos: [{ high_resolution: { timestamp: t } }] }).publie, '2026-12-03T18:00:00.000Z');
 });

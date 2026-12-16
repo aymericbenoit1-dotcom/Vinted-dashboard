@@ -116,10 +116,13 @@ export function comparerAnnonces(articles, annonces, { ignorees = new Set() } = 
   const nouvelles = [];
   const prix = [];
   const parAnnonce = new Map(articles.filter((a) => a.annonceVinted).map((a) => [String(a.annonceVinted), a]));
+  // Les anciennes annonces d'un article republié restent à lui (jamais réimportées).
+  const anciennes = new Set(articles.flatMap((a) => a.annoncesPrecedentes || []).map(String));
   const libres = articles.filter((a) => a.statut === 'en_vente' && !a.annonceVinted);
   const pris = new Set();
   for (const x of annonces || []) {
     if (!annonceActive(x) || ignorees.has(String(x.id))) continue;
+    if (anciennes.has(String(x.id)) && !parAnnonce.has(String(x.id))) continue;
     const deja = parAnnonce.get(String(x.id));
     if (deja) {
       if (deja.statut === 'en_vente' && Number.isFinite(x.prix) && deja.prixAffiche !== x.prix) prix.push({ article: deja, prix: x.prix });

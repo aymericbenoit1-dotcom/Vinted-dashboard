@@ -10,16 +10,18 @@
 // Format : titre « smiley : texte court », puis le corps en dessous.
 
 import { planDe } from './plan.js';
-import { aBaisser } from './calculs.js';
 import { periodes } from './urssaf.js';
+import { tachesAuto } from './taches.js';
+import { versObjectif } from './programme.js';
 
 export const TYPES_NOTIFS = {
   objectif: 'Objectif du mois',
   annonces: 'Annonces qui dorment (30 et 60 jours)',
-  bilans: 'Bilans de la semaine et du mois',
+  matin: 'Programme du matin, 9 h (plan démarré)',
+  soir: 'Bilan du soir, 21 h (plan démarré)',
+  bilans: 'Bilan de la semaine (dimanche 20 h) et du mois',
   records: 'Records battus',
   activite: 'Rappel après 7 jours sans activité',
-  journee: 'Ta journée, chaque matin à 8 h 30 (plan démarré)',
   urssaf: 'Déclaration URSSAF (7, 3 et 1 jour avant, le jour même matin et soir)',
   completer: 'Coût à indiquer après une vente Vinted ajoutée toute seule',
 };
@@ -67,8 +69,10 @@ const listeTitres = (arts) => {
  * options.depuis (ms) : l'activation des notifications ; les annonces et
  * rappels dont l'échéance est passée avant ne sont pas annoncés (pas
  * d'avalanche au premier jour). options.coupes : types désactivés.
+ * options.vinted : le résumé de l'extension (annonces, ventes), pour le
+ * programme du matin.
  */
-export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} } = {}) {
+export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {}, vinted = null } = {}) {
   const articles = Array.isArray(d.articles) ? d.articles : [];
   const depenses = Array.isArray(d.depenses) ? d.depenses : [];
   const t = maintenant.getTime();
@@ -83,7 +87,8 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
   const objectifs = (d.reglages && d.reglages.objectifs) || {};
   const objectifDe = (m) => (objectifs[m] && objectifs[m].montant > 0 ? objectifs[m] : null);
   const sortie = [];
-  const ajouter = (x) => { if (!coupes[x.type]) sortie.push({ ...x, quand: Math.max(x.quand, t) }); };
+  // « journee » : ancien nom du programme du matin (un réglage coupé le reste).
+  const ajouter = (x) => { if (!coupes[x.type] && !(x.type === 'matin' && coupes.journee)) sortie.push({ ...x, quand: Math.max(x.quand, t) }); };
 
   // Objectif du mois.
   const o = objectifDe(mois);
@@ -131,11 +136,18 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
     }
   }
 
-  // Bilan de la semaine, lundi prochain à 9 h.
-  const lundi = decaler(lundiDe(auj), 7);
-  const sem = bilan(lundiDe(auj), decaler(lundi, -1));
-  if (sem.nb > 0) {
-    ajouter({ type: 'bilans', cle: `semaine-${lundiDe(auj)}`, quand: instant(lundi, 9), titre: '📅 : Ta semaine', corps: `${pl(sem.nb, 'vente')} et ${euros(sem.benefice)} de bénéfice la semaine dernière.` });
+  // Bilan de la semaine, dimanche à 20 h (recalculé à chaque enregistrement).
+  const plan = d.reglages && d.reglages.plan ? planDe(d.reglages, auj) : null;
+  const dimanche = decaler(lundiDe(auj), 6);
+  const sem = bilan(lundiDe(auj), dimanche);
+  if (instant(dimanche, 20) > t && (sem.nb > 0 || plan)) {
+    let suite = '';
+    if (plan) {
+      const o = versObjectif(d, plan, auj);
+      suite = ` Au rythme du mois : ≈ ${euros(Math.max(0, o.mois.projection))} fin ${nomMois(mois)}, pour ${euros(o.mois.objectif)} visés.`;
+      if (o.suivant !== null) suite += ` Prochain palier : ${euros(o.suivant)}/jour.`;
+    }
+    ajouter({ type: 'bilans', cle: `semaine-${lundiDe(auj)}`, quand: instant(dimanche, 20), titre: '📅 : Ta semaine', corps: `${majuscule(pl(sem.nb, 'vente'))} et ${euros(sem.benefice)} de bénéfice cette semaine.${suite}` });
   }
   // Bilan du mois, le 1er du mois suivant à 9 h.
   const bm = bilan(`${mois}-01`, finMois(mois));
@@ -166,22 +178,42 @@ export function planning(d, { maintenant = new Date(), depuis = 0, coupes = {} }
       ajouter({ type: 'activite', cle: `activite-${der}`, quand, titre: '😴 : Une semaine au calme', corps: `Rien de nouveau depuis le ${Number(der.slice(8))} ${MOIS_COURT[Number(der.slice(5, 7)) - 1]}. Une nouvelle annonce ?` });
     }
   }
-  // Ta journée : chaque matin à 8 h 30 sur les 7 prochains jours, tant que le
-  // plan est démarré. Recalculé à chaque enregistrement.
-  if (d.reglages && d.reglages.plan) {
-    const plan = planDe(d.reglages, auj);
+  // Le programme du matin (9 h, les 7 prochains jours) et le bilan du soir
+  // (21 h, aujourd'hui), tant que le plan est démarré. Calculés avec ce que
+  // Resold sait au dernier enregistrement.
+  if (plan) {
+    const compte = (taches, debut) => taches.filter((x) => x.id.startsWith(debut)).length;
     for (let k = 0; k < 7; k++) {
       const jour = decaler(auj, k);
-      const quand = instant(jour, 8, 30);
+      const quand = instant(jour, 9);
       if (quand <= t || quand < depuis) continue;
+      const taches = tachesAuto({ articles, direct: vinted ? { ventes: vinted.ventes || [], annonces: vinted.annonces || [] } : null, plan: { ...plan, actif: true }, reglages: d.reglages, ref: jour });
       const publiees = articles.filter((a) => a.dateMiseEnLigne === jour).length;
       const reste = Math.max(0, plan.annoncesJour - publiees);
-      const baisser = articles.filter((a) => aBaisser(a, jour)).length;
       const morceaux = [];
       if (reste) morceaux.push(`${pl(reste, 'annonce')} à publier`);
-      if (baisser) morceaux.push(`${pl(baisser, 'annonce')} à baisser`);
+      const rep = compte(taches, 'republier-');
+      if (rep) morceaux.push(`${rep} à republier`);
+      const off = compte(taches, 'offre-');
+      if (off) morceaux.push(`${pl(off, 'offre')} aux favoris`);
+      const bai = compte(taches, 'baisser-');
+      if (bai) morceaux.push(`${bai} à baisser`);
+      if (k === 0) {
+        const colis = compte(taches, 'expedier-');
+        if (colis) morceaux.push(`${pl(colis, 'colis')} à envoyer`.replace('coliss', 'colis'));
+        const cmd = compte(taches, 'commander-');
+        if (cmd) morceaux.push(`${pl(cmd, 'commande')} Shein`);
+      }
       if (!morceaux.length) continue;
-      ajouter({ type: 'journee', cle: `journee-${jour}`, quand, titre: '🧭 : Ta journée', corps: `${majuscule(morceaux.join(' · '))}.` });
+      ajouter({ type: 'matin', cle: `matin-${jour}`, quand, titre: '☀️ : Ton programme', corps: `${majuscule(morceaux.join(' · '))}.` });
+    }
+    const soir = instant(auj, 21);
+    if (soir > t && soir >= depuis) {
+      const publiees = articles.filter((a) => a.dateMiseEnLigne === auj).length;
+      const jourB = bilan(auj, auj);
+      const o = versObjectif(d, plan, auj);
+      const ventes = jourB.nb ? `${pl(jourB.nb, 'vente')} (${jourB.benefice >= 0 ? '+' : ''}${euros(jourB.benefice)})` : 'pas de vente';
+      ajouter({ type: 'soir', cle: `soir-${auj}`, quand: soir, titre: '🌙 : Ta journée', corps: `${publiees} / ${plan.annoncesJour} annonces publiées, ${ventes}. ${majuscule(nomMois(mois))} : ${euros(o.mois.benefice)} sur ${euros(o.mois.objectif)}.` });
     }
   }
 

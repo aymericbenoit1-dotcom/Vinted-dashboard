@@ -60,3 +60,22 @@ test('extension : statut d’envoi et date limite lus dans la commande', async (
   assert.equal(L.aExpedier({ envoi: 'paid', annulee: '2026-12-14' }), false);
   assert.equal(L.chercherLimite({ created_at: '2026-12-01', price: 3 }), null);
 });
+
+test('annonces : republier, offre aux favoris, −10 % en dernier recours', () => {
+  const ref = '2026-12-16';
+  const articles = [
+    { id: 'a', titre: 'Pull', statut: 'en_vente', prixAffiche: 20, prixAchat: 5, annonceVinted: 1 },
+    { id: 'b', titre: 'Robe', statut: 'en_vente', prixAffiche: 30, prixAchat: 8, annonceVinted: 2 },
+    { id: 'c', titre: 'Jupe', statut: 'en_vente', prixAffiche: 20, prixAchat: 5, annonceVinted: 3, republieLe: '2026-12-05' },
+    { id: 'd', titre: 'Top', statut: 'en_vente', prixAffiche: 20, prixAchat: 5, annonceVinted: 4 },
+  ];
+  const annonces = [
+    { id: 1, favoris: 0, vues: 12, publie: '2026-12-01T10:00:00' },
+    { id: 2, favoris: 3, vues: 50, publie: '2026-12-01T10:00:00' },
+    { id: 3, favoris: 0, vues: 5, publie: '2026-12-05T10:00:00' },
+    { id: 4, favoris: 0, vues: 5, publie: '2026-12-14T10:00:00' },
+  ];
+  const t = T.tachesAuto({ articles, direct: { annonces }, reglages: {}, ref });
+  assert.deepEqual(t.map((x) => x.id), ['republier-a', 'offre-b', 'baisser-c']);
+  assert.match(t[1].detail, /27 €/);
+});

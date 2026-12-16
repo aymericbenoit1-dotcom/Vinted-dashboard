@@ -97,7 +97,25 @@ export function annonceDepuis(it) {
     taille: it.size || '',
     photo: (it.photos && it.photos[0] && (it.photos[0].url || it.photos[0].full_size_url)) || null,
     url: it.url || it.path || null,
+    publie: datePublication(it),
   };
+}
+
+/**
+ * La date de mise en ligne d'une annonce (ISO), pour que Resold compte l'âge
+ * réel : le champ de création s'il existe, sinon l'horodatage de la première
+ * photo (envoyée à la publication). null si rien d'exploitable.
+ */
+export function datePublication(it) {
+  const iso = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const num = Number(v);
+    const d = Number.isFinite(num) ? new Date(num < 1e12 ? num * 1000 : num) : new Date(v);
+    const t = d.getTime();
+    return Number.isFinite(t) && t > Date.UTC(2015, 0, 1) && t < Date.now() + 86400000 ? d.toISOString() : null;
+  };
+  const p = (it.photos && it.photos[0]) || it.photo || null;
+  return iso(it.created_at_ts) || iso(it.created_at) || (p && p.high_resolution && iso(p.high_resolution.timestamp)) || null;
 }
 
 // Une notification de favori : type 20 chez Vinted. Son lien a deux formes

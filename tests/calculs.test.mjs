@@ -281,7 +281,8 @@ test('notifications : le planning', () => {
   assert.equal(new Date(surv.quand).getHours(), 10);
   assert.ok(!p.some((x) => x.corps.includes('Vieux')), 'pas d’avalanche : les caps passés avant l’activation sont ignorés');
   const sem = p.find((x) => x.cle.startsWith('semaine-'));
-  assert.equal(new Date(sem.quand).getDate(), 7); // lundi 7 décembre, 9 h
+  assert.equal(new Date(sem.quand).getDate(), 6); // dimanche 6 décembre, 20 h
+  assert.equal(new Date(sem.quand).getHours(), 20);
   const bilanMois = p.find((x) => x.cle === 'mois-2026-11');
   assert.equal(new Date(bilanMois.quand).getMonth(), 11);
   assert.ok(bilanMois.corps.includes('Objectif atteint. Pense à fixer ton objectif du mois.'));

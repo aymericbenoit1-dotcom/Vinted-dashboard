@@ -26,6 +26,7 @@ export function planParDefaut(ref) {
     objectifJour: 50,    // € de bénéfice net par jour
     annoncesJour: 5,     // annonces à publier par jour
     coefficient: 3,      // prix affiché visé = coût × 3
+    coefMin: 2,          // règle de prix : jamais sous 2 × le coût
     reinvestDebut: 70,   // % du bénéfice réinvesti les 3 premiers mois
     reinvestEnsuite: 50, // % ensuite
     miseDeCote: 12,      // % du CA des articles achetés, pour les cotisations

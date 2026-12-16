@@ -75,6 +75,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 - **Message naturel** (0.11.1) : `{article}` devient « ce pull », « cette
   robe », « ces chaussons »… (premier mot connu du titre, sinon « cet article »),
   avec une majuscule en début de phrase ; plus de titre entier entre guillemets.
+- **Date de publication** (0.12) : chaque annonce du dressing porte sa date de
+  mise en ligne (champ de création, sinon horodatage de la première photo).
+  Resold compte ainsi les annonces publiées du jour et l'âge réel de chaque
+  annonce (une annonce dort après 7 jours sans favori).
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

@@ -25,34 +25,36 @@ dans la fiche de l'article.
 ## Mon plan (bouton « Plan » en haut à droite)
 
 Pas d'onglet : le bouton ouvre la page du plan, « Retour » ramène à l'onglet
-d'avant. Tant qu'il n'est pas démarré, la page montre un aperçu (en mode
-exemple, comme s'il avait commencé il y a 60 jours).
+d'avant. Refait en décembre 2026 pour le dropshipping Shein : objectif
+1 500 € par mois (50 €/jour), 1 à 2 h par jour, 5 annonces par jour, prix
+jamais sous ×2 le coût. Tout se déduit des articles et des annonces relevées
+par l'extension (`js/programme.js`, pur et testé) ; les réglages sont dans
+`reglages.plan` (début, bénéfice visé par jour, annonces par jour, `coefMin`).
 
-Le cap du business, recalculé à chaque ouverture d'après les données, sans
-rien stocker en plus que ses réglages (`reglages.plan`, synchronisés) :
+- **Aujourd'hui** : publier 5 annonces (comptées à la vraie date de
+  publication sur Vinted, extension 0.12), la niche du moment d'après le Radar
+  (coût Shein + port à ne pas dépasser pour tenir ×2 au prix médian), les
+  annonces à republier, les offres aux favoris, le −10 % en dernier recours,
+  les colis à envoyer. Les mêmes actions sont dans la bulle « À faire ».
+- **Vers 1 500 €** : bénéfice du mois face à l'objectif (30 × l'objectif du
+  jour), projection de fin de mois au rythme du mois, moyenne sur 30 jours,
+  paliers (10, 20, 35, 50 €/jour), et l'écart traduit en ventes et en
+  annonces par jour au taux de vente constaté. Des estimations, annoncées
+  comme telles.
+- **Santé des annonces** : en ligne, avec favoris, qui dorment, vues
+  moyennes. Une annonce **dort** après 7 jours sans favori. Remèdes, dans
+  l'ordre : **republier** (une tâche ; Resold reconnaît la nouvelle annonce au
+  même titre et garde l'article, `annoncesPrecedentes`, `republieLe`), puis
+  **offre aux favoris** (−10 %, jamais sous ×2 le coût, une par semaine,
+  `offreLe`), puis **−10 %** en dernier recours, 7 jours après une
+  republication restée sans favori.
+- **Ce qui marche chez toi** : ventes par type d'article depuis le début du
+  plan (nombre, marge moyenne, coefficient), et les ventes sous ×2.
+- **Notifications** : programme du matin (9 h), bilan du soir (21 h), bilan
+  de la semaine (dimanche 20 h).
 
-- **Objectif par jour** (50 € de bénéfice net par défaut) : moyenne des 30
-  derniers jours (depuis le début du plan), paliers à 20, 40, 70 et 100 %
-  (10, 20, 35, 50 €), et un objectif du mois conseillé, à appliquer d'un
-  toucher (le palier suivant tenu tout le mois, jamais moins que le rythme
-  déjà tenu).
-- **Aujourd'hui** : annonces publiées face au rythme visé (5 par jour), et ce
-  que la caisse permet d'acheter en plus.
-- **Ta caisse** : budget de départ + encaissé (ta part) − achats − frais ; la
-  mise de côté pour les cotisations (12 % des ventes d'articles achetés, à
-  régler), ce que tu peux te verser (30 % du bénéfice les 3 premiers mois, puis
-  50 %) et ce qui reste pour racheter, traduit en nombre d'articles au coût
-  prévu (14 €, port compris, réglable) jusqu'au 5e achat, puis à la vraie moyenne.
-- **Le chemin** : marge moyenne par vente → ventes par jour nécessaires →
-  annonces à garder en ligne (ventes par jour × délai moyen de vente).
-- **Feuille de route** : Lancement, Test et réglages, Spécialisation,
-  Croissance ; les étapes se cochent seules.
-- **Est-ce que j'achète ?** : prix, port, protection, revente estimée →
-  verdict (×3 et 8 € de marge : oui ; ×2 et 5 € : limite ; sinon non), prix
-  à afficher et plancher.
-- **Règles du plan** et réglages.
-
-Les seuils sont des règles du plan, réglables, pas des garanties.
+Caisse, budget de rachat, phases et calculateur ont été retirés. Les seuils
+sont des règles du plan, pas des garanties.
 
 Dans la fiche d'un article acheté, le plan conseille le prix affiché
 (coût × 3, au moins coût + 8 €) et le plancher (coût × 2, au moins coût + 5 €) ;
@@ -84,7 +86,8 @@ au-dessus du tableau de bord.
   commande Shein à passer dès qu'un article Shein se vend (bouton
   « Commandé »), colis à expédier (ventes Vinted en cours des 12 derniers
   jours, 5 jours pour envoyer), coût à compléter, annonces à trier, annonces
-  du plan à publier, baisses de −10 % dues, déclaration URSSAF. Elles
+  du plan à publier, annonces à republier, offres aux favoris, −10 % en
+  dernier recours (voir Mon plan), déclaration URSSAF. Elles
   disparaissent quand c'est fait ; cocher une tâche ⚡ la masque.
 - **Colis à expédier** : seulement les ventes pas encore parties (l'extension
   0.10 relit chaque commande en attente : statut, colis, date limite). La date
@@ -143,7 +146,10 @@ début tant qu'aucune période n'est déclarée) ; il se règle aussi à la main
 
 - L'application calcule elle-même le **planning** des notifications
   (`js/notifications.js`, pur et testé) à chaque enregistrement : objectif,
-  annonces à 30 et 60 jours, bilans, record, inactivité.
+  annonces à 30 et 60 jours, programme du matin (9 h) et bilan du soir (21 h)
+  quand le plan est démarré, bilan de la semaine (dimanche 20 h) et du mois,
+  record, inactivité. Le programme et les bilans sont calculés avec ce que
+  Resold sait à sa dernière ouverture.
 - Le **serveur** `serveur-notifs/` (Cloudflare Worker gratuit, stockage
   Durable Object SQLite, passage chaque minute) reçoit ce planning et envoie
   chaque message à l'heure dite par Web Push (chiffrement RFC 8291 et

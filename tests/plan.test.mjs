@@ -135,17 +135,30 @@ test('notifications : ta journée et URSSAF', async () => {
     reglages: { plan: { debut: '2026-12-01', budget: 50 }, urssaf: { debut: '2026-12-01', periodicite: 'mensuelle' } },
   };
   const p = planning(d, { maintenant: new Date(2026, 11, 3, 9, 0) });
-  const journees = p.filter((x) => x.type === 'journee');
-  assert.equal(journees.length, 6); // aujourd'hui 8 h 30 est passé
-  assert.equal(journees[0].cle, 'journee-2026-12-04');
-  assert.equal(journees[0].corps, '5 annonces à publier · 1 annonce à baisser.');
+  const matins = p.filter((x) => x.type === 'matin');
+  assert.equal(matins.length, 6); // aujourd'hui 9 h est passé
+  assert.equal(matins[0].cle, 'matin-2026-12-04');
+  assert.equal(matins[0].corps, '5 annonces à publier · 1 à baisser.'); // sans l'extension : ancienne règle des 30 jours
+  const soir = p.find((x) => x.type === 'soir');
+  assert.equal(soir.cle, 'soir-2026-12-03');
+  assert.equal(new Date(soir.quand).getHours(), 21);
+  assert.match(soir.corps, /^0 \/ 5 annonces publiées, pas de vente\. Décembre : 30\s€ sur 1\s500\s€\.$/);
+  const sem = p.find((x) => x.cle === 'semaine-2026-11-30');
+  assert.equal(new Date(sem.quand).getDay(), 0);
+  assert.match(sem.corps, /^1 vente et 30\s€ de bénéfice cette semaine\. Au rythme du mois/);
+  // avec l'extension : republier et offres
+  const vinted = { ventes: [], annonces: [{ id: 'x1', favoris: 0, vues: 3, publie: '2026-11-01T10:00:00' }] };
+  d.articles[0].annonceVinted = 'x1';
+  const p2 = planning(d, { maintenant: new Date(2026, 11, 3, 9, 0), vinted });
+  assert.equal(p2.find((x) => x.type === 'matin').corps, '5 annonces à publier · 1 à republier.');
+  delete d.articles[0].annonceVinted;
   const u = p.filter((x) => x.type === 'urssaf');
   assert.deepEqual(u.map((x) => x.cle), ['urssaf-2026-12-7', 'urssaf-2026-12-3', 'urssaf-2026-12-1', 'urssaf-2026-12-0', 'urssaf-2026-12-0-soir']);
   assert.equal(new Date(u[4].quand).getHours(), 19);
   assert.equal(new Date(u[3].quand).getDate(), 31);
   assert.match(u[3].titre, /aujourd/);
   assert.ok(u[0].corps.startsWith('Décembre 2026 : 30') && u[0].corps.includes('avant le 31 janvier 2027'), u[0].corps);
-  assert.equal(planning({ ...d, reglages: {} }, { maintenant: new Date(2026, 11, 3, 9, 0) }).filter((x) => x.type === 'journee').length, 0);
+  assert.equal(planning({ ...d, reglages: {} }, { maintenant: new Date(2026, 11, 3, 9, 0) }).filter((x) => x.type === 'matin' || x.type === 'soir').length, 0);
 });
 
 test('jours d’une période pour la moyenne par jour', () => {
