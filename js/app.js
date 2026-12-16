@@ -461,6 +461,14 @@ function carteRadarAnnonce(s, rechs, parti) {
     </div>
   </article>`;
 }
+/** Ce que la dernière recherche a donné (extension 0.12.1 et plus). */
+function etatRecherche(p) {
+  if (!p) return 'Pas encore cherchée';
+  if (p.echec) return `Échec ${depuis(p.le)} : Vinted a répondu ${p.statut || 'sans code'}`;
+  if (p.resultats === 0) return `Vinted n’a renvoyé aucune annonce ${depuis(p.le)}`;
+  if (p.recentes === undefined) return 'Aucune annonce de moins de 3 jours au dernier passage';
+  return `${p.resultats} annonces reçues ${depuis(p.le)}, ${p.recentes} de moins de 3 jours${p.sansDate ? ` · ${p.sansDate} sans date` : ''}`;
+}
 function rendreRadar() {
   const reglage = reglageRadar();
   const d = radarDonnees;
@@ -482,7 +490,7 @@ function rendreRadar() {
     corps = `<div class="radar-recherches">${a.recherches.map((r, i) => `<div class="radar-recherche">
         <span class="radar-rang">${i + 1}</span>
         <div><strong>${esc(r.texte)}</strong>${r.prixMax ? ` <small>· jusqu’à ${fmtEuro.format(r.prixMax)}</small>` : ''}
-          <small>${r.suivies ? `${String(r.demande).replace('.', ',')} ❤/jour en moyenne (top 10) · ${r.partis} partie${r.partis > 1 ? 's' : ''} vite · prix médian ${r.prixMedian !== null ? fmtEuro.format(r.prixMedian) : '—'} · ${r.suivies} suivie${r.suivies > 1 ? 's' : ''}` : r.passe ? 'Aucune annonce de moins de 3 jours au dernier passage' : 'Pas encore cherchée'}</small></div>
+          <small>${r.suivies ? `${String(r.demande).replace('.', ',')} ❤/jour en moyenne (top 10) · ${r.partis} partie${r.partis > 1 ? 's' : ''} vite · prix médian ${r.prixMedian !== null ? fmtEuro.format(r.prixMedian) : '—'} · ${r.suivies} suivie${r.suivies > 1 ? 's' : ''}` : etatRecherche(r.passe)}</small></div>
         <button type="button" class="icone-seule" data-retirer-recherche="${esc(r.id)}" aria-label="Retirer">${icone('poubelle')}</button>
       </div>`).join('')}</div>
       ${reglage.recherches.length < 10 ? `<form class="radar-ajout" id="form-recherche"><input name="texte" placeholder="Ajouter une recherche (ex. robe pull)" required maxlength="60" autocomplete="off"><input name="prixMax" type="number" inputmode="decimal" min="1" step="1" placeholder="Prix max"><button type="submit" class="principal petit">Ajouter</button></form>` : '<p class="note">10 recherches au plus : c’est ce qui garde le radar discret.</p>'}`;
@@ -494,6 +502,7 @@ function rendreRadar() {
       ${!extensionOk && reglage.actif ? `<p class="alerte-vinted">Il faut l’extension 0.11 sur le PC (tu as ${esc(ext || 'une version plus ancienne')}).</p>` : ''}
       ${d && d.pause && Date.parse(d.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">${esc(d.pause.raison)} Reprise vers ${new Date(d.pause.jusqua).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
       ${d && d.erreur ? `<p class="alerte-vinted">Dernier passage raté ${depuis(d.erreur.le)} : ${esc(d.erreur.message)} Le PC réessaie dans 30 min.</p>` : ''}
+      ${(() => { const ps = d && d.passes ? Object.values(d.passes) : []; return ps.length && ps.every((p) => p.echec) ? `<p class="alerte-vinted">Les recherches échouent (Vinted répond ${esc(String(ps[0].statut))}). Sur le PC, fais une recherche sur vinted.fr dans Chrome (par exemple « robe ») : l’extension apprendra l’adresse que le site utilise, et le radar la reprendra au passage suivant.</p>` : ''; })()}
       ${d && d.fiches === 'indisponibles' ? '<p class="note">Le PC ne sait pas relire une fiche d’annonce : les favoris sont relevés à chaque recherche, mais « partis vite » reste vide.</p>' : ''}
       <div class="radar-boutons"><button type="button" class="${reglage.actif ? 'secondaire' : 'principal'}" id="radar-bascule">${reglage.actif ? 'Arrêter le radar' : 'Activer le radar'}</button></div>
       <p class="note">Vinted interdit les recherches automatiques : le radar reste discret (tes recherches seulement, 1re page, une toutes les quelques secondes) et s’arrête 24 h au moindre refus.</p>

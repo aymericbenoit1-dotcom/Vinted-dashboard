@@ -79,6 +79,12 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   mise en ligne (champ de création, sinon horodatage de la première photo).
   Resold compte ainsi les annonces publiées du jour et l'âge réel de chaque
   annonce (une annonce dort après 7 jours sans favori).
+- **Radar, adresse apprise** (0.12.1) : le PC note le résultat de chaque
+  recherche (réponse de Vinted, annonces reçues, de moins de 3 jours, sans
+  date), que Resold affiche dans Radar › Recherches. Il utilise l'adresse de
+  recherche que le site Vinted appelle lui-même, apprise la première fois que
+  tu fais une recherche sur vinted.fr dans Chrome ; à défaut,
+  `/api/v2/catalog/items`.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

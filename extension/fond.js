@@ -437,9 +437,9 @@ async function planifierRadar(dansMinutes) {
 }
 
 /** Un appel du radar : jamais de rechargement d'onglet ni de nouvel essai. */
-async function appelRadar(url) {
+async function appelRadar(url, entetesDuSite = false) {
   const onglet = await ongletPret();
-  const r = await chrome.tabs.sendMessage(onglet.id, { type: 'appel', url, methode: 'GET' });
+  const r = await chrome.tabs.sendMessage(onglet.id, { type: 'appel', url, methode: 'GET', entetesDuSite });
   if (r && r.ok) return { ok: true, data: r.data };
   return { ok: false, statut: r ? r.statut : null };
 }
@@ -470,12 +470,29 @@ async function passageRadarSur(force) {
     planifierRadar(24 * 60 + 5);
   };
   const recherches = (reglage.recherches || []).filter((x) => x && x.texte).slice(0, 10);
+  // L'adresse de recherche : celle que le site utilise (apprise quand tu
+  // fais une recherche sur Vinted dans Chrome), sinon celle par défaut.
+  const { decouverte = {} } = await lire('decouverte');
+  const adresse = L.rechercheDecouverte(decouverte) || L.RECHERCHE_DEFAUT;
+  radar.adresse = adresse;
+  radar.passes = radar.passes || {};
+  let echecs = 0;
   for (const [i, rch] of recherches.entries()) {
     if (i) await pause(4000 + Math.random() * 5000);
-    const rep = await appelRadar(L.urlRecherche(rch.texte, rch.prixMax));
-    if (!rep.ok) { if ([401, 403, 429].includes(rep.statut) || !rep.statut) return refus(rep.statut, `la recherche « ${rch.texte} »`); continue; }
-    const items = ((rep.data && rep.data.items) || []).map(L.annonceCatalogue).filter(Boolean);
+    const url = L.urlRecherche(rch.texte, rch.prixMax, adresse);
+    let rep = await appelRadar(url);
+    // Autre réponse qu'un refus : un essai avec les seuls en-têtes du site.
+    if (!rep.ok && rep.statut && ![401, 403, 429].includes(rep.statut)) { await pause(2000 + Math.random() * 2000); rep = await appelRadar(url, true); }
+    if (!rep.ok) {
+      if ([401, 403, 429].includes(rep.statut) || !rep.statut) return refus(rep.statut, `la recherche « ${rch.texte} »`);
+      radar.passes[rch.id] = L.bilanRecherche(rep.statut, null, maintenant());
+      if (++echecs >= 2 && i === 1) break; // la même erreur deux fois de suite : inutile d'insister
+      continue;
+    }
+    const brut = (rep.data && rep.data.items) || [];
+    const items = brut.map(L.annonceCatalogue).filter(Boolean);
     L.noterRecherche(radar, rch, items, { moi, maintenant: maintenant() });
+    if (!Array.isArray(rep.data && rep.data.items)) radar.passes[rch.id].forme = Object.keys(rep.data || {}).slice(0, 12);
   }
   // Les plus prometteuses : leur fiche, pour suivre la montée des favoris et voir partir les vendues.
   const { radarFiche = null, radarFicheRates = 0 } = await lire(['radarFiche', 'radarFicheRates']);
@@ -511,7 +528,7 @@ async function passageRadarSur(force) {
 
 async function deposerRadar(radar, reglage) {
   const { radarFiche } = await lire('radarFiche');
-  const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, pause: radar.pause || null, erreur: radar.erreur || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: reglage.recherches || [], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}) };
+  const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, pause: radar.pause || null, erreur: radar.erreur || null, adresse: radar.adresse || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: reglage.recherches || [], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}) };
   const gist = (await lire('gistId')).gistId || await gistResold();
   await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_RADAR]: { content: JSON.stringify(contenu) } } }) });
 }

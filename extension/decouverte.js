@@ -123,11 +123,12 @@
   // ---------- Agent : appels demandés par l'extension ----------
   window.addEventListener('message', async (e) => {
     if (e.source !== window || !e.data || e.data.source !== 'resold-appel') return;
-    const { id, url, methode = 'GET', corps } = e.data;
+    const { id, url, methode = 'GET', corps, entetesDuSite } = e.data;
     try {
       const u = new URL(url);
       if (!VINTED.test(u.hostname)) throw new Error('adresse refusée');
-      const h = { ...(entetes[u.hostname] || entetes['api.vinted.fr'] || {}), Accept: 'application/json, text/plain, */*' };
+      // entetesDuSite : seulement les en-têtes vus pour ce site (sinon, ceux de l'API en secours).
+      const h = { ...(entetes[u.hostname] || (entetesDuSite ? {} : entetes['api.vinted.fr']) || {}), Accept: 'application/json, text/plain, */*' };
       if (corps !== undefined) h['Content-Type'] = 'application/json';
       const r = await fetchOrigine.call(window, url, { method: methode, credentials: 'include', headers: h, body: corps !== undefined ? JSON.stringify(corps) : undefined });
       let data = null;

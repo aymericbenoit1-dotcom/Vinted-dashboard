@@ -20,7 +20,7 @@ chrome.runtime.onMessage.addListener((msg, _exp, repondre) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const minuterie = setTimeout(() => { attentes.delete(id); repondre({ ok: false, statut: 0, erreur: 'pas de réponse' }); }, 30000);
     attentes.set(id, (r) => { clearTimeout(minuterie); repondre(r); });
-    window.postMessage({ source: 'resold-appel', id, url: msg.url, methode: msg.methode, corps: msg.corps }, location.origin);
+    window.postMessage({ source: 'resold-appel', id, url: msg.url, methode: msg.methode, corps: msg.corps, entetesDuSite: msg.entetesDuSite }, location.origin);
     return true;
   }
 });

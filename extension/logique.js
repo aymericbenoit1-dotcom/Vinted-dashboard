@@ -306,7 +306,7 @@ export function noterRecherche(radar, recherche, annonces, { moi = null, mainten
     }
   }
   radar.passes = radar.passes || {};
-  radar.passes[recherche.id] = { le: maintenant, resultats: annonces.length, nouvelles };
+  radar.passes[recherche.id] = { ...bilanRecherche(200, annonces, maintenant), nouvelles };
   return nouvelles;
 }
 
@@ -362,8 +362,35 @@ export function radarPermis(radar, date = new Date()) {
 }
 
 /** Adresse d'une recherche (tri par pertinence, 1re page seulement). */
-export function urlRecherche(texte, prixMax) {
+export const RECHERCHE_DEFAUT = 'www.vinted.fr/api/v2/catalog/items';
+
+/**
+ * L'adresse de recherche que le site Vinted utilise lui-même, apprise des
+ * notes de découverte (un appel GET avec « search_text » qui a répondu 200).
+ * `hote` : le site de l'onglet, pour les chemins notés sans nom de site.
+ */
+export function rechercheDecouverte(decouverte, hote = 'www.vinted.fr') {
+  const notes = Object.values(decouverte || {}).filter((n) => n && n.methode === 'GET' && n.statut === 200
+    && (n.requete || []).includes('search_text') && !/\{id\}/.test(n.chemin || '') && (n.champs || []).includes('items'));
+  if (!notes.length) return null;
+  notes.sort((a, b) => (b.vu || 0) - (a.vu || 0));
+  const c = notes[0].chemin;
+  return c.startsWith('/') ? `${hote}${c}` : c;
+}
+
+export function urlRecherche(texte, prixMax, adresse = RECHERCHE_DEFAUT) {
   const q = new URLSearchParams({ page: '1', per_page: '96', search_text: texte, order: 'relevance' });
   if (prixMax) q.set('price_to', String(prixMax));
-  return `https://www.vinted.fr/api/v2/catalog/items?${q}`;
+  return `https://${adresse}?${q}`;
+}
+
+/** Ce qu'une recherche a donné : réponse de Vinted, annonces reçues, récentes, sans date. */
+export function bilanRecherche(statut, items, maintenant) {
+  if (!Array.isArray(items)) return { le: maintenant, statut, echec: true };
+  const dates = items.filter((a) => a.publie);
+  return {
+    le: maintenant, statut, resultats: items.length,
+    recentes: dates.filter((a) => ageHeures({ publie: a.publie }, maintenant) <= RADAR_JOURS * 24).length,
+    sansDate: items.length - dates.length,
+  };
 }
