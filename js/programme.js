@@ -177,8 +177,16 @@ export function versObjectif(donnees, plan, ref) {
 
 // ---------- Le programme du jour ----------
 
-/** Annonces publiées un jour donné (date de publication sur Vinted). */
-export const publieesLe = (articles, jour) => (articles || []).filter((a) => a.dateMiseEnLigne === jour).length;
+/**
+ * Annonces publiées un jour donné : le plus grand des deux comptes, articles
+ * de Resold mis en ligne ce jour-là, ou annonces relevées par l'extension
+ * publiées ce jour-là (comptées avant même que Resold les importe).
+ */
+export function publieesLe(articles, jour, annonces = null) {
+  const parArticles = (articles || []).filter((a) => a.dateMiseEnLigne === jour).length;
+  const parVinted = (annonces || []).filter((x) => x.publie && annonceActive(x) && jourLocal(x.publie) === jour).length;
+  return Math.max(parArticles, parVinted);
+}
 
 /**
  * La niche du moment, d'après le Radar (classement déjà calculé) : la

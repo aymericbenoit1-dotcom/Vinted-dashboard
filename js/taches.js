@@ -4,7 +4,7 @@
 
 import { joursEntre, ajouterJoursIso, aBaisser } from './calculs.js';
 import { periodes } from './urssaf.js';
-import { santeAnnonces } from './programme.js';
+import { santeAnnonces, publieesLe } from './programme.js';
 
 const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
 const JOURS_COURTS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
@@ -111,8 +111,9 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   const aTrier = articles.filter((a) => a.statut === 'en_vente' && a.origineAConfirmer).length;
   if (aTrier) t.push({ id: 'trier', groupe: 'jour', source: 'Vinted', titre: `🏷️ Trier ${pl(aTrier, 'annonce')} : à toi, partagé ou Shein`, detail: 'Arrivées toutes seules depuis Vinted', echeance: null, action: 'trier', cible: null });
   // Plan : annonces à publier aujourd'hui.
-  if (plan && plan.actif) {
-    const publiees = articles.filter((a) => a.dateMiseEnLigne === ref).length;
+  // Même avant d'avoir démarré le plan : 5 par jour par défaut.
+  if (plan && plan.annoncesJour > 0) {
+    const publiees = publieesLe(articles, ref, direct && direct.annonces);
     const reste = Math.max(0, (plan.annoncesJour || 0) - publiees);
     if (reste) t.push({ id: `publier-${ref}`, groupe: 'jour', source: 'Plan', titre: `✍️ Publier ${pl(reste, 'annonce')}`, detail: `${publiees} / ${plan.annoncesJour} publiées aujourd’hui`, echeance: ref, action: null, cible: null });
   }

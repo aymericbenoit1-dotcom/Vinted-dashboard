@@ -540,7 +540,7 @@ function ecrireTachesPerso(liste) {
 function calculerTaches() {
   const r = ref();
   const masquees = new Set(lireListe(CLE_TACHES_MASQUEES));
-  const plan = donnees.reglages.plan ? planActuel() : null;
+  const plan = planActuel();
   const auto = T.tachesAuto({ articles: donnees.articles, direct, plan, reglages: donnees.reglages, ref: r }).filter((x) => !masquees.has(x.id));
   const perso = tachesPersoListe();
   // Ce qui disparaît de la liste est fait : on le garde en bas, en vert, jusqu'à demain.
@@ -608,8 +608,13 @@ function dessinerTaches() {
   const repetees = perso.filter((x) => x.repetition && x.derniereFois && x.derniereFois.slice(0, 10) === r);
   const heure = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '');
   const ligneFaite = (x) => `<div class="tache fait${entree()}"><span class="coche-tache coche"></span>${x.photo ? `<img class="tache-photo" src="${esc(x.photo)}" alt="" loading="lazy">` : ''}<span class="tache-texte"><strong>${esc(x.titre)}</strong><small>${x.source ? `${esc(x.source)} · ` : ''}fait${x.le ? ` à ${heure(x.le)}` : ''}</small></span></div>`;
+  const planJour = planActuel();
+  const publieesJour = PG.publieesLe(donnees.articles, r, direct && direct.annonces);
+  const objectifPublie = planJour.annoncesJour > 0 && publieesJour >= planJour.annoncesJour
+    ? [{ titre: `✍️ ${publieesJour} annonces publiées aujourd’hui (objectif ${planJour.annoncesJour})`, le: (faitesAuto.find((x) => x.id.startsWith('publier-')) || {}).le }] : [];
   const toutesFaites = [
-    ...faitesAuto.map((x) => ({ titre: x.titre, photo: x.photo, le: x.le })),
+    ...objectifPublie,
+    ...faitesAuto.filter((x) => !x.id.startsWith('publier-')).map((x) => ({ titre: x.titre, photo: x.photo, le: x.le })),
     ...faites.map((x) => ({ titre: x.texte, le: x.fait })),
     ...repetees.map((x) => ({ titre: x.texte, le: x.derniereFois })),
   ].sort((a, b) => String(b.le || '').localeCompare(String(a.le || '')));
@@ -1976,7 +1981,7 @@ function rendrePlan() {
   const niche = reglage.actif && radarDonnees ? PG.nicheDuMoment(RAD.analyser({ ...radarDonnees, recherches: reglage.recherches }).recherches, coefMin) : null;
   const { auto } = calculerTaches();
   const colis = auto.filter((x) => x.id.startsWith('expedier-'));
-  const publiees = PG.publieesLe(donnees.articles, r);
+  const publiees = PG.publieesLe(donnees.articles, r, annonces);
 
   // Bandeau d'état : démarré, aperçu en exemple, ou pas encore démarré.
   let tete = '';

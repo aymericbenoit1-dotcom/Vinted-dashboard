@@ -109,3 +109,12 @@ test('tâches faites : ce qui disparaît passe en fait, jusqu’au lendemain', (
   assert.deepEqual(j.faites.map((f) => f.id), ['expedier-1']);
   assert.equal(T.journalFaites(j, [], '2026-12-17', 't5').faites.length, 0);
 });
+
+test('publier : compté aussi depuis les annonces Vinted du jour, plan démarré ou non', () => {
+  const ref = '2026-12-16';
+  const annonces = [{ id: 1, publie: '2026-12-16T09:00:00' }, { id: 2, publie: '2026-12-16T10:00:00' }, { id: 3, publie: '2026-12-15T10:00:00' }];
+  const t = T.tachesAuto({ articles: [], direct: { annonces }, plan: { actif: false, annoncesJour: 5 }, reglages: {}, ref });
+  const p = t.find((x) => x.id === `publier-${ref}`);
+  assert.equal(p.titre, '✍️ Publier 3 annonces');
+  assert.equal(p.detail, '2 / 5 publiées aujourd’hui');
+});
