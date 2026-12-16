@@ -97,6 +97,19 @@ au-dessus du tableau de bord.
   répétée revient à sa prochaine date quand on la coche. Elles se
   synchronisent entre téléphone et ordinateur (`reglages.taches`).
 
+## Radar (onglet Radar)
+
+Pour trouver quoi vendre : tes recherches (5 au départ, 10 au plus) sont
+faites par ton PC sur Vinted toutes les 2 h environ (extension 0.11). Resold
+classe les annonces de moins de 3 jours des autres vendeurs (`js/radar.js`) :
+**En demande** (favoris par jour depuis la mise en ligne, montée depuis le
+dernier relevé), **Partis vite** (vendues ou disparues en moins de 3 jours avec
+au moins 3 favoris), et **Recherches** classées par demande (moyenne des
+favoris par jour du top 10, annonces parties, prix médian). Chaque annonce a
+« Voir sur Vinted » et « Chercher sur Shein » (recherche Shein ouverte par toi,
+rien n'est lu sur Shein). Réglage dans `reglages.radar`, déposé pour le PC dans
+`resold-radar-reglages.json` ; résultats lus dans `resold-radar.json`.
+
 ## Photos des articles
 
 Dans la fiche d'un article, « Ajouter une photo » (appareil photo ou galerie).

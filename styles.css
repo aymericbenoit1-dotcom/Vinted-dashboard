@@ -991,3 +991,29 @@ main { padding-bottom: 90px; }
 .diag-favoris ul { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 4px; }
 .diag-favoris code { font-size: .74rem; word-break: break-all; }
 .vinted-favoris > .diag-favoris, .vinted-favoris > .alerte-vinted { flex-basis: 100%; }
+
+/* ---------- Radar ---------- */
+.radar-explique { color: var(--texte-2); font-size: .9rem; line-height: 1.45; margin: 4px 0 12px; }
+.radar-boutons { display: flex; gap: 8px; margin: 4px 0 10px; }
+.radar-onglets { margin: 16px 0 12px; }
+.radar-liste { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.radar-annonce { display: flex; gap: 12px; padding: 10px; border-radius: 16px; background: var(--surface); border: 1px solid var(--bordure); }
+.radar-annonce.partie { border-color: color-mix(in srgb, var(--accent) 45%, var(--bordure)); }
+.radar-annonce img, .radar-sans-photo { width: 92px; height: 122px; object-fit: cover; border-radius: 12px; flex: none; background: var(--surface-2); }
+.radar-infos { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.radar-titre { font-size: .95rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.radar-prix { color: var(--texte-2); font-size: .85rem; }
+.radar-chiffres { font-size: .85rem; color: var(--texte-2); } .radar-chiffres b { color: var(--texte); font-family: var(--police-chiffres); }
+.radar-montee { font-size: .8rem; font-weight: 800; color: #3ccf6e; }
+.radar-fin { font-size: .8rem; font-weight: 800; color: var(--accent); }
+.radar-tag { align-self: flex-start; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--texte-2); }
+.radar-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.radar-recherches { display: grid; gap: 8px; }
+.radar-recherche { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--bordure); }
+.radar-recherche > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.radar-recherche small { color: var(--texte-3); font-size: .8rem; line-height: 1.35; }
+.radar-rang { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--surface-2); font-family: var(--police-chiffres); }
+.radar-recherche:first-child .radar-rang { background: var(--accent); color: var(--accent-texte); }
+.radar-ajout { display: grid; grid-template-columns: 1fr 96px auto; gap: 8px; margin-top: 12px; }
+@media (max-width: 420px) { .radar-ajout { grid-template-columns: 1fr 1fr; } .radar-ajout input[name=texte] { grid-column: 1 / -1; } }
+.radar-actions a { text-decoration: none; }

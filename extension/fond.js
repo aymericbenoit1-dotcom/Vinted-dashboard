@@ -14,6 +14,8 @@ const FICHIER_RESOLD = 'vinted-pro.json';
 const FICHIER_DIRECT = 'vinted-direct.json';
 const FICHIER_COMMANDES = 'resold-commandes.json';
 const FICHIER_VEILLE = 'resold-veille.json';
+const FICHIER_RADAR_REGLAGES = 'resold-radar-reglages.json';
+const FICHIER_RADAR = 'resold-radar.json';
 
 /** Signe de vie au serveur de notifications (veille du PC, réglée depuis Resold sur l'iPhone). */
 async function signeDeVie(etat, message = '') {
@@ -45,6 +47,7 @@ chrome.runtime.onStartup.addListener(programmer);
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'synchro' || a.name === 'reprise') enSerie(synchroniser).catch(() => {});
   if (a.name === 'favoris') enSerie(envoyerUnFavori);
+  if (a.name === 'radar') enSerie(passageRadar).catch(() => {});
 });
 
 chrome.runtime.onMessage.addListener((msg, _exp, repondre) => {
@@ -61,6 +64,7 @@ chrome.runtime.onMessage.addListener((msg, _exp, repondre) => {
   if (msg.type === 'moi') { ecrire({ moi: msg.id }); return; }
   if (msg.type === 'param-ventes') { ecrire({ paramVentes: msg.valeurs }); return; }
   if (msg.type === 'tester-gist') { testerGist().then(repondre, (e) => repondre({ ok: false, erreur: e.message })); return true; }
+  if (msg.type === 'radar-maintenant') { enSerie(() => passageRadar(true)).then(() => repondre({ ok: true }), (e) => repondre({ ok: false, erreur: e.message })); return true; }
   if (msg.type === 'synchroniser') { enSerie(synchroniser).then(() => repondre({ ok: true }), (e) => repondre({ ok: false, erreur: e.message })); return true; }
   if (msg.type === 'reessayer-echecs') {
     enSerie(async () => {
@@ -339,6 +343,17 @@ async function executerCommandes() {
   // Réglage de la veille du PC, déposé par Resold.
   const fv = g.files && g.files[FICHIER_VEILLE];
   try { await ecrire({ veille: fv ? JSON.parse(fv.content || '{}') : null }); } catch { /* rien */ }
+  // Réglage du radar (tes recherches), déposé par Resold.
+  const fr = g.files && g.files[FICHIER_RADAR_REGLAGES];
+  if (fr) {
+    try {
+      const reglage = JSON.parse(fr.content || '{}');
+      const { radarReglage } = await lire('radarReglage');
+      await ecrire({ radarReglage: reglage });
+      if (reglage.actif && (!radarReglage || !radarReglage.actif || radarReglage.maj !== reglage.maj)) await planifierRadar(1);
+      if (!reglage.actif) chrome.alarms.clear('radar');
+    } catch { /* rien */ }
+  }
   const f = g.files && g.files[FICHIER_COMMANDES];
   if (!f) return;
   let commandes = [];
@@ -407,3 +422,101 @@ async function envoyerUnFavori() {
     await suivant();
   }
 }
+
+// ---------- Radar : ce qui part vite sur Vinted ----------
+// À petite dose, pour ressembler à quelqu'un qui cherche : tes recherches
+// seulement (10 au plus), 1re page, une toutes les 4 à 9 secondes, un passage
+// toutes les 2 h environ, jamais la nuit. Au moindre refus de Vinted : arrêt
+// 24 h, et Resold le dit.
+const RADAR_INTERVALLE_MIN = 120;
+const RADAR_REVUES = 10; // fiches relues par passage
+const FICHES = [(id) => `https://www.vinted.fr/api/v2/items/${id}/details`, (id) => `https://www.vinted.fr/api/v2/items/${id}`];
+
+async function planifierRadar(dansMinutes) {
+  chrome.alarms.create('radar', { delayInMinutes: dansMinutes });
+}
+
+/** Un appel du radar : jamais de rechargement d'onglet ni de nouvel essai. */
+async function appelRadar(url) {
+  const onglet = await ongletPret();
+  const r = await chrome.tabs.sendMessage(onglet.id, { type: 'appel', url, methode: 'GET' });
+  if (r && r.ok) return { ok: true, data: r.data };
+  return { ok: false, statut: r ? r.statut : null };
+}
+
+async function passageRadar(force = false) {
+  try { await passageRadarSur(force); } catch (e) {
+    planifierRadar(30); // onglet absent, PC qui se réveille : on réessaie dans 30 min
+    const { radar = {} } = await lire('radar');
+    radar.erreur = { le: new Date().toISOString(), message: e.message };
+    await ecrire({ radar });
+    try { const { radarReglage } = await lire('radarReglage'); if (radarReglage) await deposerRadar(radar, radarReglage); } catch { /* GitHub injoignable */ }
+  }
+}
+
+async function passageRadarSur(force) {
+  const { radarReglage: reglage, radar: r0, moi } = await lire(['radarReglage', 'radar', 'moi']);
+  if (!reglage || !reglage.actif) return;
+  const radar = r0 || { suivis: {}, passes: {} };
+  const maintenant = () => new Date().toISOString();
+  const suivant = () => planifierRadar(RADAR_INTERVALLE_MIN - 15 + Math.random() * 30);
+  if (!force && !L.radarPermis(radar)) { await suivant(); return; }
+  delete radar.pause;
+  delete radar.erreur;
+  const refus = async (statut, quoi) => {
+    radar.pause = { jusqua: new Date(Date.now() + 24 * 3600e3).toISOString(), raison: `Vinted a refusé ${quoi} (${statut || 'pas de réponse'}) : radar arrêté 24 h par prudence.` };
+    await ecrire({ radar });
+    await deposerRadar(radar, reglage);
+    planifierRadar(24 * 60 + 5);
+  };
+  const recherches = (reglage.recherches || []).filter((x) => x && x.texte).slice(0, 10);
+  for (const [i, rch] of recherches.entries()) {
+    if (i) await pause(4000 + Math.random() * 5000);
+    const rep = await appelRadar(L.urlRecherche(rch.texte, rch.prixMax));
+    if (!rep.ok) { if ([401, 403, 429].includes(rep.statut) || !rep.statut) return refus(rep.statut, `la recherche « ${rch.texte} »`); continue; }
+    const items = ((rep.data && rep.data.items) || []).map(L.annonceCatalogue).filter(Boolean);
+    L.noterRecherche(radar, rch, items, { moi, maintenant: maintenant() });
+  }
+  // Les plus prometteuses : leur fiche, pour suivre la montée des favoris et voir partir les vendues.
+  const { radarFiche = null, radarFicheRates = 0 } = await lire(['radarFiche', 'radarFicheRates']);
+  let fiche = radarFiche;
+  let rates = radarFicheRates;
+  if (fiche !== 'aucune') {
+    for (const s of L.aRevoir(radar, RADAR_REVUES, maintenant())) {
+      await pause(3000 + Math.random() * 4000);
+      const essais = fiche === null ? [0, 1] : [fiche];
+      let lue = false;
+      let absente = false;
+      for (const k of essais) {
+        const rep = await appelRadar(FICHES[k](s.id));
+        if (rep.ok && rep.data) {
+          const a = L.annonceCatalogue(rep.data.item || rep.data);
+          if (a) { L.releve(s, a, maintenant()); fiche = k; rates = 0; lue = true; break; }
+        }
+        if (!rep.ok && [401, 403, 429].includes(rep.statut)) { await ecrire({ radarFiche: fiche, radarFicheRates: rates }); return refus(rep.statut, 'une fiche'); }
+        if (!rep.ok && (rep.statut === 404 || rep.statut === 410)) absente = true;
+      }
+      if (!lue && absente && fiche !== null) L.disparue(s, maintenant()); // adresse sûre : l'annonce n'existe plus
+      if (!lue && fiche === null && ++rates >= 3) { fiche = 'aucune'; break; } // aucune adresse de fiche ne marche
+    }
+    await ecrire({ radarFiche: fiche, radarFicheRates: rates });
+  }
+  radar.le = maintenant();
+  radar.fiches = fiche === 'aucune' ? 'indisponibles' : fiche === null ? 'à vérifier' : 'ok';
+  L.nettoyerRadar(radar, radar.le);
+  await ecrire({ radar });
+  await deposerRadar(radar, reglage);
+  await suivant();
+}
+
+async function deposerRadar(radar, reglage) {
+  const { radarFiche } = await lire('radarFiche');
+  const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, pause: radar.pause || null, erreur: radar.erreur || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: reglage.recherches || [], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}) };
+  const gist = (await lire('gistId')).gistId || await gistResold();
+  await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_RADAR]: { content: JSON.stringify(contenu) } } }) });
+}
+
+// Au démarrage : si le radar est actif mais sans alarme (Chrome relancé), on la remet.
+lire('radarReglage').then(async ({ radarReglage }) => {
+  if (radarReglage && radarReglage.actif && !(await chrome.alarms.get('radar'))) planifierRadar(3);
+});

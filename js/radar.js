@@ -1,0 +1,74 @@
+// Radar : ce qui part vite sur Vinted, pour tes recherches. Le PC (extension)
+// relève les annonces de moins de 3 jours ; ici, le classement. Module pur.
+
+const H = 3600e3;
+export const RECHERCHES_DEPART = ['robes de fête femme', 'robe longue', 'robe satin', 'robe hiver femme', 'robe noel'];
+
+const age = (s, fin) => Math.max(0, (Date.parse(fin) - Date.parse(s.publie || s.vu1)) / H);
+const dernier = (s) => s.rel[s.rel.length - 1];
+
+/** Favoris par jour depuis la mise en ligne (3 h au moins, pour ne pas s'emballer). */
+export function favorisParJour(s, maintenant) {
+  const h = Math.max(3, age(s, s.fin ? s.fin.le : maintenant));
+  return Math.round((dernier(s)[1] / (h / 24)) * 10) / 10;
+}
+
+/** Favoris gagnés entre les deux derniers relevés, ramenés à l'heure. */
+export function montee(s) {
+  if (s.rel.length < 2) return null;
+  const [t1, f1] = s.rel[s.rel.length - 2];
+  const [t2, f2] = dernier(s);
+  const h = (Date.parse(t2) - Date.parse(t1)) / H;
+  if (h < 0.5) return null;
+  return { favoris: f2 - f1, parHeure: Math.round(((f2 - f1) / h) * 10) / 10, heures: Math.round(h) };
+}
+
+const mediane = (l) => {
+  const v = l.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : Math.round(((v[m - 1] + v[m]) / 2) * 100) / 100;
+};
+
+/**
+ * Le classement :
+ * - chauds : en ligne depuis moins de 3 jours, les plus de favoris par jour ;
+ * - partis : vendus ou disparus en moins de 3 jours avec au moins 3 favoris ;
+ * - recherches : la demande par recherche (pour savoir quelle niche creuser).
+ */
+export function analyser(donnees, maintenant = new Date().toISOString()) {
+  const suivis = (donnees && donnees.suivis) || [];
+  const enrichis = suivis.map((s) => ({
+    ...s,
+    favoris: dernier(s)[1],
+    ageH: Math.round(age(s, s.fin ? s.fin.le : maintenant)),
+    parJour: favorisParJour(s, maintenant),
+    montee: montee(s),
+  }));
+  const chauds = enrichis.filter((s) => !s.fin && s.ageH <= 72 && s.favoris >= 1)
+    .sort((a, b) => b.parJour - a.parJour || b.favoris - a.favoris).slice(0, 40);
+  const partis = enrichis.filter((s) => s.fin && s.ageH <= 72 && s.favoris >= 3)
+    .sort((a, b) => b.parJour - a.parJour).slice(0, 20);
+  const recherches = ((donnees && donnees.recherches) || []).map((r) => {
+    const siens = enrichis.filter((s) => s.r === r.id);
+    const top = [...siens].sort((a, b) => b.parJour - a.parJour).slice(0, 10);
+    const passe = (donnees.passes || {})[r.id] || null;
+    return {
+      ...r,
+      suivies: siens.length,
+      partis: siens.filter((s) => s.fin && s.ageH <= 72 && s.favoris >= 3).length,
+      demande: top.length ? Math.round((top.reduce((x, s) => x + s.parJour, 0) / top.length) * 10) / 10 : 0,
+      prixMedian: mediane(siens.map((s) => s.prix)),
+      passe,
+    };
+  }).sort((a, b) => b.demande + b.partis * 3 - (a.demande + a.partis * 3));
+  return { chauds, partis, recherches };
+}
+
+/** Mots utiles d'un titre pour chercher le même sur Shein (sans taille ni état). */
+export function motsShein(titre) {
+  const vides = /^(neuf|neuve|tbe|be|taille|t\d+|xs|s|m|l|xl|xxl|\d+|eu|fr|avec|sans|pour|de|du|la|le|les|et|en|à|a|une?|très|tres|bon|état|etat|jamais|porté|portée|portee|etiquette|étiquette|shein|zara|h&m)$/i;
+  return String(titre || '').replace(/[^\p{L}\p{N}&' -]/gu, ' ').split(/\s+/).filter((m) => m && !vides.test(m)).slice(0, 6).join(' ');
+}
+
+export const lienShein = (titre) => `https://fr.shein.com/pdsearch/${encodeURIComponent(motsShein(titre) || titre || '')}/`;

@@ -200,3 +200,122 @@ export function resume({ ventes, annonces, portefeuille, favoris, etat, version,
     favoris: favoris || null,
   };
 }
+
+// ---------- Radar : ce qui part vite sur Vinted, pour tes recherches ----------
+// Pages de recherche lues avec ta session, à petite dose (voir fond.js) ;
+// ici seulement la logique pure : lire une annonce, tenir le suivi.
+
+export const RADAR_JOURS = 3; // une annonce est suivie pendant ses 3 premiers jours
+export const RADAR_MAX = 400; // annonces gardées au plus
+
+const nombre = (x) => (x === null || x === undefined || x === '' ? null : Number(x));
+
+/** Une annonce du catalogue (résultat de recherche ou fiche). */
+export function annonceCatalogue(it) {
+  if (!it || it.id === undefined) return null;
+  const ph = it.photo || (it.photos && it.photos[0]) || {};
+  const ts = (ph.high_resolution && ph.high_resolution.timestamp) || null;
+  const prix = it.price && typeof it.price === 'object' ? nombre(it.price.amount) : nombre(it.price);
+  return {
+    id: String(it.id),
+    titre: it.title || '',
+    prix: Number.isFinite(prix) ? prix : null,
+    favoris: Number(it.favourite_count ?? it.favorite_count) || 0,
+    vues: nombre(it.view_count),
+    marque: it.brand_title || (it.brand && it.brand.title) || '',
+    taille: it.size_title || (it.size && it.size.title) || '',
+    photo: ph.url || ph.full_size_url || null,
+    url: it.url || (it.path ? `https://www.vinted.fr${it.path}` : `https://www.vinted.fr/items/${it.id}`),
+    vendeur: it.user && it.user.id !== undefined ? String(it.user.id) : (it.user_id !== undefined ? String(it.user_id) : null),
+    publie: ts ? new Date(Number(ts) * 1000).toISOString() : (it.created_at_ts ? new Date(it.created_at_ts).toISOString() : null),
+    // Fiche d'une annonce : vendue, fermée, réservée ?
+    vendue: it.is_closed === true || it.item_closing_action === 'sold' || /sold|vendu/i.test(String(it.status || '')) || undefined,
+    reservee: it.is_reserved === true || undefined,
+  };
+}
+
+/** Le seul âge qui compte : depuis la mise en ligne (à défaut, depuis la 1re fois vue). */
+export const ageHeures = (s, maintenant) => (Date.parse(maintenant) - Date.parse(s.publie || s.vu1)) / 3600e3;
+
+/**
+ * Ajoute les résultats d'une recherche au suivi. Seules les annonces de moins
+ * de 3 jours entrent (et pas les tiennes) ; chaque passage ajoute un relevé.
+ */
+export function noterRecherche(radar, recherche, annonces, { moi = null, maintenant = new Date().toISOString() } = {}) {
+  radar.suivis = radar.suivis || {};
+  let nouvelles = 0;
+  for (const a of annonces) {
+    if (!a || (moi && a.vendeur === String(moi))) continue;
+    if (recherche.prixMax && a.prix > recherche.prixMax) continue;
+    const s = radar.suivis[a.id];
+    if (!s) {
+      const essai = { publie: a.publie, vu1: maintenant };
+      if (ageHeures(essai, maintenant) > RADAR_JOURS * 24) continue;
+      radar.suivis[a.id] = { id: a.id, r: recherche.id, titre: a.titre, prix: a.prix, photo: a.photo, url: a.url, marque: a.marque, taille: a.taille, publie: a.publie, vu1: maintenant, rel: [[maintenant, a.favoris, a.vues]] };
+      nouvelles += 1;
+    } else {
+      releve(s, a, maintenant);
+    }
+  }
+  radar.passes = radar.passes || {};
+  radar.passes[recherche.id] = { le: maintenant, resultats: annonces.length, nouvelles };
+  return nouvelles;
+}
+
+/** Un relevé de plus pour une annonce suivie (au plus 16, le premier gardé). */
+export function releve(s, a, maintenant) {
+  if (a.prix !== null && a.prix !== undefined) s.prix = a.prix;
+  if (a.photo) s.photo = a.photo;
+  s.rel.push([maintenant, a.favoris, a.vues]);
+  if (s.rel.length > 16) s.rel.splice(1, s.rel.length - 16);
+  if (a.vendue) s.fin = s.fin || { le: maintenant, quoi: 'vendue' };
+  if (a.reservee) s.reservee = true;
+}
+
+/** La fiche ne répond plus (supprimée ou vendue). */
+export function disparue(s, maintenant) {
+  s.fin = s.fin || { le: maintenant, quoi: 'disparue' };
+}
+
+const derniers = (s) => s.rel[s.rel.length - 1];
+/** Favoris par jour depuis la mise en ligne. */
+export function favorisParJour(s, maintenant) {
+  const fin = s.fin ? s.fin.le : maintenant;
+  const h = Math.max(3, ageHeures(s, fin));
+  return Math.round((derniers(s)[1] / (h / 24)) * 10) / 10;
+}
+
+/**
+ * Les annonces à revoir à ce passage (fiche relue) : les plus prometteuses,
+ * pas revues depuis 2 h, encore dans leurs 3 jours. Au plus `n`.
+ */
+export function aRevoir(radar, n, maintenant) {
+  return Object.values(radar.suivis || {})
+    .filter((s) => !s.fin && ageHeures(s, maintenant) <= RADAR_JOURS * 24 && Date.parse(maintenant) - Date.parse(derniers(s)[0]) >= 2 * 3600e3)
+    .sort((a, b) => favorisParJour(b, maintenant) - favorisParJour(a, maintenant))
+    .slice(0, n);
+}
+
+/** Oublie ce qui est trop vieux, et garde au plus RADAR_MAX annonces. */
+export function nettoyerRadar(radar, maintenant) {
+  const garder = Object.values(radar.suivis || {}).filter((s) => {
+    const repere = s.fin ? s.fin.le : (s.publie || s.vu1);
+    return (Date.parse(maintenant) - Date.parse(repere)) / 3600e3 <= (RADAR_JOURS + (s.fin ? 4 : 1)) * 24;
+  }).sort((a, b) => favorisParJour(b, maintenant) - favorisParJour(a, maintenant)).slice(0, RADAR_MAX);
+  radar.suivis = Object.fromEntries(garder.map((s) => [s.id, s]));
+  return radar;
+}
+
+/** Peut-on passer maintenant ? Pas la nuit (23 h – 8 h), pas pendant une pause. */
+export function radarPermis(radar, date = new Date()) {
+  if (radar.pause && Date.parse(radar.pause.jusqua) > date.getTime()) return false;
+  const h = date.getHours();
+  return h >= 8 && h < 23;
+}
+
+/** Adresse d'une recherche (tri par pertinence, 1re page seulement). */
+export function urlRecherche(texte, prixMax) {
+  const q = new URLSearchParams({ page: '1', per_page: '96', search_text: texte, order: 'relevance' });
+  if (prixMax) q.set('price_to', String(prixMax));
+  return `https://www.vinted.fr/api/v2/catalog/items?${q}`;
+}

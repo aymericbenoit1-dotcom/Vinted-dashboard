@@ -13,7 +13,13 @@ export const FICHIER_DIRECT = 'vinted-direct.json';
 export const FICHIER_COMMANDES = 'resold-commandes.json';
 /** Dernier résumé Vinted lu dans le Gist (null s'il n'y en a pas). */
 export let derniereLectureDirect = null;
-const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp', 'plan', 'urssaf', 'taches'];
+export const FICHIER_RADAR = 'resold-radar.json';
+export const FICHIER_RADAR_REGLAGES = 'resold-radar-reglages.json';
+/** Le radar déposé par l'extension (dernière lecture du Gist). */
+export let derniereLectureRadar = null;
+/** Le réglage du radar tel qu'il est dans le Gist (pour savoir s'il faut le redéposer). */
+export let radarReglagesDistant = null;
+const REGLAGES_DATES = ['objectif', 'phraseFin', 'notifsApp', 'plan', 'urssaf', 'taches', 'radar'];
 
 const empreinte = (rec) => {
   const { maj, ...reste } = rec;
@@ -166,6 +172,17 @@ export async function lireGist(jeton, id) {
       derniereLectureDirect = JSON.parse(t || 'null');
     } catch { derniereLectureDirect = null; }
   }
+  const rd = g.files[FICHIER_RADAR];
+  derniereLectureRadar = null;
+  if (rd) {
+    try {
+      let t = rd.content;
+      if (rd.truncated) t = await (await fetch(rd.raw_url, { cache: 'no-store' })).text();
+      derniereLectureRadar = JSON.parse(t || 'null');
+    } catch { derniereLectureRadar = null; }
+  }
+  const rr = g.files[FICHIER_RADAR_REGLAGES];
+  try { radarReglagesDistant = rr ? JSON.parse(rr.content || 'null') : null; } catch { radarReglagesDistant = null; }
   let texte = f.content;
   if (f.truncated) {
     const rep = await fetch(f.raw_url, { cache: 'no-store' });
@@ -186,4 +203,10 @@ export async function ecrireCommandes(jeton, id, commandes) {
 /** Dépose le réglage de veille du PC (lu par l'extension Chrome). */
 export async function ecrireVeille(jeton, id, veille) {
   await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { 'resold-veille.json': { content: JSON.stringify(veille || {}) } } }) });
+}
+
+/** Dépose le réglage du radar (tes recherches), lu par l'extension Chrome. */
+export async function ecrireRadarReglages(jeton, id, reglage) {
+  await api(jeton, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_RADAR_REGLAGES]: { content: JSON.stringify(reglage || {}) } } }) });
+  radarReglagesDistant = reglage;
 }

@@ -63,6 +63,15 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 - **Favoris au format de l'API** (0.10.2) : une notification de type 20 au lien
   « vintedfr://messaging?item_id=…&user_id=… » est un favori (forme vue sur ton
   compte), comme « /inbox/want_it?receiver_id=… ». Jamais de message à toi-même.
+- **Radar** (0.11) : si Resold l'a activé (onglet Radar), le PC fait tes
+  recherches (10 au plus, réglées dans Resold, fichier
+  `resold-radar-reglages.json`) toutes les 2 h environ, de 8 h à 23 h : 1re
+  page, tri par pertinence, une recherche toutes les 4 à 9 s. Il suit les
+  annonces de moins de 3 jours des autres vendeurs (favoris à chaque relevé),
+  relit la fiche des 10 plus prometteuses pour voir la montée des favoris et
+  celles qui partent, et dépose le tout dans `resold-radar.json`. Au moindre
+  refus de Vinted (401, 403, 429 ou pas de réponse) : arrêt 24 h. Vinted
+  interdit les recherches automatiques : c'est un risque assumé, tenu bas.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 
