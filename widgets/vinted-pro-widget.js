@@ -17,6 +17,7 @@ const CLE_GIST = 'vinted-pro-gist';
 
 const THEMES = {
   rose: { accent: '#ff2d78', fond: '#0f0a0c', surface: '#1b1316', doux: '#3a1a26' },
+  rouge: { accent: '#ff3b3b', fond: '#100a0a', surface: '#1c1313', doux: '#3d1818' },
   violet: { accent: '#a855f7', fond: '#0c0c0e', surface: '#18171b', doux: '#2b2140' },
   vert: { accent: '#3ccf6e', fond: '#0a0e0b', surface: '#141a16', doux: '#183322' },
   bleu: { accent: '#3b9eff', fond: '#0a0c10', surface: '#141820', doux: '#16283f' },

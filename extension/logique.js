@@ -168,18 +168,48 @@ export function ajouterAFile(file, traites, nouveaux, { ignorerAvant = null, mai
 }
 
 export const MESSAGES_DEFAUT = [
-  'Bonjour ! J’ai vu que {article} vous plaisait 😊 Il est toujours disponible, n’hésitez pas si vous avez une question !',
-  'Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si vous êtes intéressé(e).',
-  'Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊',
+  'Bonjour ! J’ai vu que {article} vous plaisait 😊 Toujours disponible, n’hésitez pas si vous avez une question !',
+  'Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si ça vous intéresse.',
+  'Hello ! {article} vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊',
 ];
+// Les premières versions (« Il est toujours disponible » ne va pas à une robe) : remplacées d'office.
+const ANCIENS_MESSAGES = new Map([
+  ['Bonjour ! J’ai vu que {article} vous plaisait 😊 Il est toujours disponible, n’hésitez pas si vous avez une question !', 0],
+  ['Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si vous êtes intéressé(e).', 1],
+  ['Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊', 2],
+]);
 
-/** Le message envoyé : une des formulations, au hasard, avec le nom de l'article. */
+// Le nom court d'un article, avec son déterminant, tiré du premier mot connu du titre.
+const NOMS = [
+  ['cette', 'robe|jupe|veste|chemise|blouse|doudoune|parka|combinaison|salopette|écharpe|echarpe|ceinture|casquette|montre|trousse|pochette|tunique|marinière|mariniere|polaire|brassière|brassiere|nuisette|culotte'],
+  ['ce', 'pull|top|jean|pantalon|manteau|gilet|sweat|hoodie|cardigan|blouson|short|legging|jogging|body|débardeur|debardeur|crop top|t-shirt|tee-shirt|tshirt|chemisier|sac|bonnet|pyjama|maillot|kimono|trench|blazer|tailleur|corset|bustier|collier|bracelet|foulard|plaid|bijou|pantacourt|bermuda|survêtement|survetement|peignoir|soutien-gorge|string|collant|portefeuille'],
+  ['cet', 'ensemble|article'],
+  ['ces', 'chaussons|chaussures|baskets|bottes|bottines|sandales|escarpins|mocassins|boucles|chaussettes|lunettes|claquettes|tongs|derbies|sneakers|gants|mules|ballerines|boots'],
+];
+const DETERMINANT = new Map();
+for (const [det, mots] of NOMS) for (const m of mots.split('|')) DETERMINANT.set(m, det);
+
+/** « Pull femme ample en maille épaisse » → « ce pull » ; rien de connu → « cet article ». */
+export function nomCourt(titre) {
+  const bas = String(titre || '').toLowerCase();
+  for (const composé of ['crop top', 'soutien-gorge', 't-shirt', 'tee-shirt']) if (new RegExp(`(^|[^a-zà-ÿ])${composé}`).test(bas)) return `${DETERMINANT.get(composé)} ${composé}`;
+  for (const mot of bas.split(/[^a-zà-ÿ'-]+/)) {
+    const m = mot.replace(/^l'|^d'/, '');
+    if (DETERMINANT.has(m)) return `${DETERMINANT.get(m)} ${m}`;
+    if (m.endsWith('s') && DETERMINANT.get(m.slice(0, -1)) && !DETERMINANT.has(m)) return `ces ${m}`;
+  }
+  return 'cet article';
+}
+
+/** Le message envoyé : une des formulations, au hasard, avec le nom court de l'article. */
 export function composerMessage(modeles, titre, alea = Math.random) {
-  const liste = (modeles || []).map((m) => String(m).trim()).filter(Boolean);
+  const liste = (modeles || []).map((m) => String(m).trim()).filter(Boolean)
+    .map((m) => (ANCIENS_MESSAGES.has(m) ? MESSAGES_DEFAUT[ANCIENS_MESSAGES.get(m)] : m));
   const choisis = liste.length ? liste : MESSAGES_DEFAUT;
   const m = choisis[Math.floor(alea() * choisis.length) % choisis.length];
-  const nom = titre ? `« ${titre} »` : 'cet article';
-  return m.replace(/\{article\}/g, nom);
+  const nom = nomCourt(titre);
+  // En début de phrase, une majuscule : « Ce pull vous a tapé dans l'œil ? »
+  return m.replace(/(^|[.!?]\s+|\n\s*)?\{article\}/g, (_, debut) => (debut !== undefined ? debut + nom[0].toUpperCase() + nom.slice(1) : nom));
 }
 
 /** Délai avant le prochain message, en secondes, entre min et max. */

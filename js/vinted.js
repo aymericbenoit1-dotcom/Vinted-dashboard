@@ -158,3 +158,29 @@ export function annoncesSupprimees(articles, annonces, ventes) {
   const vendues = new Set((ventes || []).flatMap((v) => (v.articles || []).map(String)));
   return articles.filter((a) => a.statut === 'en_vente' && a.annonceVinted && !presentes.has(String(a.annonceVinted)) && !vendues.has(String(a.annonceVinted)));
 }
+
+/**
+ * Doublons d'une même annonce Vinted (deux appareils qui l'ont importée
+ * chacun de leur côté avant de se synchroniser). Pour chaque annonce, on garde
+ * l'article que tu as complété (sinon le plus ancien) ; seuls les doublons
+ * créés tout seuls et jamais complétés sont retirés.
+ * Renvoie [{ garde, doublon }].
+ */
+export function doublonsAnnonces(articles) {
+  const groupes = new Map();
+  for (const a of articles) {
+    if (!a.annonceVinted) continue;
+    const k = String(a.annonceVinted);
+    if (!groupes.has(k)) groupes.set(k, []);
+    groupes.get(k).push(a);
+  }
+  const res = [];
+  const touche = (a) => !(a.annonceAuto && a.origineAConfirmer);
+  for (const g of groupes.values()) {
+    if (g.length < 2) continue;
+    const tries = [...g].sort((x, y) => (touche(y) - touche(x)) || String(x.creeA || '').localeCompare(String(y.creeA || '')));
+    const garde = tries[0];
+    for (const d of tries.slice(1)) if (!touche(d)) res.push({ garde, doublon: d });
+  }
+  return res;
+}

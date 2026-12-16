@@ -72,6 +72,9 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   celles qui partent, et dépose le tout dans `resold-radar.json`. Au moindre
   refus de Vinted (401, 403, 429 ou pas de réponse) : arrêt 24 h. Vinted
   interdit les recherches automatiques : c'est un risque assumé, tenu bas.
+- **Message naturel** (0.11.1) : `{article}` devient « ce pull », « cette
+  robe », « ces chaussons »… (premier mot connu du titre, sinon « cet article »),
+  avec une majuscule en début de phrase ; plus de titre entier entre guillemets.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

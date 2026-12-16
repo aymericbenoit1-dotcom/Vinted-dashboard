@@ -161,3 +161,16 @@ test('notifications : vente Vinted à compléter', async () => {
   assert.deepEqual(p.map((x) => x.cle), ['completer-x-soir', 'completer-x-rappel']);
   assert.match(p[0].corps, /coût d’achat/);
 });
+
+test('doublons d’une annonce Vinted : on garde celui que tu as complété', async () => {
+  const V = await import('../js/vinted.js');
+  const articles = [
+    { id: 'a', annonceVinted: 7, annonceAuto: true, origineAConfirmer: true, creeA: '2026-12-10' },
+    { id: 'b', annonceVinted: 7, annonceAuto: true, origine: 'achat', creeA: '2026-12-12' }, // complété
+    { id: 'c', annonceVinted: 8, annonceAuto: true, origineAConfirmer: true, creeA: '2026-12-12' },
+    { id: 'd', annonceVinted: 8, annonceAuto: true, origineAConfirmer: true, creeA: '2026-12-11' },
+    { id: 'e', annonceVinted: 9, origine: 'perso' },
+    { id: 'f', annonceVinted: 9, origine: 'partage' }, // deux complétés : on n'y touche pas
+  ];
+  assert.deepEqual(V.doublonsAnnonces(articles).map((x) => [x.garde.id, x.doublon.id]), [['b', 'a'], ['d', 'c']]);
+});

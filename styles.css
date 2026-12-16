@@ -16,6 +16,13 @@
   --accent: #ff2d78; --accent-texte: #ffffff;
   --serie-1: #4a3d43; --serie-2: #ff2d78;
 }
+[data-theme="rouge"] {
+  color-scheme: dark;
+  --fond: #100a0a; --surface: #1c1313; --surface-2: #251a1a; --bordure: #352525; --bordure-forte: #483131;
+  --texte: #f8eeee; --texte-2: #b5a3a3; --texte-3: #806f6f;
+  --accent: #ff3b3b; --accent-texte: #ffffff;
+  --serie-1: #4b3c3c; --serie-2: #ff3b3b;
+}
 [data-theme="violet"] {
   color-scheme: dark;
   --fond: #0c0c0e; --surface: #18171b; --surface-2: #211f25; --bordure: #2c2a31; --bordure-forte: #3b3842;

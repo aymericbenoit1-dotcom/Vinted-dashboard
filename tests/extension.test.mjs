@@ -35,7 +35,7 @@ test('favoris : lecture des notifications, file sans doublon ni oubli', () => {
 });
 
 test('messages et délais', () => {
-  assert.equal(L.composerMessage(['Coucou {article} !'], 'Robe satin'), 'Coucou « Robe satin » !');
+  assert.equal(L.composerMessage(['Coucou {article} !'], 'Robe satin'), 'Coucou cette robe !');
   assert.match(L.composerMessage([], ''), /cet article/);
   for (let i = 0; i < 50; i++) { const d = L.delaiSuivant(120, 180); assert.ok(d >= 120 && d <= 180); }
   assert.equal(L.delaiSuivant(10, 20, () => 0), 30); // jamais sous 30 s
@@ -162,4 +162,16 @@ test('favoris : le lien de l’API « vintedfr://messaging?item_id&user_id » (t
     { id: 'c', entry_type: 20, link: 'vintedfr://messaging?item_id=9&user_id=123&portal=fr' },
   ], '123');
   assert.deepEqual(fav.map((f) => [f.membre, f.article]), [['55', '9']]);
+});
+
+test('favoris : message naturel, nom court de l’article', async () => {
+  const L = await import('../extension/logique.js');
+  assert.equal(L.nomCourt('Pull femme ample en maille épaisse col rond'), 'ce pull');
+  assert.equal(L.nomCourt('Ensemble femme marron côtelé'), 'cet ensemble');
+  assert.equal(L.nomCourt('Chaussons femme noirs fourrés'), 'ces chaussons');
+  assert.equal(L.nomCourt('Robe femme rayée'), 'cette robe');
+  assert.equal(L.nomCourt('Lot divers'), 'cet article');
+  const m = L.composerMessage(['Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊'], 'Robe satin noire', () => 0);
+  assert.equal(m, 'Hello ! Cette robe vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊'); // ancien modèle remplacé
+  assert.doesNotMatch(L.composerMessage(null, 'Robe satin noire longue fendue taille M', () => 0), /«|satin/);
 });

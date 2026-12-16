@@ -95,6 +95,7 @@ function telecharger(nom, contenu, type) {
 // ---------- Thèmes ----------
 const THEMES = [
   ['rose', 'Rose', '#ff2d78'],
+  ['rouge', 'Rouge', '#ff3b3b'],
   ['violet', 'Violet', '#a855f7'],
   ['vert', 'Vert', '#3ccf6e'],
   ['bleu', 'Bleu', '#3b9eff'],
@@ -197,8 +198,30 @@ let direct = (() => { try { return JSON.parse(lireLocal(CLE_DIRECT)) || null; } 
 const lireListe = (cle) => { try { return JSON.parse(lireLocal(cle)) || []; } catch { return []; } };
 
 /** Les ventes Vinted reliées sans doute possible passent en « Vendu » toutes seules. */
+/** Retire les doublons d'une même annonce Vinted, en gardant celui que tu as complété. */
+function retirerDoublons() {
+  const paires = V.doublonsAnnonces(donnees.articles);
+  if (!paires.length) return 0;
+  const CHAMPS_VENTE = ['statut', 'prixVente', 'dateVente', 'venteVinted', 'venduA', 'frais'];
+  for (const { garde, doublon } of paires) {
+    // Une vente reliée au doublon passe sur l'article gardé.
+    if (doublon.statut === 'vendu' && garde.statut !== 'vendu') {
+      for (const k of CHAMPS_VENTE) if (doublon[k] !== undefined) garde[k] = doublon[k];
+      if (garde.coutAVenir) { garde.aCommander = true; concretiserCout(garde); }
+    }
+    if (!garde.photoVinted && doublon.photoVinted) garde.photoVinted = doublon.photoVinted;
+    journaliser(`Doublon retiré : « ${doublon.titre} » (annonce déjà complétée)`);
+  }
+  const retires = new Set(paires.map((x) => x.doublon.id));
+  donnees.articles = donnees.articles.filter((a) => !retires.has(a.id));
+  sauver();
+  toast(retires.size > 1 ? `${retires.size} doublons retirés` : 'Un doublon retiré');
+  return retires.size;
+}
+
 function appliquerVentesVinted() {
   if (!direct || !Array.isArray(direct.ventes) || donnees.exemple) return 0;
+  retirerDoublons();
   // Ventes annulées sur Vinted après coup : l'article repart en vente (ou disparaît s'il avait été créé d'office).
   const annulees = new Set(direct.ventes.filter(V.venteAnnulee).map((v) => v.id));
   let defaites = 0;
@@ -268,7 +291,10 @@ function importerAnnonces() {
   let photosMaj = 0;
   for (const a of donnees.articles) {
     const x = a.annonceVinted && parId.get(String(a.annonceVinted));
-    if (x && x.photo && a.photoVinted !== x.photo) { a.photoVinted = x.photo; photosMaj += 1; }
+    // Même image, adresse signée différente : on n'y touche pas (sinon l'article
+    // passerait pour modifié à chaque synchro et écraserait ce que l'autre appareil a complété).
+    const sansSignature = (u) => String(u || '').split('?')[0];
+    if (x && x.photo && sansSignature(a.photoVinted) !== sansSignature(x.photo)) { a.photoVinted = x.photo; photosMaj += 1; }
   }
   for (const x of nouvelles) {
     journaliser(`Annonce Vinted ajoutée : « ${x.titre} » (${euros(x.prix)})`);
@@ -2553,11 +2579,9 @@ async function synchroniser({ manuel = false } = {}) {
     if (rgl && rgl.maj && (!SYNC.radarReglagesDistant || SYNC.radarReglagesDistant.maj !== rgl.maj)) {
       try { await SYNC.ecrireRadarReglages(config.jeton, config.gistId, rgl); } catch { /* au prochain passage */ }
     }
-    if (SYNC.derniereLectureDirect && (!direct || SYNC.derniereLectureDirect.maj !== direct.maj)) {
-      direct = SYNC.derniereLectureDirect;
-      ecrireLocal(CLE_DIRECT, JSON.stringify(direct));
-      if (!appliquerVentesVinted()) rendre();
-    }
+    // Les données Vinted ne s'appliquent qu'APRÈS la fusion avec l'autre appareil :
+    // avant, un appareil en retard créait en double des annonces déjà complétées ailleurs.
+    const nouveauDirect = SYNC.derniereLectureDirect && (!direct || SYNC.derniereLectureDirect.maj !== direct.maj);
     const { donnees: fusion, changeLocal, changeDistant } = fusionner(donnees, distant);
     if (changeLocal) {
       Object.assign(donnees, fusion);
@@ -2570,6 +2594,12 @@ async function synchroniser({ manuel = false } = {}) {
       if (!manuel) toast('Données mises à jour depuis ton autre appareil');
     }
     if (changeDistant) await ecrireGist(config.jeton, config.gistId, versGist(fusion));
+    const doublons = retirerDoublons();
+    if (nouveauDirect) {
+      direct = SYNC.derniereLectureDirect;
+      ecrireLocal(CLE_DIRECT, JSON.stringify(direct));
+      if (!appliquerVentesVinted() && !doublons) rendre();
+    }
     config.derniere = new Date().toISOString();
     ecrireConfigSync(config);
     etatSync.statut = 'ok';
@@ -2866,6 +2896,7 @@ function majCouleurBarre() {
 rendreThemes();
 majCouleurBarre();
 synchroniser();
+if (!donnees.exemple) retirerDoublons();
 rendre();
 planifierNotifs(); // le planning suit aussi le temps qui passe (annonces qui vieillissent…)
 let largeur = window.innerWidth;
