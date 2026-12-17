@@ -210,3 +210,13 @@ test('messages types : la liste jamais retouchée suit les nouveaux messages', (
   assert.deepEqual(L.modelesEffectifs(['Mon message à moi {article}']), ['Mon message à moi {article}']);
   assert.equal(L.composerMessage([L.MESSAGES_DEFAUT[3]], 'Robe satin noire'), 'Bonjour ! Je viens de voir que cette robe vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !');
 });
+
+test('favori sans objet : annonce vendue ou retirée, pas de message', () => {
+  const annonces = [{ id: '1', fermee: false }, { id: '2', fermee: true }];
+  assert.equal(L.favoriSansObjet(annonces, 1), null);
+  assert.equal(L.favoriSansObjet(annonces, '2'), 'annonce vendue ou fermée');
+  assert.equal(L.favoriSansObjet(annonces, '3'), 'annonce retirée');
+  assert.equal(L.favoriSansObjet([], '3'), null); // dressing inconnu : on tente
+  assert.ok(L.echecIntrouvable({ erreur: 'Vinted a répondu 404.' }));
+  assert.ok(!L.echecIntrouvable({ erreur: 'Vinted a répondu 500.' }));
+});

@@ -252,6 +252,23 @@ export function composerMessage(modeles, titre, alea = Math.random) {
   return m.replace(/(^|[.!?]\s+|\n\s*)?\{article\}/g, (_, debut) => (debut !== undefined ? debut + nom[0].toUpperCase() + nom.slice(1) : nom));
 }
 
+/**
+ * Faut-il renoncer au message d'un favori sans rien demander à Vinted ?
+ * Oui si l'annonce est fermée (vendue) ou n'est plus dans le dressing
+ * (supprimée, ou retirée pour un repost) : Vinted répondrait 404.
+ * Dressing inconnu ou tronqué (960 annonces lues) : on ne sait pas, on tente.
+ */
+export function favoriSansObjet(annonces, articleId) {
+  if (!Array.isArray(annonces) || !annonces.length || annonces.length >= 960) return null;
+  const a = annonces.find((x) => x.id === String(articleId));
+  if (!a) return 'annonce retirée';
+  if (a.fermee) return 'annonce vendue ou fermée';
+  return null;
+}
+
+/** Un échec « introuvable » (404, 410) : rien à réparer. */
+export const echecIntrouvable = (e) => /\b(404|410)\b/.test((e && e.erreur) || '');
+
 /** Délais des messages aux favoris, en secondes : 3 à 6 minutes (avant 0.12.7 : 2 à 3). */
 export const DELAI_FAVORIS = { min: 180, max: 360 };
 /** Réglages de favoris enregistrés : l'ancien délai par défaut passe au nouveau. */

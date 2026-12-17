@@ -109,6 +109,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   matière, offre à proposer, réduction sur les lots, tri avant déménagement,
   « vous avez craqué ? », offres raisonnables). La liste type jamais retouchée
   passe d'office à dix ; une liste à toi reste telle quelle.
+- **Favoris sans objet** (0.12.9) : avant d'écrire, le PC regarde ton
+  dressing. Si l'annonce a été vendue ou retirée (repost) depuis le favori, il
+  passe au suivant sans rien demander à Vinted. Les 404 gardés des versions
+  d'avant ne comptent plus comme échecs.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

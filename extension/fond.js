@@ -295,15 +295,18 @@ async function synchroniser() {
     resumeDepose = L.resume({
       ventes, annonces, portefeuille, version: VERSION,
       favoris: {
-        actif: !!f1.actif, pause: !!f1.pause, enAttente: file.length, envoyes, echecs: echecs.length, introuvables, prochainEnvoi: prochainEnvoi || null,
-        dernierEchec: echecs.length ? { erreur: echecs[echecs.length - 1].erreur || null, le: echecs[echecs.length - 1].ajoute || null } : null,
+        actif: !!f1.actif, pause: !!f1.pause, enAttente: file.length, envoyes, prochainEnvoi: prochainEnvoi || null,
+        // Les 404 d'avant la 0.12.6 sont restés dans « echecs » : comptés comme introuvables.
+        echecs: echecs.filter((x) => !L.echecIntrouvable(x)).length,
+        introuvables: introuvables + echecs.filter(L.echecIntrouvable).length,
+        dernierEchec: (() => { const v = echecs.filter((x) => !L.echecIntrouvable(x)); const d = v[v.length - 1]; return d ? { erreur: d.erreur || null, le: d.ajoute || null } : null; })(),
         erreurEnCours: file[0] && file[0].erreur ? file[0].erreur : null,
         ajoutesCetteSynchro: etat.favorisAjoutes || 0,
         notifs: etat.apercuNotifs || [],
         prochains: file.slice(0, 10).map((x) => ({ article: titres[x.article] || 'Article', depuis: x.depuis })),
       },
     });
-    await ecrire({ annonces: annonces.map((a) => ({ id: a.id, titre: a.titre })), derniereSynchro: etat.le, etat: { ...etat, ok: true, ventes: ventes.length, annonces: annonces.length } });
+    await ecrire({ annonces: annonces.map((a) => ({ id: a.id, titre: a.titre, fermee: a.fermee })), derniereSynchro: etat.le, etat: { ...etat, ok: true, ventes: ventes.length, annonces: annonces.length } });
     const gist = (await lire('gistId')).gistId || await gistResold();
     await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_DIRECT]: { content: JSON.stringify(resumeDepose) } } }) });
     await ecrire({ dernierResume: resumeDepose });
@@ -397,6 +400,16 @@ async function envoyerUnFavori() {
 
   const e = file[0];
   const annonce = annonces.find((a) => a.id === String(e.article));
+  const sansObjet = L.favoriSansObjet(annonces, e.article);
+  if (sansObjet) {
+    // Annonce vendue ou retirée depuis le favori : on passe au suivant tout de suite, sans écrire à Vinted.
+    file.shift();
+    traites[e.cle] = { le: new Date().toISOString(), resultat: 'sans-objet', raison: sansObjet };
+    const { introuvables = 0 } = await lire('introuvables');
+    await ecrire({ file, traites, introuvables: introuvables + 1 });
+    if (file.length) chrome.alarms.create('favoris', { when: Date.now() + 5000 });
+    return;
+  }
   const suivant = async () => {
     const d = L.delaiSuivant(favoris.min, favoris.max);
     const quand = new Date(Date.now() + d * 1000).toISOString();
