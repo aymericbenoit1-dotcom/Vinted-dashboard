@@ -202,7 +202,10 @@ test('radar : adresse de recherche apprise du site, bilan de chaque recherche', 
 });
 
 test('messages types : la liste jamais retouchée suit les nouveaux messages', () => {
-  assert.equal(L.MESSAGES_DEFAUT.length, 4);
+  assert.equal(L.MESSAGES_DEFAUT.length, 10);
+  assert.deepEqual(L.modelesEffectifs(L.MESSAGES_DEFAUT.slice(0, 4)), L.MESSAGES_DEFAUT); // liste de la 0.12.3 → les 10
+  assert.ok(L.MESSAGES_DEFAUT.every((m) => m.includes('{article}')));
+  for (const m of L.MESSAGES_DEFAUT) assert.doesNotMatch(L.composerMessage([m], 'Pull femme ample'), /\{|undefined/);
   assert.deepEqual(L.modelesEffectifs(L.MESSAGES_DEFAUT.slice(0, 3)), L.MESSAGES_DEFAUT);
   assert.deepEqual(L.modelesEffectifs(['Mon message à moi {article}']), ['Mon message à moi {article}']);
   assert.equal(L.composerMessage([L.MESSAGES_DEFAUT[3]], 'Robe satin noire'), 'Bonjour ! Je viens de voir que cette robe vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !');

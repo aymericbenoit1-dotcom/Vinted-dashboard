@@ -105,6 +105,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   minutes (au lieu de 2 à 3), sans limite par jour ; rien de minuit à 9 h, la
   file reprend vers 9 h. Radar toutes les 4 h environ, de 9 h à minuit. Un
   délai que tu as réglé toi-même dans l'extension est gardé.
+- **Dix messages types** (0.12.8) : six de plus pour varier (taille et
+  matière, offre à proposer, réduction sur les lots, tri avant déménagement,
+  « vous avez craqué ? », offres raisonnables). La liste type jamais retouchée
+  passe d'office à dix ; une liste à toi reste telle quelle.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

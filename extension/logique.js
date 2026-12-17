@@ -190,6 +190,12 @@ export const MESSAGES_DEFAUT = [
   'Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si ça vous intéresse.',
   'Hello ! {article} vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊',
   'Bonjour ! Je viens de voir que {article} vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !',
+  'Coucou ! Merci d’avoir ajouté {article} à vos favoris 😊 S’il vous faut une info sur la taille ou la matière, demandez-moi !',
+  'Bonjour à vous ! J’ai remarqué votre favori sur {article} 🙂 Si le prix vous fait hésiter, proposez-moi une offre, on devrait pouvoir s’arranger !',
+  'Bonjour, merci pour votre intérêt pour {article} ! N’hésitez pas à jeter un œil à mon dressing : je fais une réduction sur les lots 😉',
+  'Hello 😊 Je fais un peu de tri avant mon déménagement et {article} doit trouver une nouvelle maison ! Je vous fais un prix si vous le souhaitez.',
+  'Bonjour ! Vous avez craqué pour {article} ? 😄 Dites-moi si vous avez la moindre question, je réponds vite !',
+  'Hello ! Merci pour le petit cœur sur {article} ❤️ J’accepte volontiers les offres raisonnables, n’hésitez pas !',
 ];
 // Les premières versions (« Il est toujours disponible » ne va pas à une robe) : remplacées d'office.
 const ANCIENS_MESSAGES = new Map([
@@ -246,7 +252,6 @@ export function composerMessage(modeles, titre, alea = Math.random) {
   return m.replace(/(^|[.!?]\s+|\n\s*)?\{article\}/g, (_, debut) => (debut !== undefined ? debut + nom[0].toUpperCase() + nom.slice(1) : nom));
 }
 
-/** Délai avant le prochain message, en secondes, entre min et max. */
 /** Délais des messages aux favoris, en secondes : 3 à 6 minutes (avant 0.12.7 : 2 à 3). */
 export const DELAI_FAVORIS = { min: 180, max: 360 };
 /** Réglages de favoris enregistrés : l'ancien délai par défaut passe au nouveau. */
@@ -256,6 +261,7 @@ export function reglagesFavoris(f = {}) {
   return r;
 }
 
+/** Délai avant le prochain message, en secondes, entre min et max. */
 export function delaiSuivant(min = 180, max = 360, alea = Math.random) {
   const a = Math.max(30, Math.min(min, max));
   const b = Math.max(a, max);
