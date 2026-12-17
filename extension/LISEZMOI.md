@@ -98,6 +98,9 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 - **Liens du radar** (0.12.5) : l'adresse d'une annonce trouvée par la
   recherche est toujours complète (`https://www.vinted.fr/items/…`) ; avant,
   un chemin seul ouvrait une page 404 sur github.io.
+- **Message de favori introuvable** (0.12.6) : si Vinted répond 404 ou 410
+  (annonce retirée ou vendue, compte supprimé), le message est abandonné tout
+  de suite, sans trois essais, et Resold l'affiche comme une simple note.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

@@ -395,8 +395,16 @@ function carteVinted(r) {
       <div><span class="libelle">À envoyer</span><strong>${aEnvoyer.length}</strong></div>
     </div>
     <div class="vinted-favoris">
-      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs ? ` · ${fav.echecs} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? ' · envoi en cours' : ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`) : ''}</span>
-      ${fav.erreurEnCours || (fav.dernierEchec && fav.dernierEchec.erreur) ? `<span class="alerte-vinted">Dernière erreur d’envoi : ${esc(fav.erreurEnCours || fav.dernierEchec.erreur)}</span>` : ''}
+      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0) > 0 ? ` · ${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0)} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? ' · envoi en cours' : ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`) : ''}</span>
+      ${(() => {
+        // 404 / 410 : l'annonce a été retirée ou vendue, ou le compte supprimé. Rien à réparer.
+        const introuvable = (t) => /\b(404|410)\b/.test(t || '');
+        const err = fav.erreurEnCours || (fav.dernierEchec && fav.dernierEchec.erreur) || '';
+        const n = (fav.introuvables || 0) + (fav.dernierEchec && introuvable(fav.dernierEchec.erreur) && !fav.introuvables ? 1 : 0);
+        const doux = n ? `<span class="radar-diag">${n} message${n > 1 ? 's' : ''} abandonné${n > 1 ? 's' : ''} : annonce retirée ou vendue, ou compte supprimé entre-temps. Rien à faire.</span>` : '';
+        if (!err || introuvable(err)) return doux;
+        return `<span class="alerte-vinted">Dernière erreur d’envoi : ${esc(err)}</span>${doux}`;
+      })()}
       ${Array.isArray(fav.notifs) ? `<details class="diag-favoris"><summary>Ce que le PC voit des notifications</summary>
         <p class="note">${fav.notifs.filter((x) => x.favori).length} favori(s) reconnu(s) parmi les ${fav.notifs.length} dernières notifications${fav.ajoutesCetteSynchro ? ` · ${fav.ajoutesCetteSynchro} ajouté(s) à la file à la dernière synchro` : ''}.</p>
         <ul>${fav.notifs.map((x) => `<li>${x.favori ? '❤' : '·'} type ${esc(String(x.type))} · <code>${esc(x.lien || '(sans lien)')}</code>${x.le ? ` · ${new Date(x.le).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</li>`).join('')}</ul></details>` : ''}

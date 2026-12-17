@@ -290,12 +290,12 @@ async function synchroniser() {
     // Télécommande
     await executerCommandes();
 
-    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {} } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris']);
+    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {}, introuvables = 0 } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris', 'introuvables']);
     const titres = Object.fromEntries(annonces.map((a) => [a.id, a.titre]));
     resumeDepose = L.resume({
       ventes, annonces, portefeuille, version: VERSION,
       favoris: {
-        actif: !!f1.actif, pause: !!f1.pause, enAttente: file.length, envoyes, echecs: echecs.length, prochainEnvoi: prochainEnvoi || null,
+        actif: !!f1.actif, pause: !!f1.pause, enAttente: file.length, envoyes, echecs: echecs.length, introuvables, prochainEnvoi: prochainEnvoi || null,
         dernierEchec: echecs.length ? { erreur: echecs[echecs.length - 1].erreur || null, le: echecs[echecs.length - 1].ajoute || null } : null,
         erreurEnCours: file[0] && file[0].erreur ? file[0].erreur : null,
         ajoutesCetteSynchro: etat.favorisAjoutes || 0,
@@ -413,6 +413,15 @@ async function envoyerUnFavori() {
     if (err.code === 'onglet' || err.code === 'session') {
       // Pas d'onglet ou session expirée : rien n'est perdu, on réessaie dans 5 minutes.
       chrome.alarms.create('favoris', { when: Date.now() + 5 * 60000 });
+      return;
+    }
+    if (err.statut === 404 || err.statut === 410) {
+      // Annonce retirée ou vendue, ou compte supprimé entre-temps : inutile d'insister.
+      file.shift();
+      traites[e.cle] = { le: new Date().toISOString(), resultat: 'introuvable' };
+      const { introuvables = 0 } = await lire('introuvables');
+      await ecrire({ file, traites, introuvables: introuvables + 1 });
+      await suivant();
       return;
     }
     e.essais = (e.essais || 0) + 1;
