@@ -39,6 +39,8 @@ test('messages et délais', () => {
   assert.match(L.composerMessage([], ''), /cet article/i);
   for (let i = 0; i < 50; i++) { const d = L.delaiSuivant(120, 180); assert.ok(d >= 120 && d <= 180); }
   assert.equal(L.delaiSuivant(10, 20, () => 0), 30); // jamais sous 30 s
+  assert.deepEqual(L.reglagesFavoris({ min: 120, max: 180, actif: true }), { min: 180, max: 360, actif: true }); // ancien défaut
+  assert.deepEqual(L.reglagesFavoris({ min: 60, max: 90 }), { min: 60, max: 90 }); // choix personnel gardé
 });
 
 test('Resold : relier les ventes Vinted aux articles', async () => {

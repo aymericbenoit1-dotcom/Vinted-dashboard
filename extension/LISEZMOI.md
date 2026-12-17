@@ -27,7 +27,7 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 - **Messages aux favoris** (coupés par défaut, à activer dans l'extension ou
   depuis Resold) : chaque notification « favori » (lien `/inbox/want_it`) entre
   dans une file gardée sur le PC, du plus ancien au plus récent ; un message
-  part toutes les 2 à 3 minutes (création de la conversation
+  part toutes les 3 à 6 minutes, de 9 h à minuit (création de la conversation
   `messaging/main/inquiries`, puis `…/replies`). Un seul message par personne
   et par article, pas de limite par jour. Après une veille, les notifications
   sont relues jusqu'à la dernière déjà vue : rien n'est sauté. Pas d'onglet ou
@@ -65,7 +65,7 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   compte), comme « /inbox/want_it?receiver_id=… ». Jamais de message à toi-même.
 - **Radar** (0.11) : si Resold l'a activé (onglet Radar), le PC fait tes
   recherches (10 au plus, réglées dans Resold, fichier
-  `resold-radar-reglages.json`) toutes les 2 h environ, de 8 h à 23 h : 1re
+  `resold-radar-reglages.json`) toutes les 4 h environ, de 9 h à minuit : 1re
   page, tri par pertinence, une recherche toutes les 4 à 9 s. Il suit les
   annonces de moins de 3 jours des autres vendeurs (favoris à chaque relevé),
   relit la fiche des 10 plus prometteuses pour voir la montée des favoris et
@@ -101,6 +101,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 - **Message de favori introuvable** (0.12.6) : si Vinted répond 404 ou 410
   (annonce retirée ou vendue, compte supprimé), le message est abandonné tout
   de suite, sans trois essais, et Resold l'affiche comme une simple note.
+- **Rythme plus humain** (0.12.7) : messages aux favoris toutes les 3 à 6
+  minutes (au lieu de 2 à 3), sans limite par jour ; rien de minuit à 9 h, la
+  file reprend vers 9 h. Radar toutes les 4 h environ, de 9 h à minuit. Un
+  délai que tu as réglé toi-même dans l'extension est gardé.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

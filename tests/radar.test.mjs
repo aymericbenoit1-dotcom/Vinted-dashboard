@@ -20,6 +20,10 @@ test('radar : extension, suivi des annonces de moins de 3 jours', async () => {
   assert.equal(radar.suivis['2'].fin.quoi, 'vendue');
   assert.equal(L.radarPermis({}, new Date(2026, 11, 16, 2)), false); // pas la nuit
   assert.equal(L.radarPermis({}, new Date(2026, 11, 16, 14)), true);
+  assert.equal(L.radarPermis({}, new Date(2026, 11, 16, 8, 30)), false); // nuit jusqu'à 9 h
+  assert.equal(L.radarPermis({}, new Date(2026, 11, 16, 23, 30)), true);
+  const f = L.finDeNuit(new Date(2026, 11, 16, 3), () => 0.5);
+  assert.equal(f.getHours(), 9); assert.equal(f.getMinutes(), 10);
   assert.equal(L.radarPermis({ pause: { jusqua: '2999-01-01' } }, new Date(2026, 11, 16, 14)), false);
   // Côté Resold : le classement
   const a = R.analyser({ suivis: Object.values(radar.suivis), recherches: [{ id: 'r1', texte: 'robe satin' }], passes: radar.passes }, t1);

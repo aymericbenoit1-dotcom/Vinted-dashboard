@@ -3,7 +3,7 @@
 //   Vinted est ouvert : ventes, dressing, porte-monnaie, notifications ; résumé
 //   déposé dans le Gist de Resold (fichier vinted-direct.json).
 // - Favoris : chaque nouveau favori entre dans une file gardée sur le PC ; un
-//   message part toutes les 2 à 3 minutes, du plus ancien au plus récent ;
+//   message part toutes les 3 à 6 minutes, de 9 h à minuit, du plus ancien au plus récent ;
 //   rien n'est sauté (veille, Chrome fermé : la file reprend où elle en était).
 // - Télécommande : lit resold-commandes.json (déposé par Resold) et l'exécute.
 // Rien ne part ailleurs que vers Vinted (ta session) et api.github.com.
@@ -27,7 +27,7 @@ async function signeDeVie(etat, message = '') {
 }
 const VERSION = chrome.runtime.getManifest().version;
 const MAX_NOTES = 300;
-const FAVORIS_DEFAUT = { actif: false, pause: false, modeles: L.MESSAGES_DEFAUT, min: 120, max: 180, ignorerJours: 7 };
+const FAVORIS_DEFAUT = { actif: false, pause: false, modeles: L.MESSAGES_DEFAUT, ...L.DELAI_FAVORIS, ignorerJours: 7 };
 
 let fileNotes = Promise.resolve();
 let verrou = Promise.resolve();
@@ -79,7 +79,7 @@ chrome.runtime.onMessage.addListener((msg, _exp, repondre) => {
   if (msg.type === 'reglages-favoris') {
     enSerie(async () => {
       const { favoris = {} } = await lire('favoris');
-      const nouveau = { ...FAVORIS_DEFAUT, ...favoris, ...msg.valeurs };
+      const nouveau = { ...FAVORIS_DEFAUT, ...L.reglagesFavoris(favoris), ...msg.valeurs };
       await ecrire({ favoris: nouveau });
       if (nouveau.actif && !nouveau.pause) await planifierFavori(5);
     }).then(() => repondre({ ok: true }));
@@ -201,7 +201,7 @@ async function synchroniser() {
   let resumeDepose = null;
   try {
     const { moi, paramVentes = {}, notifsVues = [], favoris: f0 = {}, file = [], traites = {}, premierPassageFait } = await lire(['moi', 'paramVentes', 'notifsVues', 'favoris', 'file', 'traites', 'premierPassageFait']);
-    const favoris = { ...FAVORIS_DEFAUT, ...f0 };
+    const favoris = { ...FAVORIS_DEFAUT, ...L.reglagesFavoris(f0) };
 
     // Ventes
     const type = paramVentes.type || 'sold';
@@ -360,7 +360,7 @@ async function executerCommandes() {
   try { commandes = JSON.parse(f.content || '[]'); } catch { return; }
   const { commandesFaites = [], favoris: f0 = {} } = await lire(['commandesFaites', 'favoris']);
   const faites = new Set(commandesFaites);
-  const favoris = { ...FAVORIS_DEFAUT, ...f0 };
+  const favoris = { ...FAVORIS_DEFAUT, ...L.reglagesFavoris(f0) };
   for (const c of commandes) {
     if (!c || !c.id || faites.has(c.id)) continue;
     if (c.action === 'pause-favoris') favoris.pause = true;
@@ -383,8 +383,15 @@ async function planifierFavori(dansSecondes) {
 
 async function envoyerUnFavori() {
   const { favoris: f0 = {}, file = [], traites = {}, echecs = [], envoyes = 0, annonces = [] } = await lire(['favoris', 'file', 'traites', 'echecs', 'envoyes', 'annonces']);
-  const favoris = { ...FAVORIS_DEFAUT, ...f0 };
+  const favoris = { ...FAVORIS_DEFAUT, ...L.reglagesFavoris(f0) };
   if (!favoris.actif || favoris.pause || !file.length) return;
+  if (L.estNuit()) {
+    // Pas de message entre minuit et 9 h : la file reprend au matin.
+    const quand = L.finDeNuit();
+    await ecrire({ prochainEnvoi: quand.toISOString() });
+    chrome.alarms.create('favoris', { when: quand.getTime() });
+    return;
+  }
   const { prochainEnvoi } = await lire('prochainEnvoi');
   if (prochainEnvoi && Date.parse(prochainEnvoi) > Date.now() + 1000) { chrome.alarms.create('favoris', { when: Date.parse(prochainEnvoi) }); return; }
 
@@ -435,9 +442,9 @@ async function envoyerUnFavori() {
 // ---------- Radar : ce qui part vite sur Vinted ----------
 // À petite dose, pour ressembler à quelqu'un qui cherche : tes recherches
 // seulement (10 au plus), 1re page, une toutes les 4 à 9 secondes, un passage
-// toutes les 2 h environ, jamais la nuit. Au moindre refus de Vinted : arrêt
+// toutes les 4 h environ, jamais la nuit (minuit-9 h). Au moindre refus de Vinted : arrêt
 // 24 h, et Resold le dit.
-const RADAR_INTERVALLE_MIN = 120;
+const RADAR_INTERVALLE_MIN = 240;
 const RADAR_REVUES = 10; // fiches relues par passage
 const FICHES = [(id) => `https://www.vinted.fr/api/v2/items/${id}/details`, (id) => `https://www.vinted.fr/api/v2/items/${id}`];
 
@@ -469,7 +476,12 @@ async function passageRadarSur(force) {
   const radar = r0 || { suivis: {}, passes: {} };
   const maintenant = () => new Date().toISOString();
   const suivant = () => planifierRadar(RADAR_INTERVALLE_MIN - 15 + Math.random() * 30);
-  if (!force && !L.radarPermis(radar)) { await suivant(); return; }
+  if (!force && !L.radarPermis(radar)) {
+    // La nuit, on attend 9 h plutôt qu'un passage de plus tard.
+    if (L.estNuit() && !(radar.pause && Date.parse(radar.pause.jusqua) > Date.now())) planifierRadar((L.finDeNuit().getTime() - Date.now()) / 60000);
+    else await suivant();
+    return;
+  }
   delete radar.pause;
   delete radar.erreur;
   const refus = async (statut, quoi) => {

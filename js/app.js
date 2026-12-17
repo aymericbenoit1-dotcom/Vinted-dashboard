@@ -491,7 +491,7 @@ function rendreRadar() {
   let corps = '';
   if (etat.ongletRadar === 'chauds') {
     corps = a.chauds.length ? `<div class="radar-liste">${a.chauds.map((s) => carteRadarAnnonce(s, reglage.recherches, false)).join('')}</div>`
-      : `<p class="vide">${reglage.actif ? 'Rien encore : le PC remplit la liste à chaque passage (toutes les 2 h environ, de 8 h à 23 h).' : 'Active le radar pour que ton PC surveille tes recherches.'}</p>`;
+      : `<p class="vide">${reglage.actif ? 'Rien encore : le PC remplit la liste à chaque passage (toutes les 4 h environ, de 9 h à minuit).' : 'Active le radar pour que ton PC surveille tes recherches.'}</p>`;
   } else if (etat.ongletRadar === 'partis') {
     corps = a.partis.length ? `<div class="radar-liste">${a.partis.map((s) => carteRadarAnnonce(s, reglage.recherches, true)).join('')}</div>`
       : `<p class="vide">Aucune annonce partie vite pour l’instant. ${d && d.fiches === 'indisponibles' ? 'Le PC n’arrive pas à relire les fiches : il ne voit donc pas les annonces partir.' : 'Il faut quelques passages pour en voir partir.'}</p>`;
@@ -508,7 +508,7 @@ function rendreRadar() {
   $('#vue-radar').innerHTML = `
     <div class="carte radar-tete">
       <div class="carte-tete"><h2>Radar Vinted</h2><span class="note">${esc(etatTexte)}</span></div>
-      <p class="radar-explique">Ton PC cherche tes mots sur Vinted toutes les 2 h environ (de 8 h à 23 h) et suit les annonces de moins de 3 jours : celles qui prennent le plus de favoris, et celles qui partent vite. À toi de trouver la pareille sur Shein.</p>
+      <p class="radar-explique">Ton PC cherche tes mots sur Vinted toutes les 4 h environ (de 9 h à minuit) et suit les annonces de moins de 3 jours : celles qui prennent le plus de favoris, et celles qui partent vite. À toi de trouver la pareille sur Shein.</p>
       ${!extensionOk && reglage.actif ? `<p class="alerte-vinted">Il faut l’extension 0.11 sur le PC (tu as ${esc(ext || 'une version plus ancienne')}).</p>` : ''}
       ${d && d.pause && Date.parse(d.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">${esc(d.pause.raison)} Reprise vers ${new Date(d.pause.jusqua).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
       ${d && d.erreur ? `<p class="alerte-vinted">Dernier passage raté ${depuis(d.erreur.le)} : ${esc(d.erreur.message)} Le PC réessaie dans 30 min.</p>` : ''}

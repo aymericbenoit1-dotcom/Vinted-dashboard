@@ -103,7 +103,7 @@ au-dessus du tableau de bord.
 ## Radar (onglet Radar)
 
 Pour trouver quoi vendre : tes recherches (5 au départ, 10 au plus) sont
-faites par ton PC sur Vinted toutes les 2 h environ (extension 0.11). Resold
+faites par ton PC sur Vinted toutes les 4 h environ, de 9 h à minuit (extension 0.12.7). Resold
 classe les annonces de moins de 3 jours des autres vendeurs (`js/radar.js`) :
 **En demande** (favoris par jour depuis la mise en ligne, montée depuis le
 dernier relevé), **Partis vite** (vendues ou disparues en moins de 3 jours avec
@@ -183,7 +183,7 @@ et il suit Vinted s'il change. « Tous Shein » et
 « Tous à moi » trient d'un coup le premier import. Tant qu'une
 vente est à compléter, le bénéfice est marqué provisoire et une notification le
 rappelle (soir de la vente, puis 3 jours après). Version 0.3 : synchro des ventes, du dressing, du porte-monnaie et des
-notifications ; messages aux favoris en file (2 à 3 minutes d'écart, sans
+notifications ; messages aux favoris en file (3 à 6 minutes d'écart, rien de minuit à 9 h, sans
 plafond par jour, rien de sauté) ; télécommande. Côté Resold (`js/vinted.js`) :
 carte « Vinted en direct » (porte-monnaie, ventes en cours, favoris avec
 Pause/Reprendre), chaque vente Vinted entre toute seule dans Resold : reliée à l'article

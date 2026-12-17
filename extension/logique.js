@@ -247,7 +247,16 @@ export function composerMessage(modeles, titre, alea = Math.random) {
 }
 
 /** Délai avant le prochain message, en secondes, entre min et max. */
-export function delaiSuivant(min = 120, max = 180, alea = Math.random) {
+/** Délais des messages aux favoris, en secondes : 3 à 6 minutes (avant 0.12.7 : 2 à 3). */
+export const DELAI_FAVORIS = { min: 180, max: 360 };
+/** Réglages de favoris enregistrés : l'ancien délai par défaut passe au nouveau. */
+export function reglagesFavoris(f = {}) {
+  const r = { ...f };
+  if ((r.min === undefined || r.min === 120) && (r.max === undefined || r.max === 180)) Object.assign(r, DELAI_FAVORIS);
+  return r;
+}
+
+export function delaiSuivant(min = 180, max = 360, alea = Math.random) {
   const a = Math.max(30, Math.min(min, max));
   const b = Math.max(a, max);
   return Math.round(a + alea() * (b - a));
@@ -384,8 +393,18 @@ export function nettoyerRadar(radar, maintenant) {
 /** Peut-on passer maintenant ? Pas la nuit (23 h – 8 h), pas pendant une pause. */
 export function radarPermis(radar, date = new Date()) {
   if (radar.pause && Date.parse(radar.pause.jusqua) > date.getTime()) return false;
-  const h = date.getHours();
-  return h >= 8 && h < 23;
+  return !estNuit(date);
+}
+
+/** La nuit, de minuit à 9 h : ni message aux favoris, ni recherche du radar. */
+export const NUIT_FIN = 9;
+export const estNuit = (date = new Date()) => date.getHours() < NUIT_FIN;
+
+/** Le prochain réveil après la nuit : 9 h, plus 0 à 20 minutes au hasard. */
+export function finDeNuit(date = new Date(), alea = Math.random) {
+  const d = new Date(date);
+  d.setHours(NUIT_FIN, 0, 0, 0);
+  return new Date(d.getTime() + Math.round(alea() * 20 * 60) * 1000);
 }
 
 /** Adresse d'une recherche (tri par pertinence, 1re page seulement). */

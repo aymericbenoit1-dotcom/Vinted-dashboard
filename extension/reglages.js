@@ -1,4 +1,4 @@
-import { MESSAGES_DEFAUT, modelesEffectifs } from './logique.js';
+import { MESSAGES_DEFAUT, modelesEffectifs, DELAI_FAVORIS, reglagesFavoris } from './logique.js';
 const $ = (s) => document.querySelector(s);
 const heure = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -16,7 +16,7 @@ async function afficher() {
     : e.ok ? `<p class="ok">✓ Synchro à ${heure(e.le)} · ${e.ventes} ventes · ${e.annonces} annonces${e.favorisAjoutes ? ` · ${e.favorisAjoutes} nouveaux favoris` : ''}</p>`
     : `<p class="ko">✗ ${e.erreur || 'Erreur'} (${heure(e.le)})</p>`;
   $('#moi').innerHTML = s.moi ? '<small>Ton dressing est repéré.</small>' : '<small>Ouvre une fois ton profil Vinted (ton dressing) pour que tes annonces soient lues.</small>';
-  const f = { actif: false, pause: false, modeles: MESSAGES_DEFAUT, min: 120, max: 180, ignorerJours: 7, ...(s.favoris || {}) };
+  const f = { actif: false, pause: false, modeles: MESSAGES_DEFAUT, ...DELAI_FAVORIS, ignorerJours: 7, ...reglagesFavoris(s.favoris || {}) };
   $('#fav-actif').checked = !!f.actif;
   $('#fav-pause').checked = !!f.pause;
   if (document.activeElement !== $('#fav-modeles')) $('#fav-modeles').value = modelesEffectifs(f.modeles).join('\n');
@@ -35,7 +35,7 @@ const enregistrerFavoris = async (extra = {}) => {
   await chrome.runtime.sendMessage({ type: 'reglages-favoris', valeurs: {
     actif: $('#fav-actif').checked, pause: $('#fav-pause').checked,
     modeles: $('#fav-modeles').value.split('\n').map((l) => l.trim()).filter(Boolean),
-    min: Number($('#fav-min').value) || 120, max: Number($('#fav-max').value) || 180, ignorerJours: Number($('#fav-jours').value) || 0, ...extra,
+    min: Number($('#fav-min').value) || DELAI_FAVORIS.min, max: Number($('#fav-max').value) || DELAI_FAVORIS.max, ignorerJours: Number($('#fav-jours').value) || 0, ...extra,
   } });
   afficher();
 };
