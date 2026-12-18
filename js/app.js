@@ -1181,12 +1181,15 @@ function rendreTableau() {
     '<div class="kpi-sous discret pied">Après tous les frais · période sélectionnée · <button type="button" class="bouton-texte petit" id="detail-benefice">Voir le détail</button></div>',
   ].join('');
 
+  const ecranBenef = etat.beneficePleinEcran ? ecranBenefice(r, periode, k) : '';
+
   // Stock : segments par ancienneté, du plus récent (accent plein) au plus ancien (accent pâle).
   const opacites = [100, 70, 45, 25];
   const couleurSeg = (i) => `color-mix(in srgb, var(--accent) ${opacites[i]}%, var(--surface-2))`;
   const totalSeg = s.tranches.reduce((t, x) => t + x.nb, 0) || 1;
 
   vue.innerHTML = `
+    ${ecranBenef}
     ${carteObjectif(r)}
     ${carteVinted(r)}
     <div class="barre-filtres">
@@ -1205,10 +1208,9 @@ function rendreTableau() {
 
     <div class="kpis">
       ${kpi({
-        cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: `pleine kpi-benefice${etat.beneficePleinEcran ? ' plein-ecran' : ''}`,
-        avant: etat.beneficePleinEcran ? `<div class="benefice-periode">${periode.debut ? (periode.debut === periode.fin ? dateFr(periode.debut) : `${dateFr(periode.debut)} → ${dateFr(periode.fin)}`) : 'Toutes les données'}</div>` : '',
+        cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: 'pleine',
         valeur: euros(k.beneficeNet), anim: { v: k.beneficeNet, f: 'euro' }, negatif: k.beneficeNet < 0, extra: lignesBenef,
-        outils: `<button type="button" class="oeil" id="masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button><button type="button" class="icone-seule bouton-plein-ecran" id="plein-ecran-benefice" aria-label="${etat.beneficePleinEcran ? 'Quitter le plein écran' : 'Afficher en plein écran'}" title="${etat.beneficePleinEcran ? 'Quitter le plein écran' : 'Plein écran'}">${icone(etat.beneficePleinEcran ? 'reduire' : 'agrandir')}</button>`,
+        outils: `<button type="button" class="oeil" id="masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button><button type="button" class="icone-seule bouton-plein-ecran" id="plein-ecran-benefice" aria-label="Afficher en plein écran" title="Plein écran">${icone('agrandir')}</button>`,
       })}
     </div>
 
@@ -1277,10 +1279,8 @@ function rendreTableau() {
     </div>`;
 
   dessinerChiffres(vueChiffres, serie, r);
-  $('#plein-ecran-benefice').addEventListener('click', () => {
-    etat.beneficePleinEcran = !etat.beneficePleinEcran;
-    rendre();
-  });
+  $('#plein-ecran-benefice').addEventListener('click', () => { etat.beneficePleinEcran = true; etat.ebAnimer = true; rendre(); });
+  if (etat.beneficePleinEcran) brancherEcranBenefice(vue);
   $('#plein-ecran-chiffres').addEventListener('click', () => {
     etat.chiffresPleinEcran = !etat.chiffresPleinEcran;
     rendre();
@@ -1310,6 +1310,130 @@ function rendreTableau() {
 }
 
 const JOURS_COURTS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
+
+// ---------- Bénéfice net en plein écran ----------
+const MOIS_COURTS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const dateCourte = (iso) => `${Number(iso.slice(8, 10))} ${MOIS_COURTS_FR[Number(iso.slice(5, 7)) - 1]}`;
+
+/** Le repère de la période : objectif du plan (par jour), ou objectif du mois réglé. */
+function repereBenefice(r, periode) {
+  const plan = planActuel();
+  const parJour = plan && plan.objectifJour > 0 ? plan.objectifJour : null;
+  if (etat.periode === 'mois') {
+    const o = C.objectifDe(donnees.reglages, r.slice(0, 7));
+    if (o && o.montant > 0 && o.type !== 'ca') return { cible: o.montant, libelle: `objectif de ${MOIS_NOMS[Number(r.slice(5, 7)) - 1]}` };
+  }
+  if (!parJour || !periode.debut) return null;
+  const n = C.joursEntre(periode.debut, periode.fin) + 1;
+  if (n > 31) return null;
+  return { cible: parJour * n, libelle: n === 1 ? 'objectif du jour' : `objectif sur ${n} jours` };
+}
+
+/** La même durée juste avant, pour comparer (le mois en cours : même tranche du mois d'avant). */
+function periodePrecedente(r, periode) {
+  if (!periode.debut) return null;
+  const fin = periode.fin > r ? r : periode.fin;
+  const n = C.joursEntre(periode.debut, fin) + 1;
+  if (etat.periode === 'mois') {
+    const [a, m] = r.split('-').map(Number);
+    const debut = m === 1 ? `${a - 1}-12-01` : `${a}-${String(m - 1).padStart(2, '0')}-01`;
+    const finP = C.ajouterJoursIso(debut, n - 1);
+    return { debut, fin: finP, libelle: `1–${Number(finP.slice(8, 10))} ${MOIS_COURTS_FR[Number(debut.slice(5, 7)) - 1]}` };
+  }
+  const libelles = { aujourdhui: 'hier', hier: 'avant-hier' };
+  return { debut: C.ajouterJoursIso(periode.debut, -n), fin: C.ajouterJoursIso(periode.debut, -1), libelle: libelles[etat.periode] || `${n} j d’avant` };
+}
+
+function ecranBenefice(r, periode, k) {
+  const benef = k.beneficeNet;
+  const repere = repereBenefice(r, periode);
+  // Pas de comparaison avec une période d'avant le début de l'activité.
+  const debutActivite = C.moisDebutActivite(donnees.articles, donnees.depenses);
+  const p0 = periodePrecedente(r, periode);
+  const prec = p0 && debutActivite && p0.fin.slice(0, 7) >= debutActivite ? p0 : null;
+  const avant = prec ? C.bilanPeriode(donnees.articles, donnees.depenses, prec.debut, prec.fin).beneficeNet : null;
+  const delta = avant === null ? null : benef - avant;
+
+  // Anneau : part de l'objectif, à défaut la marge.
+  const ratio = repere ? benef / repere.cible : k.tauxBeneficeNet;
+  const rempli = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  const R = 118;
+  const tour = 2 * Math.PI * R;
+  const legende = repere
+    ? (benef >= repere.cible
+      ? `<strong>${pct(ratio)}</strong> de l’${repere.libelle} · atteint 🎉`
+      : `<strong>${pct(ratio)}</strong> de l’${repere.libelle} · encore ${euros(repere.cible - benef)}`)
+    : `marge <strong>${pct(k.tauxBeneficeNet)}</strong> du chiffre d’affaires`;
+
+  // Barres : bénéfice jour par jour, la période (au moins 14 jours, au plus 31).
+  const finBarres = periode.fin > r ? r : periode.fin;
+  const nPeriode = periode.debut ? C.joursEntre(periode.debut, finBarres) + 1 : 31;
+  const nBarres = Math.max(14, Math.min(31, nPeriode));
+  const jours = C.serieJours(donnees.articles, donnees.depenses, finBarres === '9999-12-31' ? r : finBarres, nBarres);
+  const max = Math.max(1, ...jours.map((j) => Math.abs(j.beneficeNet)));
+  const barres = jours.map((j, i) => {
+    const h = Math.max(j.beneficeNet ? 6 : 2, (Math.abs(j.beneficeNet) / max) * 100);
+    const dans = !periode.debut || (j.cle >= periode.debut && j.cle <= periode.fin);
+    return `<span class="eb-barre${dans ? ' dans' : ''}${j.beneficeNet < 0 ? ' negatif' : ''}${j.cle === r ? ' auj' : ''}" style="--h:${h.toFixed(1)}%;--i:${i}" title="${dateCourte(j.cle)} · ${euros(j.beneficeNet)}"></span>`;
+  }).join('');
+  const meilleur = jours.reduce((b, j) => (j.beneficeNet > b.beneficeNet ? j : b), jours[0]);
+
+  const texteperiode = periode.debut ? (periode.debut === periode.fin ? dateCourte(periode.debut) : `${dateCourte(periode.debut)} → ${dateCourte(finBarres)}`) : 'Depuis le début';
+  const tuile = (lib, val, sous = '') => `<div class="eb-tuile"><span>${lib}</span><strong>${val}</strong>${sous ? `<small>${sous}</small>` : ''}</div>`;
+
+  return `<div class="ecran-benef${etat.ebAnimer ? ' anime' : ''}" role="dialog" aria-modal="true" aria-label="Bénéfice net en plein écran">
+    <div class="eb-fond" aria-hidden="true"><i></i><i></i></div>
+    <header class="eb-tete">
+      <div class="eb-titre"><span class="eb-sur">Bénéfice net</span><span class="eb-periode">${esc(texteperiode)}</span></div>
+      <div class="eb-outils">
+        <button type="button" class="eb-rond" id="eb-masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button>
+        <button type="button" class="eb-rond" id="eb-fermer" aria-label="Fermer le plein écran" title="Fermer">${icone('reduire')}</button>
+      </div>
+    </header>
+    <div class="pilules eb-pilules" role="group" aria-label="Période">
+      ${PERIODES.filter(([v]) => v !== 'perso').map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-eb-periode="${v}">${l}</button>`).join('')}
+    </div>
+    <div class="eb-coeur">
+      <svg class="eb-anneau" viewBox="0 0 280 280" aria-hidden="true">
+        <defs><linearGradient id="eb-degrade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="color-mix(in srgb, var(--accent) 45%, var(--texte))"/></linearGradient></defs>
+        <circle class="eb-piste" cx="140" cy="140" r="${R}"/>
+        <circle class="eb-arc" cx="140" cy="140" r="${R}" stroke-dasharray="${tour.toFixed(1)}" style="--plein:${(tour * (1 - rempli)).toFixed(1)};--tour:${tour.toFixed(1)}"/>
+      </svg>
+      <div class="eb-centre">
+        <div class="eb-valeur${benef < 0 ? ' negatif' : ''}" data-anim="${benef}" data-format="euro">${euros(benef)}</div>
+        ${delta === null ? '' : `<div class="eb-delta ${delta > 0 ? 'hausse' : delta < 0 ? 'baisse' : ''}">${delta > 0 ? '▲' : delta < 0 ? '▼' : '='} ${delta > 0 ? '+' : ''}${euros(delta)}<span> vs ${prec.libelle}</span></div>`}
+      </div>
+    </div>
+    <p class="eb-legende">${legende}</p>
+    <div class="eb-tuiles">
+      ${tuile('Chiffre d’affaires', euros(k.ca))}
+      ${tuile('Ventes', String(k.nbVentes), k.nbVentes ? `${euros(k.ca / k.nbVentes)} en moyenne` : '')}
+      ${tuile('Marge', pct(k.tauxBeneficeNet), k.coefficient !== null ? `×${fmtCoef.format(k.coefficient)} le prix d’achat` : '')}
+    </div>
+    <div class="eb-courbe">
+      <div class="eb-courbe-tete"><span>Bénéfice par jour</span><span>${meilleur && meilleur.beneficeNet > 0 ? `record ${euros(meilleur.beneficeNet)} le ${dateCourte(meilleur.cle)}` : `${nBarres} derniers jours`}</span></div>
+      <div class="eb-barres" style="--n:${nBarres}">${barres}</div>
+      <div class="eb-courbe-pied"><span>${dateCourte(jours[0].cle)}</span><span>${dateCourte(jours[jours.length - 1].cle)}</span></div>
+    </div>
+  </div>`;
+}
+
+function brancherEcranBenefice(vue) {
+  const ecran = vue.querySelector('.ecran-benef');
+  if (!ecran) return;
+  ecran.querySelector('#eb-fermer').addEventListener('click', () => { etat.beneficePleinEcran = false; rendre(); });
+  ecran.querySelector('#eb-masquer').addEventListener('click', () => {
+    etat.masque = !etat.masque;
+    try { localStorage.setItem('vinted-dashboard:masque', etat.masque ? '1' : ''); } catch { /* sans gravité */ }
+    rendre();
+  });
+  ecran.querySelectorAll('[data-eb-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.ebPeriode; etat.ebAnimer = true; rendre(); }));
+  const active = ecran.querySelector('.eb-pilules .active');
+  if (active) active.scrollIntoView({ inline: 'center', block: 'nearest' });
+  // Les animations se jouent à l'ouverture et au changement de période, pas à chaque synchro.
+  if (etat.ebAnimer) compterValeurs(ecran);
+  etat.ebAnimer = false;
+}
 const formatAxe = (v, court) => (etat.masque ? '•••' : court ? eurosRond(v) : euros(v));
 const SERIES_CHIFFRES = [{ nom: 'CA', classe: 'serie-1' }, { nom: 'Bénéfice net', classe: 'serie-2' }];
 const detailBilan = (titre, x) => `<strong>${titre}</strong><br><i class="pastille serie-1"></i>CA ${euros(x.ca)}<br><i class="pastille serie-2"></i>Bénéfice net ${euros(x.beneficeNet)}<br>${x.nbVentes} vente${x.nbVentes > 1 ? 's' : ''}`;
