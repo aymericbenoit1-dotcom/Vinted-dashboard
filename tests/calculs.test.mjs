@@ -248,6 +248,10 @@ test('objectifs mois par mois : migration, reprise, historique, synchro', () => 
   ];
   const h = C.historiqueObjectifs(arts, [], reglages, '2026', '2026-11-20');
   assert.deepEqual(h.map((x) => [x.mois, x.valeur, x.atteint, x.enCours]), [['2026-10', 25, true, false], ['2026-11', 10, false, true]]);
+  // Un objectif posé avant de commencer ne compte pas.
+  const h2 = C.historiqueObjectifs([{ id: '3', statut: 'en_vente', dateAchat: '2026-12-02' }], [], reglages, '2026', '2026-12-18');
+  assert.deepEqual(h2.map((x) => x.mois), []);
+  assert.equal(C.moisDebutActivite(arts, [{ date: '2026-09-30', montant: 1 }]), '2026-09');
   const a = { articles: [], achats: [], depenses: [], reglages: { categories: [], objectifs: { '2026-11': { montant: 30, maj: '1' } } } };
   const b = { articles: [], achats: [], depenses: [], reglages: { categories: [], objectifs: { '2026-11': { montant: 50, maj: '2' }, '2026-10': { montant: 20, maj: '1' } } } };
   const r = fusionner(a, b);

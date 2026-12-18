@@ -1354,7 +1354,9 @@ const capitaliserMois = (m) => m.charAt(0).toUpperCase() + m.slice(1);
 function detailParMois(b, t) {
   const r = ref();
   const objectifs = new Map(C.historiqueObjectifs(donnees.articles, donnees.depenses, donnees.reglages, b.annee, r).map((x) => [x.mois, x]));
-  const mois = b.serie.filter((m) => `${m.mois}-01` <= r);
+  // Rien avant le premier mois d'activité : un mois où l'on n'avait pas commencé n'est pas « manqué ».
+  const debut = C.moisDebutActivite(donnees.articles, donnees.depenses);
+  const mois = b.serie.filter((m) => `${m.mois}-01` <= r && (!debut || m.mois >= debut));
   const termines = [...objectifs.values()].filter((x) => !x.enCours);
   const atteints = termines.filter((x) => x.atteint).length;
   const pl = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;

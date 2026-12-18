@@ -486,9 +486,22 @@ export function objectifPrecedent(reglages, mois) {
 }
 
 /** Les objectifs d'une année, mois par mois : fixé, réalisé, atteint ou non. */
+/**
+ * Le mois où l'activité commence : la première date connue (achat, mise en
+ * ligne, vente, frais). Les mois d'avant ne comptent pas, objectif ou non.
+ */
+export function moisDebutActivite(articles, depenses) {
+  const dates = [
+    ...(articles || []).flatMap((a) => [a.dateAchat, a.dateMiseEnLigne, a.dateVente]),
+    ...(depenses || []).map((d) => d.date),
+  ].filter((d) => typeof d === 'string' && /^\d{4}-\d{2}/.test(d)).sort();
+  return dates.length ? dates[0].slice(0, 7) : null;
+}
+
 export function historiqueObjectifs(articles, depenses, reglages, annee, ref) {
+  const debut = moisDebutActivite(articles, depenses);
   return moisEntre(`${annee}-01-01`, `${annee}-12-31`)
-    .filter((mois) => objectifDe(reglages, mois) && `${mois}-01` <= ref)
+    .filter((mois) => objectifDe(reglages, mois) && `${mois}-01` <= ref && (!debut || mois >= debut))
     .map((mois) => {
       const o = objectifDe(reglages, mois);
       const [a, m] = mois.split('-').map(Number);
