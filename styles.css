@@ -893,6 +893,19 @@ svg, .graphique, #graphe-mois { -webkit-user-select: none; user-select: none; -w
 .carte-chiffres.plein-ecran .carte-tete h2 { font-size: .9rem; }
 body.sans-defilement { overflow: hidden; }
 
+/* « Bénéfice net » en plein écran : le chiffre en très grand, lisible de loin. */
+.kpi-benefice.plein-ecran {
+  position: fixed; inset: 0; z-index: 1000; margin: 0; border-radius: 0; border: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; justify-content: center; gap: 14px;
+  padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  background: var(--fond);
+}
+.kpi-benefice.plein-ecran, .kpi-benefice.plein-ecran:hover { transform: none; }
+.kpi-benefice.plein-ecran .kpi-tete { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: calc(20px + env(safe-area-inset-left)); right: calc(20px + env(safe-area-inset-right)); }
+.kpi-benefice.plein-ecran .kpi-valeur { font-size: clamp(3.6rem, 19vw, 8rem); line-height: 1; letter-spacing: -.02em; }
+.kpi-benefice.plein-ecran .benefice-periode { color: var(--texte-3); font-size: .9rem; text-transform: uppercase; letter-spacing: .08em; }
+.kpi-benefice.plein-ecran .kpi-sous, .kpi-benefice.plein-ecran > :not(.kpi-tete):not(.kpi-valeur):not(.benefice-periode) { font-size: 1.05rem; }
+
 /* Vinted en direct (extension Chrome) */
 .carte-vinted .vinted-chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .carte-vinted .vinted-chiffres div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bordure); }

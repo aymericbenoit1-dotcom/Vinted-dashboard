@@ -157,8 +157,8 @@ $('#ouvrir-plan').addEventListener('click', () => {
 
 function rendre() {
   setTimeout(rendreBulle, 0);
-  if (etat.vue !== 'tableau') etat.chiffresPleinEcran = false;
-  document.body.classList.toggle('sans-defilement', !!etat.chiffresPleinEcran);
+  if (etat.vue !== 'tableau') { etat.chiffresPleinEcran = false; etat.beneficePleinEcran = false; }
+  document.body.classList.toggle('sans-defilement', !!(etat.chiffresPleinEcran || etat.beneficePleinEcran));
   document.querySelectorAll('.onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === etat.vue));
   $('#ouvrir-plan').classList.toggle('actif', etat.vue === 'plan');
   document.querySelectorAll('.vue').forEach((v) => { v.hidden = v.id !== `vue-${etat.vue}`; });
@@ -970,6 +970,7 @@ const AIDES = {
 /** Carte d'indicateur. o : { cle, libelle, icone, valeur, sous, classe, extra, outils, negatif } */
 function kpi(o) {
   return `<div class="kpi ${o.classe || ''}">
+    ${o.avant || ''}
     <div class="kpi-tete">
       <span class="libelle">${o.libelle}${o.cle ? `<button type="button" class="aide" data-aide="${o.cle}" aria-expanded="false" aria-label="Explication : ${o.libelle}">?</button>` : ''}</span>
       <span class="kpi-outils">${o.outils || ''}${o.icone ? `<span class="puce">${icone(o.icone)}</span>` : ''}</span>
@@ -1204,9 +1205,10 @@ function rendreTableau() {
 
     <div class="kpis">
       ${kpi({
-        cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: 'pleine',
+        cle: 'benefice', libelle: 'Bénéfice net', icone: 'euro', classe: `pleine kpi-benefice${etat.beneficePleinEcran ? ' plein-ecran' : ''}`,
+        avant: etat.beneficePleinEcran ? `<div class="benefice-periode">${periode.debut ? (periode.debut === periode.fin ? dateFr(periode.debut) : `${dateFr(periode.debut)} → ${dateFr(periode.fin)}`) : 'Toutes les données'}</div>` : '',
         valeur: euros(k.beneficeNet), anim: { v: k.beneficeNet, f: 'euro' }, negatif: k.beneficeNet < 0, extra: lignesBenef,
-        outils: `<button type="button" class="oeil" id="masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button>`,
+        outils: `<button type="button" class="oeil" id="masquer" aria-pressed="${etat.masque}" title="${etat.masque ? 'Afficher' : 'Masquer'} les montants">${icone(etat.masque ? 'oeilBarre' : 'oeil')}</button><button type="button" class="icone-seule bouton-plein-ecran" id="plein-ecran-benefice" aria-label="${etat.beneficePleinEcran ? 'Quitter le plein écran' : 'Afficher en plein écran'}" title="${etat.beneficePleinEcran ? 'Quitter le plein écran' : 'Plein écran'}">${icone(etat.beneficePleinEcran ? 'reduire' : 'agrandir')}</button>`,
       })}
     </div>
 
@@ -1275,6 +1277,10 @@ function rendreTableau() {
     </div>`;
 
   dessinerChiffres(vueChiffres, serie, r);
+  $('#plein-ecran-benefice').addEventListener('click', () => {
+    etat.beneficePleinEcran = !etat.beneficePleinEcran;
+    rendre();
+  });
   $('#plein-ecran-chiffres').addEventListener('click', () => {
     etat.chiffresPleinEcran = !etat.chiffresPleinEcran;
     rendre();
@@ -2946,7 +2952,7 @@ rendre();
 planifierNotifs(); // le planning suit aussi le temps qui passe (annonces qui vieillissent…)
 let largeur = window.innerWidth;
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && etat.chiffresPleinEcran && !document.querySelector('dialog[open]')) { etat.chiffresPleinEcran = false; rendre(); }
+  if (e.key === 'Escape' && (etat.chiffresPleinEcran || etat.beneficePleinEcran) && !document.querySelector('dialog[open]')) { etat.chiffresPleinEcran = false; etat.beneficePleinEcran = false; rendre(); }
 });
 window.addEventListener('resize', () => {
   if (Math.abs(window.innerWidth - largeur) > 40 && etat.vue === 'tableau') { largeur = window.innerWidth; rendre(); }
