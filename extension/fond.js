@@ -498,10 +498,31 @@ async function passageRadarSur(force) {
   delete radar.pause;
   delete radar.erreur;
   const refus = async (statut, quoi) => {
-    radar.pause = { jusqua: new Date(Date.now() + 24 * 3600e3).toISOString(), raison: `Vinted a refusé ${quoi} (${statut || 'pas de réponse'}) : radar arrêté 24 h par prudence.` };
+    // 401 ou pas de réponse : la session Vinted de l'onglet a expiré, ce n'est pas un refus. Nouvel essai dans 1 h.
+    const session = statut === 401 || !statut;
+    const heures = session ? L.PAUSE_SESSION_H : 24;
+    radar.pause = {
+      le: new Date().toISOString(), statut: statut || null,
+      jusqua: new Date(Date.now() + heures * 3600e3).toISOString(),
+      raison: session
+        ? `Session Vinted expirée pendant ${quoi} (${statut || 'pas de réponse'}) : nouvel essai dans 1 h. Garde vinted.fr ouvert et connecté dans Chrome.`
+        : `Vinted a refusé ${quoi} (${statut}) : radar arrêté 24 h par prudence.`,
+    };
     await ecrire({ radar });
     await deposerRadar(radar, reglage);
-    planifierRadar(24 * 60 + 5);
+    planifierRadar(heures * 60 + 5);
+  };
+  // Une fois par passage : sur un 401, on recharge l'onglet Vinted (le site renouvelle sa session) et on réessaie.
+  let sessionRafraichie = false;
+  const appelSur = async (url, entetes) => {
+    let rep = await appelRadar(url, entetes);
+    if (!rep.ok && (rep.statut === 401 || !rep.statut) && !sessionRafraichie) {
+      sessionRafraichie = true;
+      try { const o = await ongletPret(); await chrome.tabs.reload(o.id); } catch { /* pas d'onglet : l'essai suivant le dira */ }
+      await pause(8000 + Math.random() * 4000);
+      rep = await appelRadar(url, entetes);
+    }
+    return rep;
   };
   const recherches = (reglage.recherches || []).filter((x) => x && x.texte).slice(0, 10);
   // L'adresse de recherche : celle que le site utilise (apprise quand tu
@@ -514,7 +535,7 @@ async function passageRadarSur(force) {
   for (const [i, rch] of recherches.entries()) {
     if (i) await pause(4000 + Math.random() * 5000);
     const url = L.urlRecherche(rch.texte, rch.prixMax, adresse);
-    let rep = await appelRadar(url);
+    let rep = await appelSur(url);
     // Autre réponse qu'un refus : un essai avec les seuls en-têtes du site.
     if (!rep.ok && rep.statut && ![401, 403, 429].includes(rep.statut)) { await pause(2000 + Math.random() * 2000); rep = await appelRadar(url, true); }
     if (!rep.ok) {
@@ -539,7 +560,7 @@ async function passageRadarSur(force) {
       let lue = false;
       let absente = false;
       for (const k of essais) {
-        const rep = await appelRadar(FICHES[k](s.id));
+        const rep = await appelSur(FICHES[k](s.id));
         if (rep.ok && rep.data) {
           const a = L.annonceCatalogue(rep.data.item || rep.data);
           if (a) { L.releve(s, a, maintenant()); fiche = k; rates = 0; lue = true; break; }
@@ -569,5 +590,9 @@ async function deposerRadar(radar, reglage) {
 
 // Au démarrage : si le radar est actif mais sans alarme (Chrome relancé), on la remet.
 lire('radarReglage').then(async ({ radarReglage }) => {
-  if (radarReglage && radarReglage.actif && !(await chrome.alarms.get('radar'))) planifierRadar(3);
+  if (!radarReglage || !radarReglage.actif) return;
+  // Une pause « session » d'une version d'avant (posée pour 24 h) est déjà finie : on repart sans attendre.
+  const { radar } = await lire('radar');
+  if (radar && radar.pause && L.pauseSession(radar.pause)) { planifierRadar(3); return; }
+  if (!(await chrome.alarms.get('radar'))) planifierRadar(3);
 });

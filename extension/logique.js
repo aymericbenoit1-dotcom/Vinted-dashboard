@@ -415,8 +415,22 @@ export function nettoyerRadar(radar, maintenant) {
 
 /** Peut-on passer maintenant ? Pas la nuit (23 h – 8 h), pas pendant une pause. */
 export function radarPermis(radar, date = new Date()) {
-  if (radar.pause && Date.parse(radar.pause.jusqua) > date.getTime()) return false;
+  if (radar.pause && Date.parse(radar.pause.jusqua) > date.getTime() && !pauseSession(radar.pause, date)) return false;
   return !estNuit(date);
+}
+
+/**
+ * Une pause due à la session (401, pas de réponse) et non à un refus net
+ * (403, 429) : elle ne dure qu'une heure, même posée en 24 h par une
+ * version d'avant la 0.12.10.
+ */
+export const PAUSE_SESSION_H = 1;
+export function pauseSession(pause, date = new Date()) {
+  if (!pause) return false;
+  const session = pause.statut !== undefined ? (pause.statut === 401 || !pause.statut) : /\((401|pas de réponse)\)/.test(pause.raison || '');
+  if (!session) return false;
+  const debut = pause.le ? Date.parse(pause.le) : Date.parse(pause.jusqua) - 24 * 3600e3;
+  return date.getTime() >= debut + PAUSE_SESSION_H * 3600e3;
 }
 
 /** La nuit, de minuit à 9 h : ni message aux favoris, ni recherche du radar. */

@@ -113,6 +113,12 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   dressing. Si l'annonce a été vendue ou retirée (repost) depuis le favori, il
   passe au suivant sans rien demander à Vinted. Les 404 gardés des versions
   d'avant ne comptent plus comme échecs.
+- **Radar et session expirée** (0.12.10) : un 401 (ou pas de réponse) veut
+  dire que la session de l'onglet Vinted a expiré, pas que Vinted refuse. Le
+  PC recharge l'onglet et réessaie une fois ; si ça ne passe toujours pas,
+  nouvel essai dans 1 h au lieu de 24. Les vrais refus (403, 429) gardent
+  l'arrêt de 24 h. Une pause de 24 h posée pour un 401 par une version
+  d'avant est levée à la mise à jour.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

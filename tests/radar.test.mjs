@@ -61,3 +61,15 @@ test('radar : date inconnue, seulement les favoris gagnés pendant le suivi', as
   L.nettoyerRadar(radar, m);
   assert.ok(!radar.suivis.v); // vieille de 3 semaines : oubliée
 });
+
+test('pause du radar : une session expirée (401) ne bloque qu’une heure', async () => {
+  const L = await import('../extension/logique.js');
+  const d = new Date('2026-12-18T13:11:00Z');
+  const ancienne = { jusqua: '2026-12-19T13:11:00Z', raison: 'Vinted a refusé la recherche « robes de fête femme » (401) : radar arrêté 24 h par prudence.' };
+  assert.equal(L.pauseSession(ancienne, new Date('2026-12-18T13:40:00Z')), false);
+  assert.equal(L.pauseSession(ancienne, new Date('2026-12-18T21:43:00Z')), true);
+  assert.equal(L.radarPermis({ pause: ancienne }, new Date(2026, 11, 18, 21, 43)), true);
+  const refus = { le: d.toISOString(), statut: 403, jusqua: '2026-12-19T13:11:00Z', raison: '…' };
+  assert.equal(L.pauseSession(refus, new Date('2026-12-18T21:43:00Z')), false);
+  assert.equal(L.radarPermis({ pause: refus }, new Date('2026-12-18T21:43:00Z')), false);
+});
