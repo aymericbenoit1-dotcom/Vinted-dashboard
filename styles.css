@@ -1017,7 +1017,7 @@ body.sans-defilement { overflow: hidden; }
 @keyframes badgePop { 0% { transform: scale(.2); } 55% { transform: scale(1.35); } 100% { transform: scale(1); } }
 @keyframes secoue { 0%, 100% { transform: none; } 20% { transform: rotate(-14deg); } 40% { transform: rotate(11deg); } 60% { transform: rotate(-7deg); } 80% { transform: rotate(4deg); } }
 .bulle-taches svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.badge-taches { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--surface); color: var(--texte); border: 2px solid var(--fond); font: 800 12px/18px var(--police-chiffres); }
+.badge-taches { position: absolute; top: -6px; right: -6px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 99px; background: #fff; color: #111; border: 2px solid var(--fond); box-shadow: 0 2px 8px rgba(0, 0, 0, .45); font: 900 14px/22px var(--police-chiffres); text-align: center; }
 .badge-taches.urgent { background: var(--negatif); color: #fff; }
 body.sans-defilement .bulle-taches { display: none; }
 main { padding-bottom: 90px; }
