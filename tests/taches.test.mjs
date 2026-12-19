@@ -160,3 +160,15 @@ test('repost : compté dans les annonces du jour, relié même avec un autre tit
   assert.deepEqual(T.repostsEnAttente(articles, ref, 18).map((a) => a.id), ['b', 'a']);
   assert.deepEqual(T.repostsEnAttente([{ ...articles[0], repostLe: '2026-12-18' }], ref), []);
 });
+
+test('repost : « pas de repost » pour un achat unique', () => {
+  const ref = '2026-12-19';
+  const articles = [
+    { id: 'p1', titre: 'Pull maille beige', statut: 'vendu', origine: 'achat', prixVente: 20, dateVente: '2026-12-16', sansRepost: true },
+    { id: 'p2', titre: 'Pull maille beige', statut: 'vendu', origine: 'achat', prixVente: 20, dateVente: '2026-12-17' },
+  ];
+  assert.deepEqual(T.repostsAFaire(articles, null, ref), []);
+  assert.deepEqual(T.repostsEnAttente(articles, ref), []);
+  const publier = T.tachesAuto({ articles, plan: { annoncesJour: 5 }, reglages: {}, ref }).find((x) => x.id.startsWith('publier-'));
+  assert.equal(publier.titre, '✍️ Publier 5 annonces');
+});

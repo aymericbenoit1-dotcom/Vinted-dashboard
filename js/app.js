@@ -653,7 +653,7 @@ function dessinerTaches() {
       <span class="tache-texte"><span class="tache-tete"><span class="tache-source">⚡ ${esc(x.source)}</span>${ech(x.echeance)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
         ${x.jumeaux ? `<small class="tache-jumeaux">${x.jumeaux} ventes de cet article : la photo, le prix et la conversation font la différence</small>` : ''}
         ${x.action === 'delai' ? `<span class="tache-actions">${x.lien ? `<a class="bouton principal petit" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir la conversation</a>` : ''}<label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
-        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span></div>`;
+        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}${x.sansRepost ? `<button type="button" class="secondaire petit" data-sans-repost="${esc(x.cible)}">Pas de repost</button>` : ''}</span>` : ''}</span></div>`;
   const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>
@@ -702,6 +702,15 @@ function dessinerTaches() {
     if (['commande', 'republier', 'offre', 'repost'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
     faireTache(b.dataset.faire, b.dataset.cible);
   }));
+  // Achat unique : ni repost proposé, ni compté dans les annonces du jour (tous les articles de ce titre).
+  corps.querySelectorAll('[data-sans-repost]').forEach((b) => b.addEventListener('click', () => sortirTache(b.closest('.tache'), () => {
+    const art = donnees.articles.find((a) => a.id === b.dataset.sansRepost);
+    if (!art) return;
+    const t = V.normaliserTitre(art.titre);
+    for (const a of donnees.articles) if (a.id === art.id || (a.statut === 'vendu' && V.normaliserTitre(a.titre) === t)) a.sansRepost = true;
+    sauver();
+    toast(`« ${art.titre} » : pas de repost`);
+  })));
   corps.querySelectorAll('[data-delai]').forEach((champ) => champ.addEventListener('change', () => {
     const t = donnees.reglages.taches || { liste: [] };
     const delais = { ...(t.delais || {}) };

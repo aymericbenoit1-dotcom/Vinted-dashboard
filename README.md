@@ -56,7 +56,8 @@ par l'extension (`js/programme.js`, pur et testé) ; les réglages sont dans
   repost d'une vente ? » propose les ventes Shein des 14 derniers jours (la
   plus proche en prix d'abord) ; Resold reprend l'origine Shein et le coût
   prévu (`repostDe`) et coche le repost (`repostLe`). Même titre : reconnu
-  tout seul. « Fait » reste possible.
+  tout seul. « Fait » reste possible. « Pas de repost » (achat unique) note
+  `sansRepost` sur les ventes de ce titre : plus de tâche, rien de compté.
 - **Ce qui marche chez toi** : ventes par type d'article depuis le début du
   plan (nombre, marge moyenne, coefficient), et les ventes sous ×2.
 - **Notifications** : programme du matin (9 h), bilan du soir (21 h), bilan

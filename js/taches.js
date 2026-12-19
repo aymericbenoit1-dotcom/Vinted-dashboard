@@ -129,7 +129,7 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
     t.push({
       id: `repost-${a.id}`, groupe: 'jour', source: 'Repost', titre: `🔁 Remettre en ligne « ${a.titre} »`,
       detail: `Vendue il y a ${j} jours${Number.isFinite(a.prixVente) ? ` à ${String(a.prixVente).replace('.', ',')} €` : ''} · elle compte dans tes annonces du jour. Une fois en ligne, relie-la à cette vente dans « Trier »`,
-      echeance: ajouterJoursIso(a.dateVente, DELAI_REPOST + 1), action: 'repost', cible: a.id, photo: a.photoVinted || null,
+      echeance: ajouterJoursIso(a.dateVente, DELAI_REPOST + 1), action: 'repost', cible: a.id, photo: a.photoVinted || null, sansRepost: true,
     });
   }
   // Annonces qui dorment ou qui ont des favoris : republier, offre aux
@@ -261,6 +261,8 @@ export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, tit
     const derniere = g.reduce((x, y) => (y.dateVente > x.dateVente ? y : x));
     const j = joursEntre(derniere.dateVente, ref);
     if (j < delai || j > FENETRE_REPOST) continue;
+    // « Pas de repost » (achat unique) : jamais proposé, pour aucun article de ce titre.
+    if (g.some((a) => a.sansRepost)) continue;
     // Déjà noté « reposté » depuis cette vente, sur cet article ou un autre du même titre.
     if (g.some((a) => a.repostLe && a.repostLe >= derniere.dateVente)) continue;
     res.push(derniere);
