@@ -8,6 +8,8 @@ import { santeAnnonces, publieesLe } from './programme.js';
 import { annonceActive, normaliserTitre } from './vinted.js';
 
 const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
+/** Un colis passe en urgent quand il reste 3 jours ou moins pour l'envoyer. */
+export const URGENT_COLIS_JOURS = 3;
 const JOURS_COURTS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
 const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 // Statuts où le colis n'est pas encore parti (testés avant les autres :
@@ -56,7 +58,7 @@ export function limiteEnvoi(v, delais = {}) {
 }
 
 /**
- * Les tâches automatiques : [{ id, groupe: urgent|jour|bientot, source, titre, detail, echeance, action, cible }].
+ * Les tâches automatiques : [{ id, groupe: urgent|jour|semaine|bientot, source, titre, detail, echeance, action, cible }].
  * Elles disparaissent d'elles-mêmes quand la chose est faite.
  */
 export function tachesAuto({ articles = [], direct = null, plan = null, reglages = {}, ref }) {
@@ -88,7 +90,8 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
       const art = parVente.get(String(v.id));
       const prix = Number.isFinite(v.prix) ? `${String(v.prix).replace('.', ',')} €` : null;
       envois.push({
-        id: `expedier-${v.id}`, groupe: 'urgent', source: 'Vinted', titre: `📦 Expédier « ${v.titre} »`,
+        // Dans la semaine ; urgent quand il reste 3 jours ou moins avant la limite.
+        id: `expedier-${v.id}`, groupe: joursEntre(ref, lim.date) <= URGENT_COLIS_JOURS ? 'urgent' : 'semaine', source: 'Vinted', titre: `📦 Expédier « ${v.titre} »`,
         detail: `Vendu le ${jourCourt(jour)}${prix ? ` · ${prix}` : ''} · ${quoi}`,
         echeance: lim.date, action: 'delai', cible: v.id, limiteSource: lim.source,
         photo: v.photo || (art && art.photoVinted) || null,

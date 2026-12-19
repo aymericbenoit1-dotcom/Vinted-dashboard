@@ -15,7 +15,13 @@ test('tâches automatiques', () => {
   assert.deepEqual(t.map((x) => x.id), ['commander-r', 'expedier-v1', 'cout-c', 'trier', `publier-${ref}`, 'baisser-p']);
   assert.equal(t.find((x) => x.id === 'expedier-v1').echeance, '2026-12-22'); // 5 jours ouvrés après le mardi 15
   const b = T.badge(t, [{ fait: null, echeance: '2026-12-14' }], ref);
-  assert.deepEqual(b, { urgentes: 3, total: 7 });
+  assert.deepEqual(b, { urgentes: 2, total: 7 }); // le colis (7 jours) est « dans la semaine »
+  assert.equal(t.find((x) => x.id === 'expedier-v1').groupe, 'semaine');
+  // 3 jours avant la limite : urgent.
+  const t2 = T.tachesAuto({ articles: [], direct, reglages: {}, ref: '2026-12-19' });
+  assert.equal(t2.find((x) => x.id === 'expedier-v1').groupe, 'urgent');
+  const t3 = T.tachesAuto({ articles: [], direct, reglages: {}, ref: '2026-12-18' });
+  assert.equal(t3.find((x) => x.id === 'expedier-v1').groupe, 'semaine');
 });
 
 test('tâches à soi, répétées', () => {

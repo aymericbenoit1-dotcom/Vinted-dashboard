@@ -595,7 +595,7 @@ function sortirTache(ligne, action) {
 }
 function apresTache() {
   const { auto, perso, r } = calculerTaches();
-  const restantes = auto.filter((x) => x.groupe !== 'bientot').length
+  const restantes = auto.filter((x) => x.groupe !== 'bientot' && x.groupe !== 'semaine').length
     + perso.filter((x) => !x.fait && (!x.echeance || x.echeance <= r)).length;
   if (!restantes) { feuDArtifice(); toast('Plus rien pour aujourd’hui 🎉'); }
 }
@@ -667,12 +667,14 @@ function dessinerTaches() {
   const groupe = (nom, cls, lignes) => (lignes.length ? `<div class="groupe-taches ${cls}${animTaches.ouverture ? ` entre" style="--i:${Math.min(rang, 12)}` : ''}">${nom}</div>${lignes.join('')}` : '');
   const urgentes = auto.filter((x) => x.groupe === 'urgent');
   const jour = auto.filter((x) => x.groupe === 'jour');
+  const semaine = auto.filter((x) => x.groupe === 'semaine');
   const bientot = auto.filter((x) => x.groupe === 'bientot');
   const total = auto.length + aFaire.length;
   $('#taches-corps').innerHTML = `
     ${total ? '' : '<p class="vide">Rien à faire pour l’instant. 🎉</p>'}
     ${groupe('🔥 Urgent', 'urgent', urgentes.map(ligneAuto))}
     ${groupe('📅 Aujourd’hui', '', jour.map(ligneAuto))}
+    ${groupe('📦 À faire dans la semaine', '', semaine.map(ligneAuto))}
     ${groupe('🗓️ Bientôt', '', bientot.map(ligneAuto))}
     ${groupe('✏️ Mes tâches', '', aFaire.map(lignePerso))}
     <form class="ajout-tache" id="form-tache">
