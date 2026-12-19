@@ -101,3 +101,18 @@ test('republiée il y a moins de 7 jours : on attend avant de baisser', () => {
   const s = PG.santeAnnonces([a], [{ id: 1, favoris: 0, vues: 3, publie: '2026-12-01T10:00:00' }], REF).liste[0];
   assert.equal(s.etat, 'dort'); assert.equal(s.remede, null);
 });
+
+test('annonce masquée : article retiré, et proposé pour relier son repost au titre changé', async () => {
+  const V = await import('../js/vinted.js');
+  const blazer = { id: 'b', titre: 'Blazer noir', statut: 'en_vente', annonceVinted: '1', prixAffiche: 35, coutAVenir: true };
+  const nouvel = { id: 'n', titre: 'Veste tailleur élégante', statut: 'en_vente', annonceVinted: '2', prixAffiche: 32, annonceAuto: true };
+  const annonces = [{ id: '1', titre: 'Blazer noir', masquee: true }, { id: '2', titre: 'Veste tailleur élégante' }];
+  assert.deepEqual(V.annoncesSupprimees([blazer, nouvel], annonces, []).map((a) => a.id), ['b']);
+  const ref = '2026-12-19';
+  assert.deepEqual(PG.republicationsPossibles(nouvel, [blazer, nouvel], annonces, ref).map((a) => a.id), ['b']);
+  // Toujours visible : rien à proposer.
+  assert.deepEqual(PG.republicationsPossibles(nouvel, [blazer, nouvel], [{ id: '1', titre: 'Blazer noir' }, annonces[1]], ref), []);
+  // Retiré tout seul il y a plus de 14 jours : plus proposé.
+  assert.deepEqual(PG.republicationsPossibles(nouvel, [{ ...blazer, statut: 'retire', retireAuto: '2026-12-01' }, nouvel], annonces, ref), []);
+  assert.deepEqual(PG.republicationsPossibles(nouvel, [{ ...blazer, statut: 'retire', retireAuto: '2026-12-15' }, nouvel], annonces, ref).map((a) => a.id), ['b']);
+});

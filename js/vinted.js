@@ -153,11 +153,11 @@ export function repartirCommande(prix, port = 0, protection = 0) {
 
 /**
  * Articles en vente dont l'annonce Vinted a disparu de ton dressing sans vente :
- * annonce supprimée sur Vinted. Seulement si le dressing a bien été lu.
+ * annonce supprimée ou masquée sur Vinted. Seulement si le dressing a bien été lu.
  */
 export function annoncesSupprimees(articles, annonces, ventes) {
   if (!Array.isArray(annonces) || !annonces.length) return [];
-  const presentes = new Set(annonces.map((x) => String(x.id)));
+  const presentes = new Set(annonces.filter((x) => !x.masquee).map((x) => String(x.id)));
   const vendues = new Set((ventes || []).flatMap((v) => (v.articles || []).map(String)));
   return articles.filter((a) => a.statut === 'en_vente' && a.annonceVinted && !presentes.has(String(a.annonceVinted)) && !vendues.has(String(a.annonceVinted)));
 }

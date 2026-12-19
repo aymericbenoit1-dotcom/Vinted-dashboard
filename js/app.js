@@ -251,10 +251,19 @@ function appliquerVentesVinted() {
     if (!vuesAvant.has(a.id)) continue;
     a.statut = 'retire';
     a.retireAuto = ref(); // republiée plus tard (même titre) : l'article revient en vente
-    journaliser(`Annonce supprimée sur Vinted : « ${a.titre} » passe en retiré`);
+    journaliser(`Annonce supprimée ou masquée sur Vinted : « ${a.titre} » passe en retiré`);
     retires += 1;
   }
-  if (retires) { sauver(); toast(retires > 1 ? `${retires} annonces supprimées sur Vinted : retirées` : 'Une annonce supprimée sur Vinted : retirée'); }
+  // Annonce masquée puis réaffichée : l'article revient en vente.
+  const actives = new Map(direct.annonces.filter(V.annonceActive).map((x) => [String(x.id), x]));
+  for (const a of donnees.articles) {
+    if (a.statut !== 'retire' || !a.retireAuto || !a.annonceVinted || !actives.has(String(a.annonceVinted))) continue;
+    a.statut = 'en_vente';
+    delete a.retireAuto;
+    journaliser(`Annonce de nouveau visible sur Vinted : « ${a.titre} » revient en vente`);
+    retires += 1;
+  }
+  if (retires) { sauver(); toast(retires > 1 ? `${retires} annonces mises à jour d’après Vinted` : 'Une annonce mise à jour d’après Vinted'); }
   let corriges = 0;
   for (const v of direct.ventes) {
     const a = Number.isFinite(v.prix) && donnees.articles.find((x) => x.venteVinted === v.id && x.statut === 'vendu');
@@ -829,6 +838,12 @@ function ouvrirOrigine(art) {
   // Une annonce en vente peut être le repost d'une vente Shein récente.
   const candidats = art.statut === 'en_vente' && !art.repostDe ? T.repostsEnAttente(donnees.articles, ref(), art.prixAffiche).slice(0, 6) : [];
   $('#origine-repost').hidden = !candidats.length;
+  // Ou elle remplace une annonce qui dormait (masquée ou supprimée), titre changé.
+  const remplacees = art.statut === 'en_vente' && art.annonceAuto && !art.repostDe ? PG.republicationsPossibles(art, donnees.articles, direct && direct.annonces, ref()).slice(0, 6) : [];
+  $('#origine-remplace').hidden = !remplacees.length;
+  $('#origine-remplace-liste').innerHTML = remplacees.map((a) => `<button type="button" class="ligne-repost" data-remplace="${esc(a.id)}">
+      ${a.photoVinted ? `<img src="${esc(a.photoVinted)}" alt="" loading="lazy">` : '<span class="sans-photo"></span>'}
+      <span><strong>${esc(a.titre)}</strong><small>${a.statut === 'retire' ? 'retirée' : 'masquée'} · ${euros(a.prixAffiche)}${a.coutAVenir ? ' · Shein' : ''}</small></span></button>`).join('');
   $('#origine-repost-liste').innerHTML = candidats.map((a) => `<button type="button" class="ligne-repost" data-repost-de="${esc(a.id)}">
       ${a.photoVinted ? `<img src="${esc(a.photoVinted)}" alt="" loading="lazy">` : '<span class="sans-photo"></span>'}
       <span><strong>${esc(a.titre)}</strong><small>vendue ${dateFr(a.dateVente).slice(0, 5)} à ${euros(a.prixVente)}${a.prixVente === art.prixAffiche ? ' · même prix' : ''}</small></span></button>`).join('');
@@ -846,6 +861,38 @@ $('#origine-repost-liste').addEventListener('click', (e) => {
   fermerDialogue($('#dialogue-origine'));
   toast(`Repost de « ${modele.titre} » noté`);
 });
+
+$('#origine-remplace-liste').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-remplace]');
+  if (!b) return;
+  const art = donnees.articles.find((a) => a.id === $('#form-origine').id.value);
+  const ancien = donnees.articles.find((a) => a.id === b.dataset.remplace);
+  if (!art || !ancien) return;
+  remplacerAnnonce(ancien, art);
+  sauver();
+  fermerDialogue($('#dialogue-origine'));
+  toast(`« ${ancien.titre} » suit maintenant sa nouvelle annonce`);
+});
+
+/**
+ * Repost d'un article qui dormait (ancienne annonce masquée ou supprimée) :
+ * l'article garde son origine, son coût et son historique, et prend la
+ * nouvelle annonce (titre, prix, photo, date). L'article importé disparaît.
+ */
+function remplacerAnnonce(ancien, nouvel) {
+  ancien.annoncesPrecedentes = [...(ancien.annoncesPrecedentes || []), String(ancien.annonceVinted)];
+  ancien.annonceVinted = nouvel.annonceVinted;
+  ancien.titre = nouvel.titre;
+  ancien.prixAffiche = nouvel.prixAffiche;
+  if (nouvel.photoVinted) ancien.photoVinted = nouvel.photoVinted;
+  ancien.dateMiseEnLigne = nouvel.dateMiseEnLigne || ref();
+  ancien.republieLe = ref();
+  ancien.statut = 'en_vente';
+  delete ancien.retireAuto;
+  donnees.articles = donnees.articles.filter((a) => a.id !== nouvel.id);
+  if (photos.delete(nouvel.id)) supprimerPhoto(nouvel.id).catch(() => {});
+  journaliser(`Repost : « ${ancien.titre} » reprend la nouvelle annonce`);
+}
 
 /** Une annonce remise en ligne après une vente Shein : même origine, même coût prévu, repost coché. */
 function relierRepost(art, modele) {

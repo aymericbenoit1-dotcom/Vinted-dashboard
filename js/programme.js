@@ -204,6 +204,24 @@ export function nicheDuMoment(recherchesClassees, coefMin = COEF_MIN) {
 }
 
 /**
+ * Pour relier une nouvelle annonce à l'article qu'elle remplace quand le titre
+ * a changé (repost d'un article qui dormait) : les articles en vente dont
+ * l'annonce est masquée ou a disparu, et ceux retirés tout seuls depuis moins
+ * de 14 jours. Les plus proches en prix d'abord.
+ */
+export function republicationsPossibles(art, articles, annonces, ref) {
+  const idx = indexAnnonces(annonces);
+  const ecart = (a) => (Number.isFinite(art.prixAffiche) && Number.isFinite(a.prixAffiche) ? Math.abs(a.prixAffiche - art.prixAffiche) : 0);
+  return (articles || []).filter((a) => {
+    if (a.id === art.id || !a.annonceVinted || String(a.annonceVinted) === String(art.annonceVinted)) return false;
+    if (a.statut === 'retire') return !!a.retireAuto && joursEntre(a.retireAuto, ref) <= 14;
+    if (a.statut !== 'en_vente') return false;
+    const x = idx.get(String(a.annonceVinted));
+    return !!(annonces && annonces.length) && (!x || !annonceActive(x));
+  }).sort((a, b) => ecart(a) - ecart(b));
+}
+
+/**
  * Une annonce Vinted nouvelle est-elle la republication d'un article en
  * vente (ou retiré tout seul récemment, son annonce supprimée) ? Même titre,
  * et l'ancienne annonce a disparu ou dormait (remède « republier »). Une
