@@ -285,6 +285,63 @@ export function delaiSuivant(min = 180, max = 360, alea = Math.random) {
   return Math.round(a + alea() * (b - a));
 }
 
+// ---------- Offre aux favoris d'un article ----------
+/**
+ * Les membres qui ont mis un article en favori, connus du PC : ceux de la
+ * file et ceux déjà traités (clé « membre-article »). Les favoris d'avant
+ * l'activation des messages ne sont pas connus.
+ */
+export function membresFavoris(traites, file, articleId) {
+  const art = String(articleId);
+  const membres = new Set();
+  for (const cle of Object.keys(traites || {})) {
+    const i = cle.lastIndexOf('-');
+    if (i > 0 && cle.slice(i + 1) === art) membres.add(cle.slice(0, i));
+  }
+  for (const e of file || []) if (e && e.type !== 'offre' && String(e.article) === art && e.membre) membres.add(String(e.membre));
+  return [...membres];
+}
+
+/** Pour Resold : combien de favoris connus par annonce en ligne. */
+export function favorisConnus(traites, file, annonceIds) {
+  const res = {};
+  for (const id of annonceIds || []) {
+    const n = membresFavoris(traites, file, id).length;
+    if (n) res[String(id)] = n;
+  }
+  return res;
+}
+
+/** Une offre par membre et par article tous les 7 jours au plus. */
+export const DELAI_OFFRE_JOURS = 7;
+
+/** Les offres à mettre en file : une par membre connu, sans doublon ni offre trop récente. */
+export function offresAEnvoyer({ membres, article, prix, ancien, file = [], offresFaites = {}, maintenant = new Date().toISOString() }) {
+  const deja = new Set(file.filter((e) => e && e.type === 'offre').map((e) => e.cle));
+  const limite = Date.parse(maintenant) - DELAI_OFFRE_JOURS * 86400e3;
+  const res = [];
+  for (const membre of membres || []) {
+    const cle = `offre-${membre}-${article}`;
+    const faite = offresFaites[`${membre}-${article}`];
+    if (deja.has(cle) || (faite && Date.parse(faite.le) > limite)) continue;
+    res.push({ cle, type: 'offre', membre: String(membre), article: String(article), prix, ancien, essais: 0, ajoute: maintenant });
+  }
+  return res;
+}
+
+const prixTexte = (v) => (Number.isFinite(Number(v)) ? `${Number(v).toFixed(2).replace(/[.,]00$/, '').replace('.', ',')} €` : '');
+export const MESSAGES_OFFRE = [
+  'Bonjour ! Vous aviez mis {article} en favori 😊 Je peux vous faire un prix : {prix} au lieu de {ancien}, si ça vous intéresse toujours !',
+  'Hello ! Petite offre pour vous sur {article} : {prix} au lieu de {ancien} 🙂 Faites-moi une offre à ce prix et je l’accepte !',
+  'Bonjour 🙂 Je fais un peu de place avant mon déménagement : {article} est à vous pour {prix} au lieu de {ancien}. Dites-moi si ça vous tente !',
+  'Coucou ! Comme {article} vous plaisait, je vous propose {prix} au lieu de {ancien} 😉 Envoyez-moi une offre à ce prix et c’est réglé !',
+];
+/** Le message d'offre : prix proposé et prix affiché, nom court de l'article. */
+export function composerOffre(titre, prix, ancien, alea = Math.random) {
+  const m = MESSAGES_OFFRE[Math.floor(alea() * MESSAGES_OFFRE.length) % MESSAGES_OFFRE.length];
+  return composerMessage([m], titre, () => 0).replace('{prix}', prixTexte(prix)).replace('{ancien}', prixTexte(ancien));
+}
+
 /** Le résumé déposé dans le Gist pour Resold (téléphone). */
 export function resume({ ventes, annonces, portefeuille, favoris, etat, version, maintenant = new Date().toISOString() }) {
   return {

@@ -290,20 +290,25 @@ async function synchroniser() {
     // Télécommande
     await executerCommandes();
 
-    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {}, introuvables = 0 } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris', 'introuvables']);
+    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {}, introuvables = 0, offresEnvoyees = 0 } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris', 'introuvables', 'offresEnvoyees']);
+    const fileMaj = (await lire('file')).file || file; // la télécommande a pu y ajouter des offres
     const titres = Object.fromEntries(annonces.map((a) => [a.id, a.titre]));
     resumeDepose = L.resume({
       ventes, annonces, portefeuille, version: VERSION,
       favoris: {
-        actif: !!f1.actif, pause: !!f1.pause, enAttente: file.length, envoyes, prochainEnvoi: prochainEnvoi || null,
+        actif: !!f1.actif, pause: !!f1.pause, enAttente: fileMaj.length, envoyes, prochainEnvoi: prochainEnvoi || null,
         // Les 404 d'avant la 0.12.6 sont restés dans « echecs » : comptés comme introuvables.
         echecs: echecs.filter((x) => !L.echecIntrouvable(x)).length,
         introuvables: introuvables + echecs.filter(L.echecIntrouvable).length,
         dernierEchec: (() => { const v = echecs.filter((x) => !L.echecIntrouvable(x)); const d = v[v.length - 1]; return d ? { erreur: d.erreur || null, le: d.ajoute || null } : null; })(),
-        erreurEnCours: file[0] && file[0].erreur ? file[0].erreur : null,
+        erreurEnCours: fileMaj[0] && fileMaj[0].erreur ? fileMaj[0].erreur : null,
         ajoutesCetteSynchro: etat.favorisAjoutes || 0,
         notifs: etat.apercuNotifs || [],
-        prochains: file.slice(0, 10).map((x) => ({ article: titres[x.article] || 'Article', depuis: x.depuis })),
+        prochains: fileMaj.slice(0, 10).map((x) => ({ article: titres[x.article] || 'Article', depuis: x.depuis })),
+        // Offres aux favoris : qui est connu du PC par annonce en ligne, et les offres en attente.
+        connus: L.favorisConnus(traites, fileMaj, annonces.filter((a) => !a.fermee).map((a) => a.id)),
+        offresEnAttente: fileMaj.filter((x) => x.type === 'offre').reduce((o, x) => ({ ...o, [x.article]: (o[x.article] || 0) + 1 }), {}),
+        offresEnvoyees,
       },
     });
     await ecrire({ annonces: annonces.map((a) => ({ id: a.id, titre: a.titre, fermee: a.fermee })), derniereSynchro: etat.le, etat: { ...etat, ok: true, ventes: ventes.length, annonces: annonces.length } });
@@ -312,7 +317,7 @@ async function synchroniser() {
     await ecrire({ dernierResume: resumeDepose });
     await signeDeVie('ok');
     chrome.notifications.clear('resold-alerte', () => {});
-    if (f1.actif && !f1.pause && file.length) await planifierFavori(5);
+    if (f1.actif && !f1.pause && fileMaj.length) await planifierFavori(5);
     await ecrire({ echecsSuite: 0 });
   } catch (e) {
     const { echecsSuite = 0, dernierResume } = await lire(['echecsSuite', 'dernierResume']);
@@ -364,15 +369,26 @@ async function executerCommandes() {
   const { commandesFaites = [], favoris: f0 = {} } = await lire(['commandesFaites', 'favoris']);
   const faites = new Set(commandesFaites);
   const favoris = { ...FAVORIS_DEFAUT, ...L.reglagesFavoris(f0) };
+  let offresDemandees = 0;
   for (const c of commandes) {
     if (!c || !c.id || faites.has(c.id)) continue;
     if (c.action === 'pause-favoris') favoris.pause = true;
     if (c.action === 'reprendre-favoris') favoris.pause = false;
     if (c.action === 'activer-favoris') { favoris.actif = true; favoris.pause = false; }
     if (c.action === 'couper-favoris') favoris.actif = false;
+    if (c.action === 'offre-favoris' && c.article && c.prix > 0) {
+      // Offre aux favoris d'un article : un message par membre connu, dans la file des favoris.
+      const { file = [], traites = {}, offresFaites = {} } = await lire(['file', 'traites', 'offresFaites']);
+      const membres = L.membresFavoris(traites, file, c.article);
+      const nouvelles = L.offresAEnvoyer({ membres, article: c.article, prix: c.prix, ancien: c.ancien, file, offresFaites });
+      file.push(...nouvelles);
+      await ecrire({ file });
+      offresDemandees += nouvelles.length;
+    }
     faites.add(c.id);
   }
   await ecrire({ favoris, commandesFaites: [...faites].slice(-500) });
+  if (offresDemandees && favoris.actif && !favoris.pause) await planifierFavori(5);
 }
 
 // ---------- Messages aux favoris ----------
@@ -398,15 +414,23 @@ async function envoyerUnFavori() {
   const { prochainEnvoi } = await lire('prochainEnvoi');
   if (prochainEnvoi && Date.parse(prochainEnvoi) > Date.now() + 1000) { chrome.alarms.create('favoris', { when: Date.parse(prochainEnvoi) }); return; }
 
-  const e = file[0];
+  // Les offres demandées depuis Resold passent avant les messages aux nouveaux favoris.
+  const idx = Math.max(0, file.findIndex((x) => x && x.type === 'offre'));
+  const e = file[idx];
+  const estOffre = e.type === 'offre';
+  const { offresFaites = {} } = await lire('offresFaites');
+  const marquer = (resultat, extra = {}) => {
+    const note = { le: new Date().toISOString(), resultat, ...extra };
+    if (estOffre) offresFaites[`${e.membre}-${e.article}`] = note; else traites[e.cle] = note;
+  };
   const annonce = annonces.find((a) => a.id === String(e.article));
   const sansObjet = L.favoriSansObjet(annonces, e.article);
   if (sansObjet) {
     // Annonce vendue ou retirée depuis le favori : on passe au suivant tout de suite, sans écrire à Vinted.
-    file.shift();
-    traites[e.cle] = { le: new Date().toISOString(), resultat: 'sans-objet', raison: sansObjet };
+    file.splice(idx, 1);
+    marquer('sans-objet', { raison: sansObjet });
     const { introuvables = 0 } = await lire('introuvables');
-    await ecrire({ file, traites, introuvables: introuvables + 1 });
+    await ecrire({ file, traites, offresFaites, introuvables: introuvables + 1 });
     if (file.length) chrome.alarms.create('favoris', { when: Date.now() + 5000 });
     return;
   }
@@ -421,13 +445,14 @@ async function envoyerUnFavori() {
     const id = conv && conv.conversation_id;
     if (!id) throw Object.assign(new Error('Conversation non créée.'), { code: 'vinted' });
     await vinted(`https://api.vinted.fr/messaging/main/conversations/${id}/replies`, 'POST', {
-      content: L.composerMessage(favoris.modeles, annonce ? annonce.titre : ''),
+      content: estOffre ? L.composerOffre(annonce ? annonce.titre : '', e.prix, e.ancien) : L.composerMessage(favoris.modeles, annonce ? annonce.titre : ''),
       is_personal_data_sharing_check_skipped: false,
       photo_temp_uuids: null,
     });
-    file.shift();
-    traites[e.cle] = { le: new Date().toISOString(), resultat: 'envoye' };
-    await ecrire({ file, traites, envoyes: envoyes + 1 });
+    file.splice(idx, 1);
+    marquer('envoye');
+    const { offresEnvoyees = 0 } = await lire('offresEnvoyees');
+    await ecrire({ file, traites, offresFaites, ...(estOffre ? { offresEnvoyees: offresEnvoyees + 1 } : { envoyes: envoyes + 1 }) });
     await suivant();
   } catch (err) {
     if (err.code === 'onglet' || err.code === 'session') {
@@ -437,16 +462,16 @@ async function envoyerUnFavori() {
     }
     if (err.statut === 404 || err.statut === 410) {
       // Annonce retirée ou vendue, ou compte supprimé entre-temps : inutile d'insister.
-      file.shift();
-      traites[e.cle] = { le: new Date().toISOString(), resultat: 'introuvable' };
+      file.splice(idx, 1);
+      marquer('introuvable');
       const { introuvables = 0 } = await lire('introuvables');
-      await ecrire({ file, traites, introuvables: introuvables + 1 });
+      await ecrire({ file, traites, offresFaites, introuvables: introuvables + 1 });
       await suivant();
       return;
     }
     e.essais = (e.essais || 0) + 1;
     e.erreur = err.message;
-    if (e.essais >= 3) { file.shift(); echecs.push(e); }
+    if (e.essais >= 3) { file.splice(idx, 1); echecs.push(e); }
     await ecrire({ file, echecs });
     await suivant();
   }

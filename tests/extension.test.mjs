@@ -220,3 +220,18 @@ test('favori sans objet : annonce vendue ou retirée, pas de message', () => {
   assert.ok(L.echecIntrouvable({ erreur: 'Vinted a répondu 404.' }));
   assert.ok(!L.echecIntrouvable({ erreur: 'Vinted a répondu 500.' }));
 });
+
+test('offre aux favoris : membres connus, pas de doublon, message avec les prix', () => {
+  const traites = { '11-500': { resultat: 'envoye' }, '12-500': { resultat: 'ignore-ancien' }, '13-600': {}, '1-2-500': {} };
+  const file = [{ cle: '14-500', membre: '14', article: '500' }];
+  assert.deepEqual(L.membresFavoris(traites, file, 500).sort(), ['1-2', '11', '12', '14']);
+  assert.deepEqual(L.favorisConnus(traites, file, ['500', '600', '700']), { 500: 4, 600: 1 });
+  const maintenant = '2026-12-19T10:00:00Z';
+  const o = L.offresAEnvoyer({ membres: ['11', '12'], article: '500', prix: 18, ancien: 20, offresFaites: { '12-500': { le: '2026-12-15T10:00:00Z' } }, maintenant });
+  assert.deepEqual(o.map((x) => x.cle), ['offre-11-500']);
+  assert.deepEqual(L.offresAEnvoyer({ membres: ['11'], article: '500', prix: 18, ancien: 20, file: o, maintenant }), []);
+  for (let i = 0; i < L.MESSAGES_OFFRE.length; i++) {
+    const m = L.composerOffre('Blazer noir femme', 18.5, 20, () => i / L.MESSAGES_OFFRE.length);
+    assert.match(m, /18,50 €/); assert.match(m, /20 €/); assert.match(m, /blazer/i); assert.doesNotMatch(m, /\{|undefined|NaN/);
+  }
+});

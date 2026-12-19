@@ -128,8 +128,24 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
     for (const s of de('republier')) {
       t.push({ id: `republier-${s.article.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `🔁 Republier « ${s.article.titre} »`, detail: `${s.age} jours sans favori${s.vues !== null ? ` · ${s.vues} vues` : ''}`, echeance: null, action: 'republier', cible: s.article.id });
     }
+    // Offre : l'extension (0.12.11+) sait qui a mis l'annonce en favori depuis
+    // l'activation des messages, et peut leur envoyer l'offre elle-même.
+    const fav = (direct && direct.favoris) || {};
+    const prixTxt = (v) => String(v).replace('.', ',');
     for (const s of de('offre')) {
-      t.push({ id: `offre-${s.article.id}`, groupe: 'jour', source: 'Favoris', titre: `💬 Offre aux ${pl(s.favoris, 'favori')} de « ${s.article.titre} »`, detail: `Propose ${String(s.offre).replace('.', ',')} € au lieu de ${String(s.article.prixAffiche).replace('.', ',')} €`, echeance: null, action: 'offre', cible: s.article.id });
+      const vid = s.article.annonceVinted ? String(s.article.annonceVinted) : null;
+      const base = { id: `offre-${s.article.id}`, groupe: 'jour', source: 'Favoris', titre: `💬 Offre aux ${pl(s.favoris, 'favori')} de « ${s.article.titre} »`, echeance: null, cible: s.article.id };
+      const propose = `Propose ${prixTxt(s.offre)} € au lieu de ${prixTxt(s.article.prixAffiche)} €`;
+      if (!fav.connus || !vid) { t.push({ ...base, detail: propose, action: 'offre' }); continue; }
+      const enAttente = (fav.offresEnAttente || {})[vid] || 0;
+      const connus = fav.connus[vid] || 0;
+      if (enAttente) {
+        t.push({ ...base, detail: `${pl(enAttente, 'offre')} à ${prixTxt(s.offre)} € en cours d’envoi par le PC`, action: null });
+      } else if (connus) {
+        t.push({ ...base, detail: `${propose} · ${connus === s.favoris ? `les ${pl(connus, 'favori')}` : `${connus} sur ${s.favoris} favoris`} connus du PC : il leur envoie le message`, action: 'offre-auto', prix: s.offre, ancien: s.article.prixAffiche, vinted: vid, connus });
+      } else {
+        t.push({ ...base, detail: `Ses favoris datent d’avant l’extension : impossible de savoir qui les a mis. Plutôt une baisse de prix (−10 %), ou coche.`, action: 'baisser' });
+      }
     }
     for (const s of de('baisser')) {
       t.push({ id: `baisser-${s.article.id}`, groupe: 'jour', source: 'Dernier recours', titre: `📉 Baisser « ${s.article.titre} » de 10 %`, detail: 'Déjà republiée, toujours sans favori', echeance: null, action: 'baisser', cible: s.article.id });

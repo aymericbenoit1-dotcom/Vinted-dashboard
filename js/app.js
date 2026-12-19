@@ -360,15 +360,16 @@ function concretiserCout(article) {
   return true;
 }
 
-async function envoyerCommande(action, libelle) {
+async function envoyerCommande(action, libelle, extra = {}) {
   const config = configSync();
-  if (!config.jeton || !config.gistId) { toast('Active d’abord la synchro'); return; }
-  const commandes = [...lireListe(CLE_COMMANDES), { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, action, le: new Date().toISOString() }].slice(-20);
+  if (!config.jeton || !config.gistId) { toast('Active d’abord la synchro'); return false; }
+  const commandes = [...lireListe(CLE_COMMANDES), { ...extra, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, action, le: new Date().toISOString() }].slice(-20);
   ecrireLocal(CLE_COMMANDES, JSON.stringify(commandes));
   try {
     await ecrireCommandes(config.jeton, config.gistId, commandes);
     toast(`${libelle} : envoyé au PC (exécuté à sa prochaine synchro)`);
-  } catch (e) { toast(e.message || 'Envoi impossible'); }
+    return true;
+  } catch (e) { toast(e.message || 'Envoi impossible'); return false; }
 }
 
 function carteVinted(r) {
@@ -639,14 +640,14 @@ function dessinerTaches() {
     const anime = animTaches.ouverture || (id && id === animTaches.nouvelle);
     return anime ? ` entre" style="--i:${Math.min(rang++, 12)}` : '';
   };
-  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait' };
+  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait', 'offre-auto': 'Envoyer l’offre' };
   const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
       ${x.photo ? `<img class="tache-photo" src="${esc(x.photo)}" alt="" loading="lazy">` : ''}
       <span class="tache-texte"><span class="tache-tete"><span class="tache-source">⚡ ${esc(x.source)}</span>${ech(x.echeance)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
         ${x.jumeaux ? `<small class="tache-jumeaux">${x.jumeaux} ventes de cet article : la photo, le prix et la conversation font la différence</small>` : ''}
         ${x.action === 'delai' ? `<span class="tache-actions">${x.lien ? `<a class="bouton principal petit" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir la conversation</a>` : ''}<label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
-        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}">${boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span></div>`;
+        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}</span>` : ''}</span></div>`;
   const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>
@@ -682,6 +683,16 @@ function dessinerTaches() {
     });
   }));
   corps.querySelectorAll('[data-faire]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.faire === 'offre-auto') {
+      // Le PC envoie l'offre à chaque favori connu, à son rythme (3 à 6 min d'écart, rien la nuit).
+      b.disabled = true;
+      envoyerCommande('offre-favoris', 'Offre aux favoris', { article: b.dataset.vinted, prix: Number(b.dataset.prix), ancien: Number(b.dataset.ancien) }).then((ok) => {
+        if (!ok) { b.disabled = false; return; }
+        const art = donnees.articles.find((a) => a.id === b.dataset.cible);
+        sortirTache(b.closest('.tache'), () => { if (art) { art.offreLe = ref(); sauver(); } });
+      });
+      return;
+    }
     if (['commande', 'republier', 'offre'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
     faireTache(b.dataset.faire, b.dataset.cible);
   }));

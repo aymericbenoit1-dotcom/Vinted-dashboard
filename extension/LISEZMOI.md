@@ -119,6 +119,14 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   nouvel essai dans 1 h au lieu de 24. Les vrais refus (403, 429) gardent
   l'arrêt de 24 h. Une pause de 24 h posée pour un 401 par une version
   d'avant est levée à la mise à jour.
+- **Offre aux favoris automatique** (0.12.11) : sur la tâche « Offre aux
+  favoris » de Resold, « Envoyer aux N favoris » demande au PC d'écrire à
+  chaque membre connu (ceux qui ont mis l'annonce en favori depuis
+  l'activation des messages) : le prix proposé et le prix affiché, quatre
+  tournures. Les offres passent avant les nouveaux favoris, au même rythme
+  (3 à 6 min, rien de minuit à 9 h), une par membre et par article tous les
+  7 jours au plus. Si aucun favori n'est connu (annonce d'avant
+  l'extension), Resold propose plutôt la baisse de 10 %.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

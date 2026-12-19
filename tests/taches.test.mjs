@@ -78,6 +78,12 @@ test('annonces : republier, offre aux favoris, −10 % en dernier recours', () =
   const t = T.tachesAuto({ articles, direct: { annonces }, reglages: {}, ref });
   assert.deepEqual(t.map((x) => x.id), ['republier-a', 'offre-b', 'baisser-c']);
   assert.match(t[1].detail, /27 €/);
+  // Extension 0.12.11 : favoris connus → le PC envoie l'offre ; inconnus → baisse.
+  const offre = (direct) => T.tachesAuto({ articles, direct: { annonces, ...direct }, reglages: {}, ref }).find((x) => x.id === 'offre-b');
+  const auto = offre({ favoris: { connus: { 2: 3 } } });
+  assert.equal(auto.action, 'offre-auto'); assert.equal(auto.vinted, '2'); assert.equal(auto.prix, 27); assert.equal(auto.connus, 3);
+  assert.equal(offre({ favoris: { connus: {} } }).action, 'baisser');
+  assert.match(offre({ favoris: { connus: { 2: 3 }, offresEnAttente: { 2: 3 } } }).detail, /en cours d’envoi/);
 });
 
 test('colis : photo, prix, conversation, même article vendu deux fois', () => {
