@@ -113,19 +113,22 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   if (aTrier) t.push({ id: 'trier', groupe: 'jour', source: 'Vinted', titre: `🏷️ Trier ${pl(aTrier, 'annonce')} : à toi, partagé ou Shein`, detail: 'Arrivées toutes seules depuis Vinted', echeance: null, action: 'trier', cible: null });
   // Plan : annonces à publier aujourd'hui.
   // Même avant d'avoir démarré le plan : 5 par jour par défaut.
+  // Les reposts à faire comptent dans les annonces du jour : 1 repost → 4 nouvelles.
+  const reposts = repostsAFaire(articles, direct, ref);
   if (plan && plan.annoncesJour > 0) {
     const publiees = publieesLe(articles, ref, direct && direct.annonces);
-    const reste = Math.max(0, (plan.annoncesJour || 0) - publiees);
-    if (reste) t.push({ id: `publier-${ref}`, groupe: 'jour', source: 'Plan', titre: `✍️ Publier ${pl(reste, 'annonce')}`, detail: `${publiees} / ${plan.annoncesJour} publiées aujourd’hui`, echeance: ref, action: null, cible: null });
+    const reste = Math.max(0, (plan.annoncesJour || 0) - publiees - reposts.length);
+    const dontReposts = reposts.length ? ` · + ${reposts.length > 1 ? `${reposts.length} reposts` : '1 repost'} à faire` : '';
+    if (reste) t.push({ id: `publier-${ref}`, groupe: 'jour', source: 'Plan', titre: `✍️ Publier ${reposts.length ? `${reste} nouvelle${reste > 1 ? 's' : ''} annonce${reste > 1 ? 's' : ''}` : pl(reste, 'annonce')}`, detail: `${publiees} / ${plan.annoncesJour} publiées aujourd’hui${dontReposts}`, echeance: ref, action: null, cible: null });
   }
   // Repost : un article Shein vendu se remet en ligne 2 à 3 jours après la vente
   // (il se rachète). La tâche part toute seule dès qu'une annonce du même titre
   // est en ligne sur Vinted, ou avec « Fait ».
-  for (const a of repostsAFaire(articles, direct, ref)) {
+  for (const a of reposts) {
     const j = joursEntre(a.dateVente, ref);
     t.push({
       id: `repost-${a.id}`, groupe: 'jour', source: 'Repost', titre: `🔁 Remettre en ligne « ${a.titre} »`,
-      detail: `Vendue il y a ${j} jours${Number.isFinite(a.prixVente) ? ` à ${String(a.prixVente).replace('.', ',')} €` : ''} · même photos, même titre, même prix`,
+      detail: `Vendue il y a ${j} jours${Number.isFinite(a.prixVente) ? ` à ${String(a.prixVente).replace('.', ',')} €` : ''} · elle compte dans tes annonces du jour. Une fois en ligne, relie-la à cette vente dans « Trier »`,
       echeance: ajouterJoursIso(a.dateVente, DELAI_REPOST + 1), action: 'repost', cible: a.id, photo: a.photoVinted || null,
     });
   }
@@ -239,9 +242,13 @@ export const FENETRE_REPOST = 14;
  * pas encore notés « reposté », et sans annonce du même titre en ligne sur
  * Vinted. Un seul par titre (la vente la plus récente).
  */
-export function repostsAFaire(articles, direct, ref) {
-  const enLigne = new Set(((direct && direct.annonces) || []).filter((x) => annonceActive(x)).map((x) => normaliserTitre(x.titre)).filter(Boolean));
-  for (const a of articles || []) if (a.statut === 'en_vente') enLigne.add(normaliserTitre(a.titre));
+export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, titresEnLigne = true } = {}) {
+  // Même titre déjà en ligne : reposté sans le dire (si le titre n'a pas changé).
+  const enLigne = new Set();
+  if (titresEnLigne) {
+    for (const x of ((direct && direct.annonces) || []).filter((y) => annonceActive(y))) enLigne.add(normaliserTitre(x.titre));
+    for (const a of articles || []) if (a.statut === 'en_vente') enLigne.add(normaliserTitre(a.titre));
+  }
   const groupes = new Map();
   for (const a of articles || []) {
     if (a.statut !== 'vendu' || a.origine !== 'achat' || !a.dateVente) continue;
@@ -253,10 +260,21 @@ export function repostsAFaire(articles, direct, ref) {
   for (const g of groupes.values()) {
     const derniere = g.reduce((x, y) => (y.dateVente > x.dateVente ? y : x));
     const j = joursEntre(derniere.dateVente, ref);
-    if (j < DELAI_REPOST || j > FENETRE_REPOST) continue;
+    if (j < delai || j > FENETRE_REPOST) continue;
     // Déjà noté « reposté » depuis cette vente, sur cet article ou un autre du même titre.
     if (g.some((a) => a.repostLe && a.repostLe >= derniere.dateVente)) continue;
     res.push(derniere);
   }
   return res;
+}
+
+/**
+ * Pour relier une nouvelle annonce à la vente qu'elle reposte (titre, photos
+ * et description changent) : les ventes Shein des 14 derniers jours pas
+ * encore repostées, dès le jour de la vente, les plus proches en prix d'abord.
+ */
+export function repostsEnAttente(articles, ref, prix = null) {
+  const liste = repostsAFaire(articles, null, ref, { delai: 0, titresEnLigne: false });
+  const ecart = (a) => (Number.isFinite(prix) && Number.isFinite(a.prixVente) ? Math.abs(a.prixVente - prix) : 0);
+  return liste.sort((a, b) => ecart(a) - ecart(b) || (b.dateVente || '').localeCompare(a.dateVente || ''));
 }

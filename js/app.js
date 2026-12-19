@@ -325,16 +325,15 @@ function importerAnnonces() {
     const tNouv = V.normaliserTitre(x.titre);
     const modele = tNouv ? donnees.articles.filter((a) => a.statut === 'vendu' && a.origine === 'achat' && V.normaliserTitre(a.titre) === tNouv)
       .sort((a, b) => (b.dateVente || '').localeCompare(a.dateVente || ''))[0] : null;
-    if (modele) modele.repostLe = modele.repostLe && modele.repostLe >= (modele.dateVente || '') ? modele.repostLe : ref();
-    else creees.push(x);
+    if (!modele) creees.push(x);
     journaliser(modele ? `Repost reconnu : « ${x.titre} » (${euros(x.prix)})` : `Annonce Vinted ajoutée : « ${x.titre} » (${euros(x.prix)})`);
-    const cout = modele ? (modele.coutPrevu || (modele.prixAchat > 0 ? { prix: modele.prixAchat, port: 0, protection: 0 } : null)) : null;
-    donnees.articles.push({
-      id: nouvelId(), titre: x.titre || 'Annonce Vinted', marque: x.marque || '', taille: x.taille || '', categorie: modele ? modele.categorie || '' : '',
-      origine: modele ? 'achat' : 'perso', prixAchat: modele ? null : 0, prixAffiche: x.prix, dateMiseEnLigne: (x.publie && PG.jourLocal(x.publie)) || ref(), statut: 'en_vente', prixVente: null, dateVente: null,
-      annonceVinted: x.id, annonceAuto: true, photoVinted: x.photo || undefined, creeA: new Date().toISOString(),
-      ...(modele ? { coutAVenir: true, dateAchat: null, ...(cout ? { coutPrevu: cout } : {}) } : { origineAConfirmer: true }),
-    });
+    const nouvel = {
+      id: nouvelId(), titre: x.titre || 'Annonce Vinted', marque: x.marque || '', taille: x.taille || '', categorie: '',
+      origine: 'perso', prixAchat: 0, prixAffiche: x.prix, dateMiseEnLigne: (x.publie && PG.jourLocal(x.publie)) || ref(), statut: 'en_vente', prixVente: null, dateVente: null,
+      annonceVinted: x.id, annonceAuto: true, origineAConfirmer: true, photoVinted: x.photo || undefined, creeA: new Date().toISOString(),
+    };
+    if (modele) relierRepost(nouvel, modele);
+    donnees.articles.push(nouvel);
   }
   if (liees.length || prix.length || nouvelles.length || photosMaj || datesMaj) sauver();
   if (creees.length) toast(creees.length > 1 ? `${creees.length} annonces Vinted ajoutées : dis d’où elles viennent` : `Nouvelle annonce : « ${creees[0].titre} »`);
@@ -810,8 +809,39 @@ function ouvrirOrigine(art) {
   const autres = donnees.articles.filter((a) => a.id !== art.id && a.statut === 'vendu' && (a.coutAVenir || a.origineAConfirmer || a.aCompleter)).slice(0, 15);
   $('#origine-commande').innerHTML = autres.length ? autres.map((a) => `<label class="ligne-commande"><input type="checkbox" value="${esc(a.id)}"><span>${esc(a.titre)}</span><span class="champ-euro"><input type="number" step="0.01" min="0" inputmode="decimal" placeholder="prix" data-prix-de="${esc(a.id)}" disabled></span></label>`).join('') : '<p class="note">Aucun autre article en attente.</p>';
   $('#origine-commande').querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () => { const p = $(`[data-prix-de="${c.value}"]`); p.disabled = !c.checked; if (c.checked) p.focus(); }));
+  // Une annonce en vente peut être le repost d'une vente Shein récente.
+  const candidats = art.statut === 'en_vente' && !art.repostDe ? T.repostsEnAttente(donnees.articles, ref(), art.prixAffiche).slice(0, 6) : [];
+  $('#origine-repost').hidden = !candidats.length;
+  $('#origine-repost-liste').innerHTML = candidats.map((a) => `<button type="button" class="ligne-repost" data-repost-de="${esc(a.id)}">
+      ${a.photoVinted ? `<img src="${esc(a.photoVinted)}" alt="" loading="lazy">` : '<span class="sans-photo"></span>'}
+      <span><strong>${esc(a.titre)}</strong><small>vendue ${dateFr(a.dateVente).slice(0, 5)} à ${euros(a.prixVente)}${a.prixVente === art.prixAffiche ? ' · même prix' : ''}</small></span></button>`).join('');
   majOrigine();
   dlg.showModal();
+}
+$('#origine-repost-liste').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-repost-de]');
+  if (!b) return;
+  const art = donnees.articles.find((a) => a.id === $('#form-origine').id.value);
+  const modele = donnees.articles.find((a) => a.id === b.dataset.repostDe);
+  if (!art || !modele) return;
+  relierRepost(art, modele);
+  sauver();
+  fermerDialogue($('#dialogue-origine'));
+  toast(`Repost de « ${modele.titre} » noté`);
+});
+
+/** Une annonce remise en ligne après une vente Shein : même origine, même coût prévu, repost coché. */
+function relierRepost(art, modele) {
+  const cout = modele.coutPrevu || (modele.prixAchat > 0 ? { prix: modele.prixAchat, port: 0, protection: 0 } : null);
+  art.origine = 'achat';
+  art.prixAchat = null;
+  art.dateAchat = null;
+  art.coutAVenir = true;
+  if (cout) art.coutPrevu = cout;
+  if (!art.categorie && modele.categorie) art.categorie = modele.categorie;
+  art.repostDe = modele.id;
+  delete art.origineAConfirmer; delete art.aCompleter; delete art.partGardee; delete art.achatId;
+  modele.repostLe = ref();
 }
 
 function majOrigine() {

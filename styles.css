@@ -1132,3 +1132,11 @@ main { padding-bottom: 90px; }
 .tache.fait .coche-tache.coche { background: #3ccf6e; border-color: #3ccf6e; }
 .tache.fait .tache-photo { width: 40px; height: 40px; opacity: .8; }
 .radar-date, .radar-diag { font-size: .75rem; color: var(--texte-3); }
+
+/* « D'où vient-il ? » : relier une annonce à la vente qu'elle reposte */
+.origine-repost { display: flex; flex-direction: column; gap: 8px; }
+.ligne-repost { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; text-align: left; padding: 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bordure); color: var(--texte); }
+.ligne-repost img, .ligne-repost .sans-photo { width: 44px; height: 56px; flex: none; object-fit: cover; border-radius: 8px; background: var(--surface); }
+.ligne-repost span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ligne-repost strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ligne-repost small { color: var(--texte-2); }

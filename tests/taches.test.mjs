@@ -145,3 +145,18 @@ test('repost : un article Shein vendu se remet en ligne 2 jours après', () => {
   assert.equal(t.length, 2);
   assert.equal(t.find((x) => x.cible === 'a').echeance, '2026-12-20');
 });
+
+test('repost : compté dans les annonces du jour, relié même avec un autre titre', () => {
+  const ref = '2026-12-19';
+  const articles = [
+    { id: 'a', titre: 'Robe satin noire', statut: 'vendu', origine: 'achat', prixVente: 25, dateVente: '2026-12-17' },
+    { id: 'b', titre: 'Robe pull', statut: 'vendu', origine: 'achat', prixVente: 18, dateVente: '2026-12-19' },
+  ];
+  const plan = { annoncesJour: 5 };
+  const publier = T.tachesAuto({ articles, plan, reglages: {}, ref }).find((x) => x.id.startsWith('publier-'));
+  assert.equal(publier.titre, '✍️ Publier 4 nouvelles annonces');
+  assert.match(publier.detail, /\+ 1 repost à faire/);
+  // Pour relier la nouvelle annonce : les ventes du jour comprises, la plus proche en prix d'abord.
+  assert.deepEqual(T.repostsEnAttente(articles, ref, 18).map((a) => a.id), ['b', 'a']);
+  assert.deepEqual(T.repostsEnAttente([{ ...articles[0], repostLe: '2026-12-18' }], ref), []);
+});

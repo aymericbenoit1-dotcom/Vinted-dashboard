@@ -50,10 +50,13 @@ par l'extension (`js/programme.js`, pur et testé) ; les réglages sont dans
   republication restée sans favori.
 - **Repost des ventes Shein** : 2 jours après la vente d'un article Shein
   (origine achat), une tâche « Remettre en ligne » (jusqu'à 14 jours après la
-  vente, une par titre). Elle part seule dès qu'une annonce du même titre est
-  en ligne sur Vinted, ou avec « Fait » (`repostLe`). La nouvelle annonce est
-  reconnue comme un repost : origine Shein et coût prévu repris de l'article
-  vendu, rien à trier.
+  vente, une par titre). Les reposts à faire comptent dans les annonces du
+  jour : un repost, quatre nouvelles annonces. Titre, photos et description
+  changent : la nouvelle annonce arrive dans « Trier », où « Ou c'est le
+  repost d'une vente ? » propose les ventes Shein des 14 derniers jours (la
+  plus proche en prix d'abord) ; Resold reprend l'origine Shein et le coût
+  prévu (`repostDe`) et coche le repost (`repostLe`). Même titre : reconnu
+  tout seul. « Fait » reste possible.
 - **Ce qui marche chez toi** : ventes par type d'article depuis le début du
   plan (nombre, marge moyenne, coefficient), et les ventes sous ×2.
 - **Notifications** : programme du matin (9 h), bilan du soir (21 h), bilan
