@@ -321,12 +321,19 @@ function importerAnnonces() {
       datesMaj += 1;
       continue;
     }
-    creees.push(x);
-    journaliser(`Annonce Vinted ajoutée : « ${x.titre} » (${euros(x.prix)})`);
+    // Le repost d'un article Shein déjà vendu : même origine, même coût prévu, rien à trier.
+    const tNouv = V.normaliserTitre(x.titre);
+    const modele = tNouv ? donnees.articles.filter((a) => a.statut === 'vendu' && a.origine === 'achat' && V.normaliserTitre(a.titre) === tNouv)
+      .sort((a, b) => (b.dateVente || '').localeCompare(a.dateVente || ''))[0] : null;
+    if (modele) modele.repostLe = modele.repostLe && modele.repostLe >= (modele.dateVente || '') ? modele.repostLe : ref();
+    else creees.push(x);
+    journaliser(modele ? `Repost reconnu : « ${x.titre} » (${euros(x.prix)})` : `Annonce Vinted ajoutée : « ${x.titre} » (${euros(x.prix)})`);
+    const cout = modele ? (modele.coutPrevu || (modele.prixAchat > 0 ? { prix: modele.prixAchat, port: 0, protection: 0 } : null)) : null;
     donnees.articles.push({
-      id: nouvelId(), titre: x.titre || 'Annonce Vinted', marque: x.marque || '', taille: x.taille || '', categorie: '',
-      origine: 'perso', prixAchat: 0, prixAffiche: x.prix, dateMiseEnLigne: (x.publie && PG.jourLocal(x.publie)) || ref(), statut: 'en_vente', prixVente: null, dateVente: null,
-      annonceVinted: x.id, annonceAuto: true, origineAConfirmer: true, photoVinted: x.photo || undefined, creeA: new Date().toISOString(),
+      id: nouvelId(), titre: x.titre || 'Annonce Vinted', marque: x.marque || '', taille: x.taille || '', categorie: modele ? modele.categorie || '' : '',
+      origine: modele ? 'achat' : 'perso', prixAchat: modele ? null : 0, prixAffiche: x.prix, dateMiseEnLigne: (x.publie && PG.jourLocal(x.publie)) || ref(), statut: 'en_vente', prixVente: null, dateVente: null,
+      annonceVinted: x.id, annonceAuto: true, photoVinted: x.photo || undefined, creeA: new Date().toISOString(),
+      ...(modele ? { coutAVenir: true, dateAchat: null, ...(cout ? { coutPrevu: cout } : {}) } : { origineAConfirmer: true }),
     });
   }
   if (liees.length || prix.length || nouvelles.length || photosMaj || datesMaj) sauver();
@@ -640,7 +647,7 @@ function dessinerTaches() {
     const anime = animTaches.ouverture || (id && id === animTaches.nouvelle);
     return anime ? ` entre" style="--i:${Math.min(rang++, 12)}` : '';
   };
-  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait', 'offre-auto': 'Envoyer l’offre' };
+  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait', 'offre-auto': 'Envoyer l’offre', repost: 'Fait' };
   const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
       ${x.photo ? `<img class="tache-photo" src="${esc(x.photo)}" alt="" loading="lazy">` : ''}
@@ -693,7 +700,7 @@ function dessinerTaches() {
       });
       return;
     }
-    if (['commande', 'republier', 'offre'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
+    if (['commande', 'republier', 'offre', 'repost'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
     faireTache(b.dataset.faire, b.dataset.cible);
   }));
   corps.querySelectorAll('[data-delai]').forEach((champ) => champ.addEventListener('change', () => {
@@ -745,6 +752,7 @@ function faireTache(action, cible) {
     fermerDialogue($('#dialogue-taches'));
     if (a) ouvrirOrigine(a);
   } else if ((action === 'republier' || action === 'offre') && art) noterAnnonce(art, action);
+  else if (action === 'repost' && art) { art.repostLe = ref(); sauver(); toast('Repost noté'); }
   else if (action === 'baisser' && art) baisserPrix(art);
   else if (action === 'urssaf') { fermerDialogue($('#dialogue-taches')); etat.vue = 'bilan'; rendre(); }
 }

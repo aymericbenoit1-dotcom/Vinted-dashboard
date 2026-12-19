@@ -5,6 +5,7 @@
 import { joursEntre, ajouterJoursIso, aBaisser } from './calculs.js';
 import { periodes } from './urssaf.js';
 import { santeAnnonces, publieesLe } from './programme.js';
+import { annonceActive, normaliserTitre } from './vinted.js';
 
 const pl = (x, mot) => `${x} ${mot}${x > 1 ? 's' : ''}`;
 const JOURS_COURTS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
@@ -117,6 +118,17 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
     const reste = Math.max(0, (plan.annoncesJour || 0) - publiees);
     if (reste) t.push({ id: `publier-${ref}`, groupe: 'jour', source: 'Plan', titre: `✍️ Publier ${pl(reste, 'annonce')}`, detail: `${publiees} / ${plan.annoncesJour} publiées aujourd’hui`, echeance: ref, action: null, cible: null });
   }
+  // Repost : un article Shein vendu se remet en ligne 2 à 3 jours après la vente
+  // (il se rachète). La tâche part toute seule dès qu'une annonce du même titre
+  // est en ligne sur Vinted, ou avec « Fait ».
+  for (const a of repostsAFaire(articles, direct, ref)) {
+    const j = joursEntre(a.dateVente, ref);
+    t.push({
+      id: `repost-${a.id}`, groupe: 'jour', source: 'Repost', titre: `🔁 Remettre en ligne « ${a.titre} »`,
+      detail: `Vendue il y a ${j} jours${Number.isFinite(a.prixVente) ? ` à ${String(a.prixVente).replace('.', ',')} €` : ''} · même photos, même titre, même prix`,
+      echeance: ajouterJoursIso(a.dateVente, DELAI_REPOST + 1), action: 'repost', cible: a.id, photo: a.photoVinted || null,
+    });
+  }
   // Annonces qui dorment ou qui ont des favoris : republier, offre aux
   // favoris, −10 % en dernier recours (5 de chaque au plus). Sans les
   // annonces relevées par l'extension, on garde l'ancienne règle (30 jours).
@@ -214,4 +226,37 @@ export function journalFaites(journal, auto, ref, maintenant = new Date().toISOS
   const vues = {};
   for (const x of auto) vues[x.id] = { titre: x.titre, detail: x.detail || '', photo: x.photo || null };
   return { jour: ref, vues, faites: faites.slice(-60) };
+}
+
+// ---------- Repost des articles Shein vendus ----------
+/** Jours après la vente avant de remettre l'article en ligne. */
+export const DELAI_REPOST = 2;
+/** Au-delà, une vente ne propose plus de repost (rien d'ancien qui ressurgit). */
+export const FENETRE_REPOST = 14;
+
+/**
+ * Les articles Shein vendus à remettre en ligne : vendus il y a 2 à 14 jours,
+ * pas encore notés « reposté », et sans annonce du même titre en ligne sur
+ * Vinted. Un seul par titre (la vente la plus récente).
+ */
+export function repostsAFaire(articles, direct, ref) {
+  const enLigne = new Set(((direct && direct.annonces) || []).filter((x) => annonceActive(x)).map((x) => normaliserTitre(x.titre)).filter(Boolean));
+  for (const a of articles || []) if (a.statut === 'en_vente') enLigne.add(normaliserTitre(a.titre));
+  const groupes = new Map();
+  for (const a of articles || []) {
+    if (a.statut !== 'vendu' || a.origine !== 'achat' || !a.dateVente) continue;
+    const t = normaliserTitre(a.titre);
+    if (!t || enLigne.has(t)) continue;
+    groupes.set(t, [...(groupes.get(t) || []), a]);
+  }
+  const res = [];
+  for (const g of groupes.values()) {
+    const derniere = g.reduce((x, y) => (y.dateVente > x.dateVente ? y : x));
+    const j = joursEntre(derniere.dateVente, ref);
+    if (j < DELAI_REPOST || j > FENETRE_REPOST) continue;
+    // Déjà noté « reposté » depuis cette vente, sur cet article ou un autre du même titre.
+    if (g.some((a) => a.repostLe && a.repostLe >= derniere.dateVente)) continue;
+    res.push(derniere);
+  }
+  return res;
 }

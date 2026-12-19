@@ -124,3 +124,24 @@ test('publier : compté aussi depuis les annonces Vinted du jour, plan démarré
   assert.equal(p.titre, '✍️ Publier 3 annonces');
   assert.equal(p.detail, '2 / 5 publiées aujourd’hui');
 });
+
+test('repost : un article Shein vendu se remet en ligne 2 jours après', () => {
+  const ref = '2026-12-19';
+  const art = (id, titre, dateVente, extra = {}) => ({ id, titre, statut: 'vendu', origine: 'achat', prixVente: 25, dateVente, ...extra });
+  const articles = [
+    art('a', 'Robe satin noire', '2026-12-17'),
+    art('b', 'Robe pull grise', '2026-12-18'), // trop tôt
+    art('c', 'Robe longue', '2026-12-01'), // trop vieux
+    art('d', 'Robe velours rouge', '2026-12-16'),
+    art('e', 'Robe velours rouge', '2026-12-10'), // même titre : la dernière vente seule
+    { ...art('f', 'Jean', '2026-12-16'), origine: 'perso' }, // pas Shein
+    art('g', 'Robe bustier', '2026-12-15'),
+    art('h', 'Robe fourreau', '2026-12-15', { repostLe: '2026-12-17' }),
+  ];
+  const direct = { annonces: [{ id: 9, titre: 'Robe bustier', etat: '', fermee: false }] }; // déjà remise en ligne
+  const ids = T.repostsAFaire(articles, direct, ref).map((a) => a.id).sort();
+  assert.deepEqual(ids, ['a', 'd']);
+  const t = T.tachesAuto({ articles, direct, reglages: {}, ref }).filter((x) => x.id.startsWith('repost-'));
+  assert.equal(t.length, 2);
+  assert.equal(t.find((x) => x.cible === 'a').echeance, '2026-12-20');
+});

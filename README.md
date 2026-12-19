@@ -48,6 +48,12 @@ par l'extension (`js/programme.js`, pur et testé) ; les réglages sont dans
   **offre aux favoris** (−10 %, jamais sous ×2 le coût, une par semaine,
   `offreLe`), puis **−10 %** en dernier recours, 7 jours après une
   republication restée sans favori.
+- **Repost des ventes Shein** : 2 jours après la vente d'un article Shein
+  (origine achat), une tâche « Remettre en ligne » (jusqu'à 14 jours après la
+  vente, une par titre). Elle part seule dès qu'une annonce du même titre est
+  en ligne sur Vinted, ou avec « Fait » (`repostLe`). La nouvelle annonce est
+  reconnue comme un repost : origine Shein et coût prévu repris de l'article
+  vendu, rien à trier.
 - **Ce qui marche chez toi** : ventes par type d'article depuis le début du
   plan (nombre, marge moyenne, coefficient), et les ventes sous ×2.
 - **Notifications** : programme du matin (9 h), bilan du soir (21 h), bilan
