@@ -211,6 +211,12 @@ function retirerDoublons() {
       if (garde.coutAVenir) { garde.aCommander = true; concretiserCout(garde); }
     }
     if (!garde.photoVinted && doublon.photoVinted) garde.photoVinted = doublon.photoVinted;
+    // Repost reconnu sur le doublon : l'article gardé reprend le lien et le coût prévu s'il n'en a pas.
+    if (doublon.repostDe && !garde.repostDe) {
+      garde.repostDe = doublon.repostDe;
+      if (garde.origineAConfirmer) { garde.origine = 'achat'; garde.prixAchat = null; garde.coutAVenir = true; delete garde.origineAConfirmer; }
+      if (!garde.coutPrevu && doublon.coutPrevu) garde.coutPrevu = doublon.coutPrevu;
+    }
     journaliser(`Doublon retiré : « ${doublon.titre} » (annonce déjà complétée)`);
   }
   const retires = new Set(paires.map((x) => x.doublon.id));

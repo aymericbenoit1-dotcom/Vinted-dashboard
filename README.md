@@ -49,11 +49,11 @@ par l'extension (`js/programme.js`, pur et testé) ; les réglages sont dans
   `offreLe`), puis **−10 %** en dernier recours, 7 jours après une
   republication restée sans favori.
 - **Repost des ventes Shein** : 2 jours après la vente d'un article Shein
-  (origine achat), une tâche « Remettre en ligne » (jusqu'à 14 jours après la
+  (origine achat), une tâche « Remettre en ligne » (jusqu'à 7 jours après la
   vente, une par titre). Les reposts à faire comptent dans les annonces du
   jour : un repost, quatre nouvelles annonces. Titre, photos et description
   changent : la nouvelle annonce arrive dans « Trier », où « Ou c'est le
-  repost d'une vente ? » propose les ventes Shein des 14 derniers jours (la
+  repost d'une vente ? » propose les ventes Shein des 7 derniers jours (la
   plus proche en prix d'abord) ; Resold reprend l'origine Shein et le coût
   prévu (`repostDe`) et coche le repost (`repostLe`). Même titre : reconnu
   tout seul. « Fait » reste possible. « Pas de repost » (achat unique) note

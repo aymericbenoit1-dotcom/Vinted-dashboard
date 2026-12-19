@@ -186,4 +186,10 @@ test('doublons d’une annonce Vinted : on garde celui que tu as complété', as
     { id: 'f', annonceVinted: 9, origine: 'partage' }, // deux complétés : on n'y touche pas
   ];
   assert.deepEqual(V.doublonsAnnonces(articles).map((x) => [x.garde.id, x.doublon.id]), [['b', 'a'], ['d', 'c']]);
+  // Un repost relié d'office sur un autre appareil est aussi un doublon.
+  const deux = [
+    { id: 'g', annonceVinted: 5, origine: 'achat', creeA: '2026-12-01' },
+    { id: 'h', annonceVinted: 5, annonceAuto: true, statut: 'en_vente', origine: 'achat', repostDe: 'x', creeA: '2026-12-19' },
+  ];
+  assert.deepEqual(V.doublonsAnnonces(deux).map((x) => [x.garde.id, x.doublon.id]), [['g', 'h']]);
 });

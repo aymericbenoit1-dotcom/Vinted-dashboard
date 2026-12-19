@@ -114,12 +114,15 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   // Plan : annonces à publier aujourd'hui.
   // Même avant d'avoir démarré le plan : 5 par jour par défaut.
   // Les reposts à faire comptent dans les annonces du jour : 1 repost → 4 nouvelles.
+  // Seuls ceux du jour (vendus il y a 2 ou 3 jours) se comptent : un retard
+  // plus ancien ne vide pas la journée.
   const reposts = repostsAFaire(articles, direct, ref);
+  const repostsDuJour = reposts.filter((a) => joursEntre(a.dateVente, ref) <= DELAI_REPOST + 1).length;
   if (plan && plan.annoncesJour > 0) {
     const publiees = publieesLe(articles, ref, direct && direct.annonces);
-    const reste = Math.max(0, (plan.annoncesJour || 0) - publiees - reposts.length);
-    const dontReposts = reposts.length ? ` · + ${reposts.length > 1 ? `${reposts.length} reposts` : '1 repost'} à faire` : '';
-    if (reste) t.push({ id: `publier-${ref}`, groupe: 'jour', source: 'Plan', titre: `✍️ Publier ${reposts.length ? `${reste} nouvelle${reste > 1 ? 's' : ''} annonce${reste > 1 ? 's' : ''}` : pl(reste, 'annonce')}`, detail: `${publiees} / ${plan.annoncesJour} publiées aujourd’hui${dontReposts}`, echeance: ref, action: null, cible: null });
+    const reste = Math.max(0, (plan.annoncesJour || 0) - publiees - repostsDuJour);
+    const dontReposts = repostsDuJour ? ` · + ${repostsDuJour > 1 ? `${repostsDuJour} reposts` : '1 repost'} à faire` : '';
+    if (reste) t.push({ id: `publier-${ref}`, groupe: 'jour', source: 'Plan', titre: `✍️ Publier ${repostsDuJour ? `${reste} nouvelle${reste > 1 ? 's' : ''} annonce${reste > 1 ? 's' : ''}` : pl(reste, 'annonce')}`, detail: `${publiees} / ${plan.annoncesJour} publiées aujourd’hui${dontReposts}`, echeance: ref, action: null, cible: null });
   }
   // Repost : un article Shein vendu se remet en ligne 2 à 3 jours après la vente
   // (il se rachète). La tâche part toute seule dès qu'une annonce du même titre
@@ -235,10 +238,10 @@ export function journalFaites(journal, auto, ref, maintenant = new Date().toISOS
 /** Jours après la vente avant de remettre l'article en ligne. */
 export const DELAI_REPOST = 2;
 /** Au-delà, une vente ne propose plus de repost (rien d'ancien qui ressurgit). */
-export const FENETRE_REPOST = 14;
+export const FENETRE_REPOST = 7;
 
 /**
- * Les articles Shein vendus à remettre en ligne : vendus il y a 2 à 14 jours,
+ * Les articles Shein vendus à remettre en ligne : vendus il y a 2 à 7 jours,
  * pas encore notés « reposté », et sans annonce du même titre en ligne sur
  * Vinted. Un seul par titre (la vente la plus récente).
  */
@@ -272,7 +275,7 @@ export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, tit
 
 /**
  * Pour relier une nouvelle annonce à la vente qu'elle reposte (titre, photos
- * et description changent) : les ventes Shein des 14 derniers jours pas
+ * et description changent) : les ventes Shein des 7 derniers jours pas
  * encore repostées, dès le jour de la vente, les plus proches en prix d'abord.
  */
 export function repostsEnAttente(articles, ref, prix = null) {

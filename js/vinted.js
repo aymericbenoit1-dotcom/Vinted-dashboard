@@ -178,7 +178,8 @@ export function doublonsAnnonces(articles) {
     groupes.get(k).push(a);
   }
   const res = [];
-  const touche = (a) => !(a.annonceAuto && a.origineAConfirmer);
+  // Créé tout seul et pas complété à la main : à trier, ou relié d'office à une vente (repost).
+  const touche = (a) => !(a.annonceAuto && (a.origineAConfirmer || (a.repostDe && a.statut === 'en_vente')));
   for (const g of groupes.values()) {
     if (g.length < 2) continue;
     const tries = [...g].sort((x, y) => (touche(y) - touche(x)) || String(x.creeA || '').localeCompare(String(y.creeA || '')));

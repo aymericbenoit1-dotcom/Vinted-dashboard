@@ -172,3 +172,23 @@ test('repost : « pas de repost » pour un achat unique', () => {
   const publier = T.tachesAuto({ articles, plan: { annoncesJour: 5 }, reglages: {}, ref }).find((x) => x.id.startsWith('publier-'));
   assert.equal(publier.titre, '✍️ Publier 5 annonces');
 });
+
+test('offres en double : deux articles reliés à la même annonce ne font qu’une tâche', () => {
+  const ref = '2026-12-20';
+  const articles = [
+    { id: 'a', titre: 'Blazer bordeaux cintrée à coupe élégante', statut: 'en_vente', prixAffiche: 30, prixAchat: 8, annonceVinted: '5' },
+    { id: 'b', titre: 'Blazer bordeaux cintrée coupe élégante', statut: 'en_vente', prixAffiche: 30, prixAchat: 8, annonceVinted: '5' },
+  ];
+  const annonces = [{ id: '5', favoris: 34, vues: 300, publie: '2026-12-01T10:00:00' }];
+  const offres = T.tachesAuto({ articles, direct: { annonces }, reglages: {}, ref }).filter((x) => x.id.startsWith('offre-'));
+  assert.equal(offres.length, 1);
+});
+
+test('repost : un retard ancien ne vide pas les annonces du jour', () => {
+  const ref = '2026-12-20';
+  const v = (id, titre, dateVente) => ({ id, titre, statut: 'vendu', origine: 'achat', prixVente: 20, dateVente });
+  const articles = [v('a', 'Robe a', '2026-12-18'), v('b', 'Robe b', '2026-12-15'), v('c', 'Robe c', '2026-12-14')];
+  const t = T.tachesAuto({ articles, plan: { annoncesJour: 5 }, reglages: {}, ref });
+  assert.equal(t.find((x) => x.id.startsWith('publier-')).titre, '✍️ Publier 4 nouvelles annonces');
+  assert.equal(t.filter((x) => x.id.startsWith('repost-')).length, 3); // les tâches restent, sans réduire le compte
+});

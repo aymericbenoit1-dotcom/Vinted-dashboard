@@ -77,10 +77,14 @@ export function prixOffre(a, coefMin = COEF_MIN) {
 export function santeAnnonces(articles, annonces, ref, { coefMin = COEF_MIN } = {}) {
   const idx = indexAnnonces(annonces);
   const liste = [];
+  // Une annonce Vinted, une ligne : deux articles reliés à la même annonce
+  // (importée sur deux appareils) ne doublent ni les tâches ni les comptes.
+  const dejaVues = new Set();
   for (const a of articles || []) {
     if (a.statut !== 'en_vente' || !a.annonceVinted) continue;
     const x = idx.get(String(a.annonceVinted));
-    if (!x || !annonceActive(x)) continue;
+    if (!x || !annonceActive(x) || dejaVues.has(String(x.id))) continue;
+    dejaVues.add(String(x.id));
     const debut = (x.publie && jourLocal(x.publie)) || a.dateMiseEnLigne || null;
     const age = debut ? Math.max(0, joursEntre(debut, ref)) : null;
     const favoris = Number.isFinite(x.favoris) ? x.favoris : null;
