@@ -841,9 +841,10 @@ function ouvrirOrigine(art) {
   // Ou elle remplace une annonce qui dormait (masquée ou supprimée), titre changé.
   const remplacees = art.statut === 'en_vente' && art.annonceAuto && !art.repostDe ? PG.republicationsPossibles(art, donnees.articles, direct && direct.annonces, ref()).slice(0, 6) : [];
   $('#origine-remplace').hidden = !remplacees.length;
-  $('#origine-remplace-liste').innerHTML = remplacees.map((a) => `<button type="button" class="ligne-repost" data-remplace="${esc(a.id)}">
+  $('#origine-remplace-liste').innerHTML = remplacees.map((a) => `<div class="ligne-remplace"><button type="button" class="ligne-repost" data-remplace="${esc(a.id)}">
       ${a.photoVinted ? `<img src="${esc(a.photoVinted)}" alt="" loading="lazy">` : '<span class="sans-photo"></span>'}
-      <span><strong>${esc(a.titre)}</strong><small>${a.statut === 'retire' ? 'retirée' : 'masquée'} · ${euros(a.prixAffiche)}${a.coutAVenir ? ' · Shein' : ''}</small></span></button>`).join('');
+      <span><strong>${esc(a.titre)}</strong><small>${a.statut === 'retire' ? 'retirée' : 'masquée'} · ${euros(a.prixAffiche)}${a.coutAVenir ? ' · Shein' : ''}</small></span></button>
+      <button type="button" class="icone-seule" data-oublier="${esc(a.id)}" aria-label="Supprimer ${esc(a.titre)} de Resold" title="Supprimer de Resold">${icone('poubelle')}</button></div>`).join('');
   $('#origine-repost-liste').innerHTML = candidats.map((a) => `<button type="button" class="ligne-repost" data-repost-de="${esc(a.id)}">
       ${a.photoVinted ? `<img src="${esc(a.photoVinted)}" alt="" loading="lazy">` : '<span class="sans-photo"></span>'}
       <span><strong>${esc(a.titre)}</strong><small>vendue ${dateFr(a.dateVente).slice(0, 5)} à ${euros(a.prixVente)}${a.prixVente === art.prixAffiche ? ' · même prix' : ''}</small></span></button>`).join('');
@@ -863,6 +864,26 @@ $('#origine-repost-liste').addEventListener('click', (e) => {
 });
 
 $('#origine-remplace-liste').addEventListener('click', (e) => {
+  const o = e.target.closest('[data-oublier]');
+  if (o) {
+    // Article masqué pour de bon : on le retire de Resold, avec ses doublons (même annonce, ou même titre au même prix).
+    const cible = donnees.articles.find((a) => a.id === o.dataset.oublier);
+    if (!cible) return;
+    const t = V.normaliserTitre(cible.titre);
+    const lot = donnees.articles.filter((a) => a.statut !== 'vendu' && (a.id === cible.id || (cible.annonceVinted && String(a.annonceVinted) === String(cible.annonceVinted)) || (V.normaliserTitre(a.titre) === t && a.prixAffiche === cible.prixAffiche && (a.statut === 'retire' || a.statut === cible.statut))));
+    if (!confirm(`Supprimer « ${cible.titre} » de Resold${lot.length > 1 ? ` (et ${lot.length - 1} doublon${lot.length > 2 ? 's' : ''})` : ''} ? L’annonce sur Vinted n’est pas touchée.`)) return;
+    const ids = new Set(lot.map((a) => a.id));
+    donnees.articles = donnees.articles.filter((a) => !ids.has(a.id));
+    for (const a of lot) if (photos.delete(a.id)) supprimerPhoto(a.id).catch(() => {});
+    const annonces = lot.map((a) => a.annonceVinted).filter(Boolean).map(String);
+    if (annonces.length) ecrireLocal(CLE_ANNONCES_IGNOREES, JSON.stringify([...lireListe(CLE_ANNONCES_IGNOREES), ...annonces].slice(-1000)));
+    assurerAchats(donnees, nouvelId);
+    sauver();
+    o.closest('.ligne-remplace').remove();
+    if (!$('#origine-remplace-liste').children.length) $('#origine-remplace').hidden = true;
+    toast(lot.length > 1 ? `${lot.length} articles supprimés` : 'Article supprimé');
+    return;
+  }
   const b = e.target.closest('[data-remplace]');
   if (!b) return;
   const art = donnees.articles.find((a) => a.id === $('#form-origine').id.value);

@@ -1140,3 +1140,6 @@ main { padding-bottom: 90px; }
 .ligne-repost span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ligne-repost strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ligne-repost small { color: var(--texte-2); }
+.ligne-remplace { display: flex; align-items: center; gap: 6px; }
+.ligne-remplace .ligne-repost { flex: 1; min-width: 0; }
+.ligne-remplace .icone-seule { flex: none; width: 44px; height: 44px; }

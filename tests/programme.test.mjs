@@ -116,3 +116,12 @@ test('annonce masquée : article retiré, et proposé pour relier son repost au 
   assert.deepEqual(PG.republicationsPossibles(nouvel, [{ ...blazer, statut: 'retire', retireAuto: '2026-12-01' }, nouvel], annonces, ref), []);
   assert.deepEqual(PG.republicationsPossibles(nouvel, [{ ...blazer, statut: 'retire', retireAuto: '2026-12-15' }, nouvel], annonces, ref).map((a) => a.id), ['b']);
 });
+
+test('repost d’une annonce masquée : prix proche seulement, doublons regroupés', () => {
+  const robe = { id: 'n', titre: 'Robe marron', statut: 'en_vente', annonceVinted: '9', prixAffiche: 50 };
+  const ch = (id, annonce, prix) => ({ id, titre: 'Chemise vert sauge', statut: 'retire', retireAuto: '2026-12-18', annonceVinted: annonce, prixAffiche: prix });
+  const annonces = [{ id: '9', titre: 'Robe marron' }];
+  assert.deepEqual(PG.republicationsPossibles(robe, [robe, ch('a', '1', 20), ch('b', '2', 20)], annonces, '2026-12-19'), []);
+  const veste = { ...robe, prixAffiche: 22 };
+  assert.deepEqual(PG.republicationsPossibles(veste, [veste, ch('a', '1', 20), ch('b', '2', 20), ch('c', '1', 20)], annonces, '2026-12-19').map((a) => a.id), ['a']);
+});

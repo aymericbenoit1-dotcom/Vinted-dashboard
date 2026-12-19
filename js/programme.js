@@ -212,8 +212,16 @@ export function nicheDuMoment(recherchesClassees, coefMin = COEF_MIN) {
 export function republicationsPossibles(art, articles, annonces, ref) {
   const idx = indexAnnonces(annonces);
   const ecart = (a) => (Number.isFinite(art.prixAffiche) && Number.isFinite(a.prixAffiche) ? Math.abs(a.prixAffiche - art.prixAffiche) : 0);
+  // Un repost garde à peu près son prix : une chemise à 15 € n'est pas le repost d'une robe à 50 €.
+  const prixProche = (a) => !(art.prixAffiche > 0 && a.prixAffiche > 0) || (a.prixAffiche >= art.prixAffiche / 1.5 && a.prixAffiche <= art.prixAffiche * 1.5);
+  const vues = new Set();
   return (articles || []).filter((a) => {
     if (a.id === art.id || !a.annonceVinted || String(a.annonceVinted) === String(art.annonceVinted)) return false;
+    if (!prixProche(a)) return false;
+    // Doublons d'une même annonce, ou même titre au même prix : une seule ligne.
+    const cle = `${normaliserTitre(a.titre)}|${a.prixAffiche}`;
+    if (vues.has(String(a.annonceVinted)) || vues.has(cle)) return false;
+    vues.add(String(a.annonceVinted)); vues.add(cle);
     if (a.statut === 'retire') return !!a.retireAuto && joursEntre(a.retireAuto, ref) <= 14;
     if (a.statut !== 'en_vente') return false;
     const x = idx.get(String(a.annonceVinted));
