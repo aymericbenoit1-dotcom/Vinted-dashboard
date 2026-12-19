@@ -73,3 +73,44 @@ test('pause du radar : une session expirée (401) ne bloque qu’une heure', asy
   assert.equal(L.pauseSession(refus, new Date('2026-12-18T21:43:00Z')), false);
   assert.equal(L.radarPermis({ pause: refus }, new Date('2026-12-18T21:43:00Z')), false);
 });
+
+test('radar : date par numéro d’annonce (repères des passages)', async () => {
+  const L = await import('../extension/logique.js');
+  const radar = {};
+  assert.equal(L.noterEtalon(radar, [{ id: '1000' }, { id: '990' }], '2026-12-19T10:00:00Z'), 1000);
+  assert.equal(L.dateParNumero('995', radar.etalons), null); // un seul repère : rien
+  L.noterEtalon(radar, [{ id: '1400' }], '2026-12-19T14:00:00Z'); // 100 numéros par heure
+  assert.equal(L.noterEtalon(radar, [{ id: '1300' }], '2026-12-19T15:00:00Z'), null); // pas plus récent : ignoré
+  assert.equal(L.dateParNumero('1200', radar.etalons), '2026-12-19T12:00:00.000Z');
+  assert.equal(L.dateParNumero('800', radar.etalons), '2026-12-19T08:00:00.000Z'); // avant le 1er repère : au rythme moyen
+  assert.equal(L.dateParNumero('1500', radar.etalons), '2026-12-19T14:00:00Z');
+  // Numéros qui ne croissent pas avec le temps : on ne devine rien.
+  assert.equal(L.dateParNumero('5', [['2026-12-19T10:00:00Z', 10], ['2026-12-19T11:00:00Z', 9]]), null);
+  // Une annonce sans date en reçoit une, et une trop vieille n'entre pas.
+  radar.suivis = { 1100: { id: '1100', rel: [['2026-12-19T14:00:00Z', 0]] } };
+  assert.equal(L.daterSuivis(radar), 1);
+  assert.equal(radar.suivis['1100'].publie, '2026-12-19T11:00:00.000Z');
+  assert.ok(radar.suivis['1100'].estime);
+  L.noterRecherche(radar, { id: 'r', texte: 'robe' }, [{ id: '1350', favoris: 4 }, { id: '100', favoris: 9 }, { id: '7', favoris: 90, publie: '2026-12-10T10:00:00Z' }], { maintenant: '2026-12-19T14:00:00Z' });
+  assert.equal(radar.suivis['1350'].publie, '2026-12-19T13:30:00.000Z');
+  assert.equal(radar.suivis['100'].publie, '2026-12-19T01:00:00.000Z'); // 900 numéros avant le 1er repère : 9 h plus tôt
+  assert.ok(!radar.suivis['7']); // 9 jours : écartée
+  assert.equal(radar.passes.r.couvreH, 9 * 24 + 4);
+});
+
+test('radar : recherches en rotation', async () => {
+  const L = await import('../extension/logique.js');
+  const reglage = { recherches: [{ id: 'a', texte: 'robe satin' }], reservoir: ['x1', 'x2', 'x3', 'Robe satin'].map((t) => ({ id: t, texte: t })) };
+  assert.deepEqual(L.choisirRecherches(reglage, 0, 3).map((x) => x.id), ['a', 'x1', 'x2']);
+  assert.deepEqual(L.choisirRecherches(reglage, 1, 3).map((x) => x.id), ['a', 'x3', 'x1']);
+  const dix = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, texte: `m${i}` }));
+  assert.equal(L.choisirRecherches({ recherches: dix }, 0).length, 10);
+  // Réservoir : tes ventes d'abord, sans tes recherches ni les écartées.
+  const res = R.reservoir([{ statut: 'vendu', titre: 'Blazer noir oversize' }, { statut: 'vendu', titre: 'Blazer noir croisé' }, { statut: 'en_vente', titre: 'Jupe rouge' }], [{ texte: 'blazer femme' }], ['tailleur femme']);
+  assert.equal(res[0].texte, 'blazer noir');
+  assert.ok(!res.some((r) => r.texte === 'blazer femme' || r.texte === 'tailleur femme' || r.texte === 'jupe rouge'));
+  // « Pas pour moi » : l'annonce disparaît du classement.
+  const s = { id: '9', titre: 'x', publie: '2026-12-19T10:00:00Z', vu1: '2026-12-19T10:00:00Z', rel: [['2026-12-19T12:00:00Z', 6]] };
+  assert.equal(R.analyser({ suivis: [s] }, '2026-12-19T13:00:00Z').chauds.length, 1);
+  assert.equal(R.analyser({ suivis: [s] }, '2026-12-19T13:00:00Z', { caches: ['9'] }).chauds.length, 0);
+});

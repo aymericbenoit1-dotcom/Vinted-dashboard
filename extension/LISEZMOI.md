@@ -127,6 +127,15 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   (3 à 6 min, rien de minuit à 9 h), une par membre et par article tous les
   7 jours au plus. Si aucun favori n'est connu (annonce d'avant
   l'extension), Resold propose plutôt la baisse de 10 %.
+- **Radar renouvelé** (0.13.0) : les recherches sont triées par « plus
+  récentes » (la pertinence redonnait les mêmes annonces chaque jour).
+  Chaque passage note le plus grand numéro d'annonce reçu avec l'heure ; ces
+  repères datent toutes les annonces à quelques heures près (les numéros
+  Vinted croissent avec le temps ; s'ils ne croissaient pas, rien n'est
+  deviné). 10 recherches par passage : les tiennes, puis celles du réservoir
+  (tiré de tes ventes par Resold) à tour de rôle. 15 fiches relues au plus,
+  seulement celles qui ont déjà des favoris. Les annonces écartées dans
+  Resold (« Pas pour moi ») ne sont plus suivies.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

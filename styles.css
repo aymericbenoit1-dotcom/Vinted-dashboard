@@ -1143,3 +1143,13 @@ main { padding-bottom: 90px; }
 .ligne-remplace { display: flex; align-items: center; gap: 6px; }
 .ligne-remplace .ligne-repost { flex: 1; min-width: 0; }
 .ligne-remplace .icone-seule { flex: none; width: 44px; height: 44px; }
+/* Radar : nouveautés, liste « À publier », rotation des recherches */
+.radar-annonce.nouvelle { border-color: color-mix(in srgb, var(--accent) 60%, var(--bordure)); }
+.radar-nouveau { align-self: flex-start; font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--accent); color: var(--accent-texte); }
+.radar-choisi { align-self: center; font-size: .8rem; font-weight: 800; color: #3ccf6e; }
+.radar-actions .lien-discret { background: none; border: 0; padding: 6px 4px; min-height: 0; color: var(--texte-3); font-size: .8rem; text-decoration: underline; cursor: pointer; }
+.radar-sous-titre { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--texte-2); margin: 18px 0 8px; }
+.radar-rotation { display: flex; flex-wrap: wrap; gap: 6px; }
+.radar-puce { display: inline-flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--bordure); font-size: .82rem; }
+.radar-puce button { background: none; border: 0; color: var(--texte-3); width: 28px; height: 28px; min-height: 0; padding: 0; font-size: 1rem; cursor: pointer; }
+.radar-auto { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--texte-3); border: 1px solid var(--bordure-forte); border-radius: 99px; padding: 0 6px; }

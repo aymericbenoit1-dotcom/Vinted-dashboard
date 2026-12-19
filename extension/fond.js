@@ -478,12 +478,12 @@ async function envoyerUnFavori() {
 }
 
 // ---------- Radar : ce qui part vite sur Vinted ----------
-// À petite dose, pour ressembler à quelqu'un qui cherche : tes recherches
-// seulement (10 au plus), 1re page, une toutes les 4 à 9 secondes, un passage
+// À petite dose, pour ressembler à quelqu'un qui cherche : 10 recherches par
+// passage (les tiennes, puis celles du réservoir à tour de rôle), 1re page triée par plus récentes, une toutes les 4 à 9 secondes, un passage
 // toutes les 4 h environ, jamais la nuit (minuit-9 h). Au moindre refus de Vinted : arrêt
 // 24 h, et Resold le dit.
 const RADAR_INTERVALLE_MIN = 240;
-const RADAR_REVUES = 10; // fiches relues par passage
+const RADAR_REVUES = 15; // fiches relues par passage
 const FICHES = [(id) => `https://www.vinted.fr/api/v2/items/${id}/details`, (id) => `https://www.vinted.fr/api/v2/items/${id}`];
 
 async function planifierRadar(dansMinutes) {
@@ -549,7 +549,11 @@ async function passageRadarSur(force) {
     }
     return rep;
   };
-  const recherches = (reglage.recherches || []).filter((x) => x && x.texte).slice(0, 10);
+  const recherches = L.choisirRecherches(reglage, radar.tour || 0, 10);
+  radar.tour = (radar.tour || 0) + 1;
+  // Les annonces que tu as écartées dans Resold (« Pas pour moi ») : plus suivies.
+  radar.caches = (reglage.caches || []).map(String);
+  for (const id of radar.caches) if (radar.suivis && radar.suivis[id]) delete radar.suivis[id];
   // L'adresse de recherche : celle que le site utilise (apprise quand tu
   // fais une recherche sur Vinted dans Chrome), sinon celle par défaut.
   const { decouverte = {} } = await lire('decouverte');
@@ -557,6 +561,7 @@ async function passageRadarSur(force) {
   radar.adresse = adresse;
   radar.passes = radar.passes || {};
   let echecs = 0;
+  const recus = []; // [recherche, annonces] : notées après le repère du passage
   for (const [i, rch] of recherches.entries()) {
     if (i) await pause(4000 + Math.random() * 5000);
     const url = L.urlRecherche(rch.texte, rch.prixMax, adresse);
@@ -570,9 +575,15 @@ async function passageRadarSur(force) {
       continue;
     }
     const brut = (rep.data && rep.data.items) || [];
-    const items = brut.map(L.annonceCatalogue).filter(Boolean);
-    L.noterRecherche(radar, rch, items, { moi, maintenant: maintenant() });
-    if (!Array.isArray(rep.data && rep.data.items)) radar.passes[rch.id].forme = Object.keys(rep.data || {}).slice(0, 12);
+    recus.push([rch, brut.map(L.annonceCatalogue).filter(Boolean), Array.isArray(rep.data && rep.data.items) ? null : Object.keys(rep.data || {}).slice(0, 12)]);
+  }
+  // Le repère du passage (plus grand numéro reçu), puis les dates qu'il permet.
+  const t = maintenant();
+  L.noterEtalon(radar, recus.flatMap(([, items]) => items), t);
+  L.daterSuivis(radar);
+  for (const [rch, items, forme] of recus) {
+    L.noterRecherche(radar, rch, items, { moi, maintenant: t });
+    if (forme) radar.passes[rch.id].forme = forme;
   }
   // Les plus prometteuses : leur fiche, pour suivre la montée des favoris et voir partir les vendues.
   const { radarFiche = null, radarFicheRates = 0 } = await lire(['radarFiche', 'radarFicheRates']);
@@ -608,7 +619,7 @@ async function passageRadarSur(force) {
 
 async function deposerRadar(radar, reglage) {
   const { radarFiche } = await lire('radarFiche');
-  const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, pause: radar.pause || null, erreur: radar.erreur || null, adresse: radar.adresse || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: reglage.recherches || [], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}) };
+  const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, etalons: (radar.etalons || []).length, datation: L.dateParNumero('1', radar.etalons) !== null ? 'ok' : 'en cours', pause: radar.pause || null, erreur: radar.erreur || null, adresse: radar.adresse || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: [...(reglage.recherches || []), ...(reglage.reservoir || [])], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}) };
   const gist = (await lire('gistId')).gistId || await gistResold();
   await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_RADAR]: { content: JSON.stringify(contenu) } } }) });
 }

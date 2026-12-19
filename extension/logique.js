@@ -359,7 +359,7 @@ export function resume({ ventes, annonces, portefeuille, favoris, etat, version,
 // ici seulement la logique pure : lire une annonce, tenir le suivi.
 
 export const RADAR_JOURS = 3; // une annonce est suivie pendant ses 3 premiers jours
-export const RADAR_MAX = 400; // annonces gardées au plus
+export const RADAR_MAX = 500; // annonces gardées au plus
 
 const nombre = (x) => (x === null || x === undefined || x === '' ? null : Number(x));
 
@@ -402,17 +402,94 @@ export function noterRecherche(radar, recherche, annonces, { moi = null, mainten
     if (recherche.prixMax && a.prix > recherche.prixMax) continue;
     const s = radar.suivis[a.id];
     if (!s) {
-      const essai = { publie: a.publie, vu1: maintenant };
+      // Pas de date dans les résultats : on la déduit du numéro de l'annonce.
+      const estimee = a.publie ? null : dateParNumero(a.id, radar.etalons);
+      const essai = { publie: a.publie || estimee, vu1: maintenant };
       if (ageHeures(essai, maintenant) > RADAR_JOURS * 24) continue;
-      radar.suivis[a.id] = { id: a.id, r: recherche.id, titre: a.titre, prix: a.prix, photo: a.photo, url: a.url, marque: a.marque, taille: a.taille, publie: a.publie, vu1: maintenant, rel: [[maintenant, a.favoris, a.vues]] };
+      if (radar.caches && radar.caches.includes(a.id)) continue;
+      radar.suivis[a.id] = { id: a.id, r: recherche.id, titre: a.titre, prix: a.prix, photo: a.photo, url: a.url, marque: a.marque, taille: a.taille, publie: a.publie || estimee, ...(estimee ? { estime: true } : {}), vu1: maintenant, rel: [[maintenant, a.favoris, a.vues]] };
       nouvelles += 1;
     } else {
       releve(s, a, maintenant);
     }
   }
   radar.passes = radar.passes || {};
-  radar.passes[recherche.id] = { ...bilanRecherche(200, annonces, maintenant), nouvelles };
+  // Combien d'heures d'annonces la page couvre (la plus ancienne reçue).
+  const ages = annonces.map((a) => a && (a.publie || dateParNumero(a.id, radar.etalons))).filter(Boolean).map((d) => ageHeures({ publie: d }, maintenant));
+  const couvreH = ages.length ? Math.round(Math.max(...ages) * 10) / 10 : null;
+  radar.passes[recherche.id] = { ...bilanRecherche(200, annonces, maintenant, radar.etalons), nouvelles, couvreH, texte: recherche.texte };
   return nouvelles;
+}
+
+// ---------- Date d'une annonce par son numéro ----------
+// Les numéros d'annonce Vinted croissent avec le temps. À chaque passage, le
+// plus grand numéro reçu (tri « plus récents ») est noté avec l'heure : ces
+// repères donnent la date de mise en ligne de n'importe quelle annonce, à
+// quelques heures près. Si les numéros ne croissent pas, on ne devine rien.
+export const ETALONS_MAX = 60;
+
+/** Note le repère du passage : le plus grand numéro reçu, à cette heure. */
+export function noterEtalon(radar, annonces, maintenant) {
+  const ids = (annonces || []).map((a) => Number(a && a.id)).filter((n) => Number.isFinite(n) && n > 0);
+  if (!ids.length) return null;
+  const max = Math.max(...ids);
+  const e = radar.etalons || [];
+  const dernier = e[e.length - 1];
+  if (dernier && max <= dernier[1]) return null; // rien de plus récent : pas de repère
+  radar.etalons = [...e, [maintenant, max]].slice(-ETALONS_MAX);
+  return max;
+}
+
+/** Date de mise en ligne estimée (ISO) d'une annonce, d'après les repères. null si impossible. */
+export function dateParNumero(id, etalons) {
+  const n = Number(id);
+  const e = (etalons || []).filter((x) => Array.isArray(x) && Number.isFinite(Date.parse(x[0])) && Number.isFinite(x[1]));
+  if (!Number.isFinite(n) || e.length < 2) return null;
+  for (let i = 1; i < e.length; i += 1) if (e[i][1] <= e[i - 1][1] || Date.parse(e[i][0]) <= Date.parse(e[i - 1][0])) return null;
+  const t = (x) => Date.parse(x[0]);
+  const der = e[e.length - 1];
+  if (n >= der[1]) return der[0]; // plus récente que le dernier repère : au plus tard maintenant
+  let a = e[0];
+  let b = der;
+  if (n >= e[0][1]) {
+    const i = e.findIndex((x) => x[1] > n);
+    a = e[i - 1]; b = e[i];
+  }
+  // Entre deux repères : au prorata ; avant le premier : au rythme moyen de toute la série.
+  const rythme = (b[1] - a[1]) / (t(b) - t(a)); // numéros par milliseconde
+  return new Date(t(a) + (n - a[1]) / rythme).toISOString();
+}
+
+/** Les annonces suivies sans date en reçoivent une dès que les repères le permettent. */
+export function daterSuivis(radar) {
+  let n = 0;
+  for (const s of Object.values(radar.suivis || {})) {
+    if (s.publie) continue;
+    const d = dateParNumero(s.id, radar.etalons);
+    if (d) { s.publie = d; s.estime = true; n += 1; }
+  }
+  return n;
+}
+
+// ---------- Recherches en rotation ----------
+/**
+ * Les recherches d'un passage : les tiennes d'abord, puis, pour compléter
+ * jusqu'à `n`, celles du réservoir (déduites de tes ventes par Resold), à
+ * tour de rôle d'un passage à l'autre.
+ */
+export function choisirRecherches(reglage, tour = 0, n = 10) {
+  const norm = (t) => String(t || '').trim().toLowerCase();
+  const miennes = ((reglage && reglage.recherches) || []).filter((x) => x && x.texte);
+  const prises = new Set(miennes.map((x) => norm(x.texte)));
+  const reservoir = ((reglage && reglage.reservoir) || []).filter((x) => x && x.texte && !prises.has(norm(x.texte)));
+  if (miennes.length >= n || !reservoir.length) {
+    if (miennes.length <= n) return miennes;
+    const d = (tour * n) % miennes.length;
+    return [...miennes.slice(d), ...miennes.slice(0, d)].slice(0, n);
+  }
+  const place = Math.min(n - miennes.length, reservoir.length);
+  const d = (tour * place) % reservoir.length;
+  return [...miennes, ...[...reservoir.slice(d), ...reservoir.slice(0, d)].slice(0, place)];
 }
 
 /** Un relevé de plus pour une annonce suivie (au plus 16, le premier gardé). */
@@ -455,6 +532,8 @@ export function favorisParJour(s, maintenant) {
 export function aRevoir(radar, n, maintenant) {
   return Object.values(radar.suivis || {})
     .filter((s) => !s.fin && ageHeures(s, maintenant) <= RADAR_JOURS * 24 && Date.parse(maintenant) - Date.parse(derniers(s)[0]) >= 2 * 3600e3)
+    // Datées : seulement celles qui ont déjà des favoris (les autres ne disent encore rien).
+    .filter((s) => !s.publie || derniers(s)[1] > 0)
     // D'abord celles dont on ignore la date (la fiche la donne), les plus aimées en tête.
     .sort((a, b) => (!a.publie - !b.publie) * -1 || (!a.publie && !b.publie ? derniers(b)[1] - derniers(a)[1] : favorisParJour(b, maintenant) - favorisParJour(a, maintenant)))
     .slice(0, n);
@@ -501,7 +580,7 @@ export function finDeNuit(date = new Date(), alea = Math.random) {
   return new Date(d.getTime() + Math.round(alea() * 20 * 60) * 1000);
 }
 
-/** Adresse d'une recherche (tri par pertinence, 1re page seulement). */
+/** Adresse d'une recherche (tri par plus récentes, 1re page seulement). */
 export const RECHERCHE_DEFAUT = 'www.vinted.fr/api/v2/catalog/items';
 
 /**
@@ -519,18 +598,19 @@ export function rechercheDecouverte(decouverte, hote = 'www.vinted.fr') {
 }
 
 export function urlRecherche(texte, prixMax, adresse = RECHERCHE_DEFAUT) {
-  const q = new URLSearchParams({ page: '1', per_page: '96', search_text: texte, order: 'relevance' });
+  // Les plus récentes : chaque passage ramène des annonces nouvelles (la pertinence redonnait les mêmes).
+  const q = new URLSearchParams({ page: '1', per_page: '96', search_text: texte, order: 'newest_first' });
   if (prixMax) q.set('price_to', String(prixMax));
   return `https://${adresse}?${q}`;
 }
 
 /** Ce qu'une recherche a donné : réponse de Vinted, annonces reçues, récentes, sans date. */
-export function bilanRecherche(statut, items, maintenant) {
+export function bilanRecherche(statut, items, maintenant, etalons = null) {
   if (!Array.isArray(items)) return { le: maintenant, statut, echec: true };
-  const dates = items.filter((a) => a.publie);
+  const dates = items.map((a) => a.publie || dateParNumero(a.id, etalons)).filter(Boolean);
   return {
     le: maintenant, statut, resultats: items.length,
-    recentes: dates.filter((a) => ageHeures({ publie: a.publie }, maintenant) <= RADAR_JOURS * 24).length,
+    recentes: dates.filter((d) => ageHeures({ publie: d }, maintenant) <= RADAR_JOURS * 24).length,
     sansDate: items.length - dates.length,
   };
 }

@@ -4,6 +4,41 @@
 const H = 3600e3;
 export const RECHERCHES_DEPART = ['robes de fête femme', 'robe longue', 'robe satin', 'robe hiver femme', 'robe noel'];
 
+/** Recherches de base du réservoir, en plus de ce que tu vends : la mode femme qui part sur Vinted. */
+export const RESERVOIR_BASE = ['blazer femme', 'tailleur femme', 'chemise femme', 'pull femme', 'manteau long femme', 'jupe longue',
+  'ensemble femme', 'robe pull', 'cardigan femme', 'top dentelle', 'robe soirée', 'robe moulante', 'jupe plissée',
+  'pantalon large femme', 'robe bohème', 'veste en jean femme', 'robe mi-longue', 'corset top'];
+
+const sansAccent = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Le type d'un article, d'après son titre : ses deux premiers mots utiles (« robe soirée », « blazer noir »). */
+export const motsCles = (titre) => motsShein(titre).toLowerCase().split(/\s+/).filter((m) => m.length > 2).slice(0, 2).join(' ');
+
+/**
+ * Le réservoir de recherches en rotation : d'abord les types que tu vends le
+ * plus (tes ventes), puis la base. Sans tes recherches à toi ni celles que tu
+ * as écartées. Chaque passage du PC en prend quelques-unes, à tour de rôle.
+ */
+export function reservoir(articles, miennes = [], exclus = [], n = 24) {
+  const compte = new Map();
+  for (const a of articles || []) {
+    if (a.statut !== 'vendu') continue;
+    const k = motsCles(a.titre);
+    if (k.split(' ').length === 2) compte.set(k, (compte.get(k) || 0) + 1);
+  }
+  const depuisVentes = [...compte.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 12).map(([k]) => k);
+  const pris = new Set([...(miennes || []).map((x) => sansAccent(x.texte || x)), ...(exclus || []).map(sansAccent)]);
+  const res = [];
+  for (const t of [...depuisVentes, ...RESERVOIR_BASE]) {
+    const k = sansAccent(t);
+    if (pris.has(k)) continue;
+    pris.add(k);
+    res.push({ id: `auto-${k.replace(/[^a-z0-9]+/g, '-')}`, texte: t, auto: true });
+    if (res.length >= n) break;
+  }
+  return res;
+}
+
 const age = (s, fin) => Math.max(0, (Date.parse(fin) - Date.parse(s.publie || s.vu1)) / H);
 const dernier = (s) => s.rel[s.rel.length - 1];
 
@@ -53,8 +88,9 @@ const mediane = (l) => {
  * - partis : vendus ou disparus en moins de 3 jours avec au moins 3 favoris ;
  * - recherches : la demande par recherche (pour savoir quelle niche creuser).
  */
-export function analyser(donnees, maintenant = new Date().toISOString()) {
-  const suivis = (donnees && donnees.suivis) || [];
+export function analyser(donnees, maintenant = new Date().toISOString(), { caches = [] } = {}) {
+  const cachees = new Set((caches || []).map(String));
+  const suivis = ((donnees && donnees.suivis) || []).filter((s) => !cachees.has(String(s.id)));
   const enrichis = suivis.map((s) => ({
     ...s,
     favoris: dernier(s)[1],

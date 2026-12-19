@@ -194,7 +194,7 @@ test('radar : adresse de recherche apprise du site, bilan de chaque recherche', 
     'GET api.vinted.fr/search': { methode: 'GET', chemin: 'api.vinted.fr/search', requete: ['search_text'], statut: 404, champs: ['items'], vu: 9 },
   };
   assert.equal(L.rechercheDecouverte(dec), 'www.vinted.fr/api/v2/catalog/items');
-  assert.equal(L.urlRecherche('robe noel', 20, 'exemple.vinted.fr/x'), 'https://exemple.vinted.fr/x?page=1&per_page=96&search_text=robe+noel&order=relevance&price_to=20');
+  assert.equal(L.urlRecherche('robe noel', 20, 'exemple.vinted.fr/x'), 'https://exemple.vinted.fr/x?page=1&per_page=96&search_text=robe+noel&order=newest_first&price_to=20');
   const m = '2026-12-16T18:00:00.000Z';
   assert.deepEqual(L.bilanRecherche(404, null, m), { le: m, statut: 404, echec: true });
   const b = L.bilanRecherche(200, [{ publie: '2026-12-15T10:00:00Z' }, { publie: '2026-12-01T10:00:00Z' }, { publie: null }], m);

@@ -158,6 +158,7 @@ $('#ouvrir-plan').addEventListener('click', () => {
 function rendre() {
   setTimeout(rendreBulle, 0);
   if (etat.vue !== 'tableau') { etat.chiffresPleinEcran = false; etat.beneficePleinEcran = false; }
+  if (etat.vue !== 'radar') etat.radarVisite = false; // la prochaine visite recalcule « Nouveau »
   document.body.classList.toggle('sans-defilement', !!(etat.chiffresPleinEcran || etat.beneficePleinEcran));
   document.querySelectorAll('.onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === etat.vue));
   $('#ouvrir-plan').classList.toggle('actif', etat.vue === 'plan');
@@ -466,8 +467,22 @@ let radarDonnees = (() => { try { return JSON.parse(lireLocal(CLE_RADAR)) || nul
 etat.ongletRadar = etat.ongletRadar || 'chauds';
 function reglageRadar() {
   if (!donnees.reglages.radar) donnees.reglages.radar = { actif: false, recherches: RAD.RECHERCHES_DEPART.map((texte, i) => ({ id: `r${i + 1}`, texte, prixMax: null })), maj: null };
-  return donnees.reglages.radar;
+  const r = donnees.reglages.radar;
+  r.reservoir = r.reservoir || [];
+  r.exclus = r.exclus || [];
+  r.caches = r.caches || [];
+  r.choix = r.choix || [];
+  return r;
 }
+/** Toutes les recherches que le PC peut faire : les tiennes et celles en rotation. */
+const toutesRecherches = (r) => [...r.recherches, ...r.reservoir];
+/** Le réservoir suit tes ventes : recalculé à l'ouverture du radar, envoyé au PC s'il a changé. */
+function majReservoir() {
+  const r = reglageRadar();
+  const nouveau = RAD.reservoir(donnees.articles, r.recherches, r.exclus);
+  if (JSON.stringify(nouveau) !== JSON.stringify(r.reservoir)) changerRadar((x) => { x.reservoir = nouveau; });
+}
+const CLE_RADAR_VU = 'vinted-dashboard:radar-vu';
 function changerRadar(modif) {
   const r = reglageRadar();
   modif(r);
@@ -479,16 +494,34 @@ function changerRadar(modif) {
 const dureeH = (h) => (h < 1 ? 'moins d’1 h' : h < 48 ? `${h} h` : `${Math.round(h / 24)} j`);
 function carteRadarAnnonce(s, rechs, parti) {
   const r = rechs.find((x) => x.id === s.r);
-  return `<article class="radar-annonce${parti ? ' partie' : ''}">
+  const nouveau = etat.radarVuAvant && s.vu1 && s.vu1 > etat.radarVuAvant;
+  const choisi = reglageRadar().choix.some((c) => c.id === s.id);
+  return `<article class="radar-annonce${parti ? ' partie' : ''}${nouveau ? ' nouvelle' : ''}">
     ${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="radar-sans-photo"></div>'}
     <div class="radar-infos">
       <strong class="radar-titre">${esc(s.titre)}</strong>
       <span class="radar-prix">${s.prix !== null && s.prix !== undefined ? fmtEuro.format(s.prix) : '—'}${s.marque ? ` · ${esc(s.marque)}` : ''}${s.taille ? ` · ${esc(s.taille)}` : ''}</span>
-      <span class="radar-chiffres">${s.ageH !== null ? `<b>${s.favoris} ❤</b> en ${dureeH(s.ageH)}` : `<b>+${s.gagnes ? s.gagnes.favoris : 0} ❤</b> en ${dureeH(s.gagnes ? s.gagnes.heures : 0)} de suivi`} · <b>${String(s.parJour).replace('.', ',')}</b> ❤/jour</span>
+      ${nouveau ? '<span class="radar-nouveau">Nouveau</span>' : ''}
+      <span class="radar-chiffres">${s.ageH !== null ? `<b>${s.favoris} ❤</b> en ${s.estime ? '≈ ' : ''}${dureeH(s.ageH)}` : `<b>+${s.gagnes ? s.gagnes.favoris : 0} ❤</b> en ${dureeH(s.gagnes ? s.gagnes.heures : 0)} de suivi`} · <b>${String(s.parJour).replace('.', ',')}</b> ❤/jour</span>
       ${s.ageH === null ? `<span class="radar-date">${s.favoris} ❤ en tout · date de mise en ligne inconnue</span>` : ''}
       ${parti ? `<span class="radar-fin">${s.fin.quoi === 'vendue' ? '✓ Vendue' : 'Disparue (vendue ou retirée)'} ${depuis(s.fin.le)}</span>` : s.montee && s.montee.favoris > 0 ? `<span class="radar-montee">↗ +${s.montee.favoris} ❤ en ${s.montee.heures} h</span>` : ''}
       ${r ? `<span class="radar-tag">${esc(r.texte)}</span>` : ''}
-      <span class="radar-actions"><a class="bouton principal petit" href="${esc(RAD.lienVinted(s))}" target="_blank" rel="noopener">Voir sur Vinted</a></span>
+      <span class="radar-actions"><a class="bouton principal petit" href="${esc(RAD.lienVinted(s))}" target="_blank" rel="noopener">Voir sur Vinted</a>
+        ${choisi ? '<span class="radar-choisi">✓ À publier</span>' : `<button type="button" class="secondaire petit" data-radar-choix="${esc(s.id)}">Je la publie</button>`}
+        <button type="button" class="lien-discret" data-radar-cacher="${esc(s.id)}">Pas pour moi</button></span>
+    </div>
+  </article>`;
+}
+/** Une annonce retenue (« Je la publie ») : ta liste de courses Shein. */
+function carteRadarChoix(c) {
+  return `<article class="radar-annonce">
+    ${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="radar-sans-photo"></div>'}
+    <div class="radar-infos">
+      <strong class="radar-titre">${esc(c.titre)}</strong>
+      <span class="radar-prix">${Number.isFinite(c.prix) ? fmtEuro.format(c.prix) : '—'} sur Vinted · retenue ${depuis(c.le)}</span>
+      ${c.favoris ? `<span class="radar-chiffres"><b>${c.favoris} ❤</b>${c.parJour ? ` · <b>${String(c.parJour).replace('.', ',')}</b> ❤/jour` : ''} quand tu l’as retenue</span>` : ''}
+      <span class="radar-actions"><a class="bouton secondaire petit" href="${esc(RAD.lienVinted(c))}" target="_blank" rel="noopener">Voir sur Vinted</a>
+        <button type="button" class="principal petit" data-radar-fait="${esc(c.id)}">Publiée ✓</button></span>
     </div>
   </article>`;
 }
@@ -498,46 +531,66 @@ function etatRecherche(p) {
   if (p.echec) return `Échec ${depuis(p.le)} : Vinted a répondu ${p.statut || 'sans code'}`;
   if (p.resultats === 0) return `Vinted n’a renvoyé aucune annonce ${depuis(p.le)}`;
   if (p.recentes === undefined) return 'Aucune annonce de moins de 3 jours au dernier passage';
-  return `${p.resultats} annonces reçues ${depuis(p.le)}, ${p.recentes} de moins de 3 jours${p.sansDate ? ` · ${p.sansDate} sans date` : ''}`;
+  const couvre = Number.isFinite(p.couvreH) ? ` · la page couvre ${p.couvreH < 1 ? 'moins d’1 h' : p.couvreH < 48 ? `${Math.round(p.couvreH)} h` : `${Math.round(p.couvreH / 24)} j`} d’annonces` : '';
+  return `${p.resultats} annonces reçues ${depuis(p.le)}, ${p.recentes} de moins de 3 jours${p.sansDate ? ` · ${p.sansDate} sans date` : ''}${couvre}`;
 }
 function rendreRadar() {
+  majReservoir();
   const reglage = reglageRadar();
+  // « Nouveau » : apparu depuis ta visite précédente du radar.
+  if (!etat.radarVisite) {
+    etat.radarVisite = true;
+    etat.radarVuAvant = lireLocal(CLE_RADAR_VU) || null;
+    ecrireLocal(CLE_RADAR_VU, new Date().toISOString());
+  }
   const d = radarDonnees;
-  const a = RAD.analyser(d ? { ...d, recherches: reglage.recherches } : { recherches: reglage.recherches });
+  const rechs = toutesRecherches(reglage);
+  const a = RAD.analyser(d ? { ...d, recherches: rechs } : { recherches: rechs }, new Date().toISOString(), { caches: reglage.caches });
+  const nouveaux = a.chauds.filter((s) => etat.radarVuAvant && s.vu1 > etat.radarVuAvant).length;
   const ext = direct && direct.extension;
-  const extensionOk = ext && ext.split('.').map(Number).reduce((x, y, i) => x + y / 1000 ** i, 0) >= 0.011;
+  const extensionOk = ext && ext.split('.').map(Number).reduce((x, y, i) => x + y / 1000 ** i, 0) >= 0.013;
   const etatTexte = !reglage.actif ? 'Arrêté'
     : d && d.pause && Date.parse(d.pause.jusqua) > Date.now() ? 'En pause par prudence'
       : !d ? 'En attente du premier passage du PC' : `Dernier passage ${depuis(d.le)}`;
-  const onglets = [['chauds', `🔥 En demande (${a.chauds.length})`], ['partis', `⚡ Partis vite (${a.partis.length})`], ['recherches', `🔎 Recherches (${reglage.recherches.length})`]];
+  const onglets = [['chauds', `🔥 En demande (${a.chauds.length}${nouveaux ? ` · ${nouveaux} nouv.` : ''})`], ['partis', `⚡ Partis vite (${a.partis.length})`], ['choix', `🛍️ À publier (${reglage.choix.length})`], ['recherches', `🔎 Recherches (${reglage.recherches.length + reglage.reservoir.length})`]];
   let corps = '';
   if (etat.ongletRadar === 'chauds') {
-    corps = a.chauds.length ? `<div class="radar-liste">${a.chauds.map((s) => carteRadarAnnonce(s, reglage.recherches, false)).join('')}</div>`
+    // Les nouveautés d'abord, puis le reste, chacun par favoris par jour.
+    const tries = [...a.chauds].sort((x, y) => (etat.radarVuAvant ? (y.vu1 > etat.radarVuAvant) - (x.vu1 > etat.radarVuAvant) : 0) || y.parJour - x.parJour);
+    corps = a.chauds.length ? `<div class="radar-liste">${tries.map((s) => carteRadarAnnonce(s, rechs, false)).join('')}</div>`
       : `<p class="vide">${reglage.actif ? 'Rien encore : le PC remplit la liste à chaque passage (toutes les 4 h environ, de 9 h à minuit).' : 'Active le radar pour que ton PC surveille tes recherches.'}</p>`;
   } else if (etat.ongletRadar === 'partis') {
-    corps = a.partis.length ? `<div class="radar-liste">${a.partis.map((s) => carteRadarAnnonce(s, reglage.recherches, true)).join('')}</div>`
+    corps = a.partis.length ? `<div class="radar-liste">${a.partis.map((s) => carteRadarAnnonce(s, rechs, true)).join('')}</div>`
       : `<p class="vide">Aucune annonce partie vite pour l’instant. ${d && d.fiches === 'indisponibles' ? 'Le PC n’arrive pas à relire les fiches : il ne voit donc pas les annonces partir.' : 'Il faut quelques passages pour en voir partir.'}</p>`;
+  } else if (etat.ongletRadar === 'choix') {
+    corps = reglage.choix.length ? `<p class="note">Ta liste de courses Shein : trouve la pareille, publie-la, puis appuie sur « Publiée ✓ ».</p><div class="radar-liste">${reglage.choix.map(carteRadarChoix).join('')}</div>`
+      : '<p class="vide">Rien pour l’instant. Dans « En demande », appuie sur « Je la publie » pour garder une annonce ici le temps de la trouver sur Shein.</p>';
   } else {
-    corps = `<div class="radar-recherches">${a.recherches.map((r, i) => `<div class="radar-recherche">
+    const cherchees = a.recherches.filter((r) => !r.auto || r.suivies || r.passe);
+    const aVenir = reglage.reservoir.filter((r) => !cherchees.some((c) => c.id === r.id));
+    corps = `<p class="note">Chaque passage fait tes recherches, puis complète jusqu’à 10 avec celles en rotation (tirées de tes ventes et de la mode femme qui part bien). Classement : la demande des 3 derniers jours.</p>
+      <div class="radar-recherches">${cherchees.map((r, i) => `<div class="radar-recherche">
         <span class="radar-rang">${i + 1}</span>
-        <div><strong>${esc(r.texte)}</strong>${r.prixMax ? ` <small>· jusqu’à ${fmtEuro.format(r.prixMax)}</small>` : ''}
+        <div><strong>${esc(r.texte)}</strong>${r.auto ? ' <small class="radar-auto">rotation</small>' : ''}${r.prixMax ? ` <small>· jusqu’à ${fmtEuro.format(r.prixMax)}</small>` : ''}
           <small>${r.suivies ? `${String(r.demande).replace('.', ',')} ❤/jour en moyenne (top 10) · ${r.partis} partie${r.partis > 1 ? 's' : ''} vite · prix médian ${r.prixMedian !== null ? fmtEuro.format(r.prixMedian) : '—'} · ${r.suivies} suivie${r.suivies > 1 ? 's' : ''}${r.sansDate ? ` dont ${r.sansDate} sans date` : ''}` : etatRecherche(r.passe)}</small>
           ${r.suivies && r.passe ? `<small class="radar-diag">Dernière recherche : ${esc(etatRecherche(r.passe))}</small>` : ''}</div>
-        <button type="button" class="icone-seule" data-retirer-recherche="${esc(r.id)}" aria-label="Retirer">${icone('poubelle')}</button>
+        ${r.auto ? `<button type="button" class="icone-seule" data-exclure-recherche="${esc(r.texte)}" aria-label="Ne plus chercher" title="Ne plus chercher">${icone('poubelle')}</button>` : `<button type="button" class="icone-seule" data-retirer-recherche="${esc(r.id)}" aria-label="Retirer">${icone('poubelle')}</button>`}
       </div>`).join('')}</div>
+      ${aVenir.length ? `<h3 class="radar-sous-titre">En rotation aux prochains passages</h3><div class="radar-rotation">${aVenir.map((r) => `<span class="radar-puce">${esc(r.texte)}<button type="button" data-exclure-recherche="${esc(r.texte)}" aria-label="Ne plus chercher ${esc(r.texte)}">×</button></span>`).join('')}</div>` : ''}
       ${reglage.recherches.length < 10 ? `<form class="radar-ajout" id="form-recherche"><input name="texte" placeholder="Ajouter une recherche (ex. robe pull)" required maxlength="60" autocomplete="off"><input name="prixMax" type="number" inputmode="decimal" min="1" step="1" placeholder="Prix max"><button type="submit" class="principal petit">Ajouter</button></form>` : '<p class="note">10 recherches au plus : c’est ce qui garde le radar discret.</p>'}`;
   }
   $('#vue-radar').innerHTML = `
     <div class="carte radar-tete">
       <div class="carte-tete"><h2>Radar Vinted</h2><span class="note">${esc(etatTexte)}</span></div>
-      <p class="radar-explique">Ton PC cherche tes mots sur Vinted toutes les 4 h environ (de 9 h à minuit) et suit les annonces de moins de 3 jours : celles qui prennent le plus de favoris, et celles qui partent vite. À toi de trouver la pareille sur Shein.</p>
-      ${!extensionOk && reglage.actif ? `<p class="alerte-vinted">Il faut l’extension 0.11 sur le PC (tu as ${esc(ext || 'une version plus ancienne')}).</p>` : ''}
+      <p class="radar-explique">Toutes les 4 h environ (de 9 h à minuit), ton PC regarde les annonces les plus récentes de 10 recherches, qui tournent d’un passage à l’autre. Il date chaque annonce par son numéro et garde celles de moins de 3 jours qui prennent des favoris vite. Retiens celles qui te plaisent, trouve la pareille sur Shein.</p>
+      ${d && d.datation === 'en cours' ? '<p class="note">Datation des annonces en cours : il faut deux passages pour qu’elle démarre.</p>' : ''}
+      ${!extensionOk && reglage.actif ? `<p class="alerte-vinted">Il faut l’extension 0.13 sur le PC (tu as ${esc(ext || 'une version plus ancienne')}).</p>` : ''}
       ${d && d.pause && Date.parse(d.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">${esc(d.pause.raison)} Reprise vers ${new Date(d.pause.jusqua).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
       ${d && d.erreur ? `<p class="alerte-vinted">Dernier passage raté ${depuis(d.erreur.le)} : ${esc(d.erreur.message)} Le PC réessaie dans 30 min.</p>` : ''}
       ${(() => { const ps = d && d.passes ? Object.values(d.passes) : []; return ps.length && ps.every((p) => p.echec) ? `<p class="alerte-vinted">Les recherches échouent (Vinted répond ${esc(String(ps[0].statut))}). Sur le PC, fais une recherche sur vinted.fr dans Chrome (par exemple « robe ») : l’extension apprendra l’adresse que le site utilise, et le radar la reprendra au passage suivant.</p>` : ''; })()}
       ${d && d.fiches === 'indisponibles' ? '<p class="note">Le PC ne sait pas relire une fiche d’annonce : les favoris sont relevés à chaque recherche, mais « partis vite » reste vide.</p>' : ''}
       <div class="radar-boutons"><button type="button" class="${reglage.actif ? 'secondaire' : 'principal'}" id="radar-bascule">${reglage.actif ? 'Arrêter le radar' : 'Activer le radar'}</button></div>
-      <p class="note">Vinted interdit les recherches automatiques : le radar reste discret (tes recherches seulement, 1re page, une toutes les quelques secondes) et s’arrête 24 h au moindre refus.</p>
+      <p class="note">Vinted interdit les recherches automatiques : le radar reste discret (10 recherches par passage, 1re page, une toutes les quelques secondes, 15 fiches relues au plus) et s’arrête 24 h au moindre refus.</p>
     </div>
     <div class="pilules radar-onglets">${onglets.map(([k, t]) => `<button type="button" class="pilule${etat.ongletRadar === k ? ' active' : ''}" data-onglet-radar="${k}">${t}</button>`).join('')}</div>
     ${corps}`;
@@ -550,6 +603,30 @@ function rendreRadar() {
   vue.querySelectorAll('[data-onglet-radar]').forEach((b) => b.addEventListener('click', () => { etat.ongletRadar = b.dataset.ongletRadar; rendreRadar(); }));
   vue.querySelectorAll('[data-retirer-recherche]').forEach((b) => b.addEventListener('click', () => {
     changerRadar((r) => { r.recherches = r.recherches.filter((x) => x.id !== b.dataset.retirerRecherche); });
+    rendreRadar();
+  }));
+  vue.querySelectorAll('[data-exclure-recherche]').forEach((b) => b.addEventListener('click', () => {
+    const texte = b.dataset.exclureRecherche;
+    changerRadar((r) => { r.exclus = [...r.exclus, texte]; r.reservoir = RAD.reservoir(donnees.articles, r.recherches, r.exclus); });
+    toast(`« ${texte} » ne sera plus cherchée`);
+    rendreRadar();
+  }));
+  vue.querySelectorAll('[data-radar-cacher]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.radarCacher;
+    changerRadar((r) => { r.caches = [...r.caches.filter((x) => x !== id), id].slice(-500); });
+    b.closest('.radar-annonce').remove();
+  }));
+  vue.querySelectorAll('[data-radar-choix]').forEach((b) => b.addEventListener('click', () => {
+    const s = a.chauds.concat(a.partis).find((x) => x.id === b.dataset.radarChoix);
+    if (!s) return;
+    changerRadar((r) => { r.choix = [{ id: s.id, titre: s.titre, prix: s.prix, photo: s.photo, url: s.url, favoris: s.favoris, parJour: s.parJour, le: new Date().toISOString() }, ...r.choix.filter((c) => c.id !== s.id)].slice(0, 50); });
+    toast('Ajoutée à « À publier »');
+    rendreRadar();
+  }));
+  vue.querySelectorAll('[data-radar-fait]').forEach((b) => b.addEventListener('click', () => {
+    changerRadar((r) => { r.choix = r.choix.filter((c) => c.id !== b.dataset.radarFait); });
+    toast('Retirée de ta liste');
+    rendreRadar();
   }));
   const f = $('#form-recherche');
   if (f) f.addEventListener('submit', (e) => {
@@ -2254,7 +2331,7 @@ function rendrePlan() {
   const o = PG.versObjectif(donnees, plan, r);
   const types = PG.parType(donnees.articles, plan.debut, r, { coefMin });
   const reglage = reglageRadar();
-  const niche = reglage.actif && radarDonnees ? PG.nicheDuMoment(RAD.analyser({ ...radarDonnees, recherches: reglage.recherches }).recherches, coefMin) : null;
+  const niche = reglage.actif && radarDonnees ? PG.nicheDuMoment(RAD.analyser({ ...radarDonnees, recherches: toutesRecherches(reglage) }, new Date().toISOString(), { caches: reglage.caches }).recherches, coefMin) : null;
   const { auto } = calculerTaches();
   const colis = auto.filter((x) => x.id.startsWith('expedier-'));
   const publiees = PG.publieesLe(donnees.articles, r, annonces);
