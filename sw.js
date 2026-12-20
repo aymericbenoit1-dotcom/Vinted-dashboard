@@ -1,7 +1,7 @@
 // Service worker : met l'application en cache pour qu'elle s'ouvre et fonctionne
 // sans connexion. Les données, elles, restent dans le navigateur (localStorage).
 // À chaque modification des fichiers, augmenter VERSION pour forcer la mise à jour.
-const VERSION = 'v85';
+const VERSION = 'v86';
 const CACHE = `vinted-dashboard-${VERSION}`;
 const FICHIERS = [
   './',
@@ -21,6 +21,7 @@ const FICHIERS = [
   'js/radar.js',
   'js/programme.js',
   'js/notifications.js',
+  'js/notifs.js',
   'js/config.js',
   'js/calculs.js',
   'js/csv.js',
@@ -73,13 +74,29 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let donnees = {};
   try { donnees = e.data ? e.data.json() : {}; } catch { donnees = { corps: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(donnees.titre || 'Resold', {
-    body: donnees.corps || '',
-    icon: 'icones/icone-192.png',
-    badge: 'icones/icone-192.png',
-    data: { url: './' },
-  }));
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(donnees.titre || 'Resold', {
+      body: donnees.corps || '',
+      icon: 'icones/icone-192.png',
+      badge: 'icones/icone-192.png',
+      data: { url: './' },
+    }),
+    garderNotif(donnees),
+  ]));
 });
+
+/** Garde la notification pour le centre des notifications de Resold (100 dernières). */
+async function garderNotif(donnees) {
+  try {
+    const c = await caches.open('resold-notifs');
+    const r = await c.match('liste');
+    const liste = r ? await r.json() : [];
+    liste.unshift({ le: new Date().toISOString(), titre: donnees.titre || 'Resold', corps: donnees.corps || '' });
+    await c.put('liste', new Response(JSON.stringify(liste.slice(0, 100)), { headers: { 'Content-Type': 'application/json' } }));
+    const fenetres = await self.clients.matchAll({ type: 'window' });
+    for (const f of fenetres) f.postMessage({ type: 'notif' });
+  } catch { /* stockage indisponible : la notification s'affiche quand même */ }
+}
 
 // Un toucher sur la notification ouvre l'application (ou la ramène devant).
 self.addEventListener('notificationclick', (e) => {

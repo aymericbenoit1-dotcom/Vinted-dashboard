@@ -26,6 +26,7 @@
       <button type="button" class="etat-sync" id="etat-sync" hidden></button>
       <div class="themes" id="themes" role="group" aria-label="Thème"></div>
       <button type="button" class="bouton-plan" id="ouvrir-plan" aria-label="Mon plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>Plan</button>
+      <button type="button" class="bouton-notifs" id="ouvrir-notifs" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9"/><path d="M10 19a2 2 0 0 0 4 0"/></svg><span class="badge-notifs" id="badge-notifs" hidden></span></button>
     </div>
     <nav class="onglets" aria-label="Sections">
       <button type="button" data-vue="tableau" class="actif">Tableau de bord</button>
@@ -185,6 +186,16 @@
     </form>
   </dialog>
 
+  <dialog id="dialogue-notifs" class="feuille" aria-labelledby="notifs-titre">
+    <div class="feuille-form">
+      <header class="feuille-tete">
+        <span></span>
+        <h2 id="notifs-titre">Notifications</h2>
+        <button type="button" class="bouton-texte" data-fermer style="justify-self:end">Fermer</button>
+      </header>
+      <ul class="feuille-corps notifs-liste" id="notifs-liste"></ul>
+    </div>
+  </dialog>
   <dialog id="dialogue-origine" class="feuille petite" aria-labelledby="origine-titre">
     <form id="form-origine" class="feuille-form">
       <header class="feuille-tete">

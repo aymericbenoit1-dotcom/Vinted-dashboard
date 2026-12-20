@@ -16,6 +16,7 @@ import { ETATS, PHRASE_FIN_DEFAUT, titreAnnonce, descriptionAnnonce, annoncePoss
 import * as P from './plan.js';
 import * as T from './taches.js';
 import * as RAD from './radar.js';
+import * as NOTIF from './notifs.js';
 import * as PG from './programme.js';
 import * as U from './urssaf.js';
 import { toutesLesPhotos, enregistrerPhoto, supprimerPhoto, reduirePhoto } from './photos.js';
@@ -191,10 +192,11 @@ const CLE_IGNOREES = 'vinted-dashboard:ventes-ignorees';
 const CLE_ANNONCES_IGNOREES = 'vinted-dashboard:annonces-ignorees';
 const CLE_JOURNAL = 'vinted-dashboard:journal-vinted';
 /** Note un changement fait tout seul par la synchro Vinted (visible dans Bénéfice › Détail). */
-function journaliser(texte) {
+function journaliser(texte, type) {
   const j = lireListe(CLE_JOURNAL);
-  j.unshift({ le: new Date().toISOString(), texte });
-  ecrireLocal(CLE_JOURNAL, JSON.stringify(j.slice(0, 200)));
+  j.unshift({ le: new Date().toISOString(), texte, ...(type ? { type } : {}) });
+  ecrireLocal(CLE_JOURNAL, JSON.stringify(j.slice(0, 300)));
+  setTimeout(majBadgeNotifs, 0);
 }
 let direct = (() => { try { return JSON.parse(lireLocal(CLE_DIRECT)) || null; } catch { return null; } })();
 const lireListe = (cle) => { try { return JSON.parse(lireLocal(cle)) || []; } catch { return []; } };
@@ -637,6 +639,78 @@ function rendreRadar() {
     changerRadar((r) => { r.recherches = [...r.recherches, { id: nouvelId(), texte, prixMax: Number(f.prixMax.value) || null }]; });
   });
 }
+
+// ---------- Centre des notifications (sous le bouton Plan) ----------
+const CLE_NOTIFS_VU = 'vinted-dashboard:notifs-vu';
+const CLE_NOTIFS_COMPTEURS = 'vinted-dashboard:notifs-compteurs';
+let pushsRecus = [];
+/** Les notifications reçues sur le téléphone, gardées par le service worker. */
+async function lirePushs() {
+  try {
+    const c = await caches.open('resold-notifs');
+    const r = await c.match('liste');
+    pushsRecus = r ? await r.json() : [];
+  } catch { pushsRecus = []; }
+  majBadgeNotifs();
+}
+const listeNotifs = () => NOTIF.entrees(lireListe(CLE_JOURNAL), pushsRecus);
+function majBadgeNotifs() {
+  const b = $('#badge-notifs');
+  if (!b) return;
+  const n = NOTIF.nonLues(listeNotifs(), lireLocal(CLE_NOTIFS_VU));
+  b.hidden = !n;
+  b.textContent = n > 99 ? '99+' : String(n);
+  $('#ouvrir-notifs').setAttribute('aria-label', n ? `Notifications, ${n} non lue${n > 1 ? 's' : ''}` : 'Notifications');
+}
+/** Messages et offres envoyés par le PC depuis la dernière synchro. */
+function noterFavorisNotifs(d) {
+  let avant = {};
+  try { avant = JSON.parse(lireLocal(CLE_NOTIFS_COMPTEURS)) || {}; } catch { /* vide */ }
+  const { textes, compteurs } = NOTIF.resumeFavoris(d && d.favoris, avant);
+  ecrireLocal(CLE_NOTIFS_COMPTEURS, JSON.stringify(compteurs));
+  for (const t of textes) journaliser(t.texte, t.type);
+}
+/** Un nouveau passage du radar : ce qu'il a trouvé, ou sa mise en pause. */
+function noterRadarNotifs(avant, apres) {
+  if (!avant || !apres) return;
+  if (apres.pause && (!avant.pause || avant.pause.jusqua !== apres.pause.jusqua)) journaliser(`Radar en pause : ${apres.pause.raison || 'refus de Vinted'}`, 'radar');
+  if (!apres.le || apres.le === avant.le) return;
+  const r = reglageRadar();
+  const a = RAD.analyser({ ...apres, recherches: toutesRecherches(r) }, new Date().toISOString(), { caches: r.caches });
+  const n = a.chauds.filter((s) => s.vu1 && (!avant.le || s.vu1 > avant.le)).length;
+  const p = a.partis.filter((s) => s.fin && (!avant.le || s.fin.le > avant.le)).length;
+  if (n) journaliser(`Radar : ${n} nouvelle${n > 1 ? 's' : ''} annonce${n > 1 ? 's' : ''} en demande`, 'radar');
+  if (p) journaliser(`Radar : ${p} annonce${p > 1 ? 's' : ''} partie${p > 1 ? 's' : ''} vite`, 'radar');
+}
+function ouvrirNotifs() {
+  const vu = lireLocal(CLE_NOTIFS_VU);
+  const liste = listeNotifs();
+  let jour = '';
+  const lignes = liste.map((x) => {
+    const j = NOTIF.jourLibelle(x.le);
+    const titre = j !== jour ? `<li class="notif-jour">${esc(j)}</li>` : '';
+    jour = j;
+    const heure = new Date(x.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const contenu = `<span class="notif-icone" aria-hidden="true">${x.icone}</span><span class="notif-texte">${esc(x.texte)}<small>${heure}</small></span>`;
+    const classes = `notif${!x.mineur && (!vu || x.le > vu) ? ' non-lue' : ''}${x.mineur ? ' mineure' : ''}`;
+    return `${titre}<li class="${classes}">${x.vue ? `<button type="button" data-notif-vue="${x.vue}">${contenu}</button>` : `<div>${contenu}</div>`}</li>`;
+  }).join('');
+  $('#notifs-liste').innerHTML = lignes || '<li class="vide">Rien pour l’instant. Ici arrivent tes ventes, les annonces importées, les reposts, les messages et offres envoyés aux favoris, les trouvailles du radar et les notifications reçues.</li>';
+  ecrireLocal(CLE_NOTIFS_VU, new Date().toISOString());
+  majBadgeNotifs();
+  $('#dialogue-notifs').showModal();
+}
+$('#ouvrir-notifs').addEventListener('click', () => { lirePushs().finally(ouvrirNotifs); });
+$('#notifs-liste').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-notif-vue]');
+  if (!b) return;
+  fermerDialogue($('#dialogue-notifs'));
+  etat.vue = b.dataset.notifVue;
+  rendre();
+  window.scrollTo({ top: 0 });
+});
+lirePushs();
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notif') lirePushs(); });
 
 // ---------- À faire : la bulle en bas à droite ----------
 const CLE_TACHES_MASQUEES = 'vinted-dashboard:taches-masquees';
@@ -2956,6 +3030,7 @@ async function synchroniser({ manuel = false } = {}) {
     }
     const distant = await lireGist(config.jeton, config.gistId);
     if (SYNC.derniereLectureRadar && (!radarDonnees || SYNC.derniereLectureRadar.le !== radarDonnees.le || JSON.stringify(SYNC.derniereLectureRadar.pause) !== JSON.stringify(radarDonnees.pause))) {
+      noterRadarNotifs(radarDonnees, SYNC.derniereLectureRadar);
       radarDonnees = SYNC.derniereLectureRadar;
       ecrireLocal(CLE_RADAR, JSON.stringify(radarDonnees));
       if (etat.vue === 'radar') rendre();
@@ -2984,6 +3059,7 @@ async function synchroniser({ manuel = false } = {}) {
     if (nouveauDirect) {
       direct = SYNC.derniereLectureDirect;
       ecrireLocal(CLE_DIRECT, JSON.stringify(direct));
+      noterFavorisNotifs(direct);
       if (!appliquerVentesVinted() && !doublons) rendre();
     }
     config.derniere = new Date().toISOString();
