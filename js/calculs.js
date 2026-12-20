@@ -83,8 +83,12 @@ export function bornesPeriode(nom, ref, perso = {}) {
       return { debut: `${a}-01-01`, fin: `${a}-12-31` };
     case 'annee_precedente':
       return { debut: `${a - 1}-01-01`, fin: `${a - 1}-12-31` };
-    case 'perso':
-      return { debut: perso.debut || null, fin: perso.fin || ref };
+    case 'perso': {
+      const debut = perso.debut || null;
+      const fin = perso.fin || ref;
+      // Dates saisies à l'envers : on les remet dans l'ordre.
+      return debut && debut > fin ? { debut: fin, fin: debut } : { debut, fin };
+    }
     case 'tout':
     default:
       return { debut: null, fin: '9999-12-31' };

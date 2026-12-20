@@ -293,3 +293,9 @@ test('notifications : le planning', () => {
   assert.ok(p.find((x) => x.cle === 'activite-2026-11-30'));
   assert.equal(planning(d, { maintenant, depuis: t, coupes: { annonces: true, objectif: true, bilans: true, activite: true } }).length, 0);
 });
+
+test('période « Dates » : dates remises dans l’ordre, fin par défaut aujourd’hui', async () => {
+  const C = await import('../js/calculs.js');
+  assert.deepEqual(C.bornesPeriode('perso', '2026-12-20', { debut: '2026-12-15', fin: '2026-12-05' }), { debut: '2026-12-05', fin: '2026-12-15' });
+  assert.deepEqual(C.bornesPeriode('perso', '2026-12-20', { debut: '2026-12-01' }), { debut: '2026-12-01', fin: '2026-12-20' });
+});

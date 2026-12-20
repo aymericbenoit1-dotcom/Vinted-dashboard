@@ -34,7 +34,7 @@ const etat = {
   vue: 'tableau',
   periode: 'aujourdhui',
   masque: (() => { try { return localStorage.getItem('vinted-dashboard:masque') === '1'; } catch { return false; } })(),
-  perso: { debut: '', fin: '' },
+  perso: (() => { try { return JSON.parse(localStorage.getItem('vinted-dashboard:perso')) || { debut: '', fin: '' }; } catch { return { debut: '', fin: '' }; } })(),
   recherche: '',
   filtreStatut: 'en_vente',
   anneeBilan: null,
@@ -1235,7 +1235,7 @@ const PERIODES = [
   ['90j', '90 jours'],
   ['1an', '1 an'],
   ['tout', 'Tout'],
-  ['perso', 'Perso'],
+  ['perso', 'Dates'],
 ];
 
 const AIDES = {
@@ -1481,10 +1481,7 @@ function rendreTableau() {
       <div class="pilules" role="group" aria-label="Période">
         ${PERIODES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-periode="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}
       </div>
-      <span id="perso" ${etat.periode === 'perso' ? '' : 'hidden'}>
-        <input type="date" id="perso-debut" value="${esc(etat.perso.debut)}" aria-label="Début">
-        <input type="date" id="perso-fin" value="${esc(etat.perso.fin)}" aria-label="Fin">
-      </span>
+      <span id="perso" class="choix-dates" ${etat.periode === 'perso' ? '' : 'hidden'}>${champsDates('perso')}</span>
       <span class="pousse">
         <span class="periode-texte">${periode.debut ? (periode.debut === periode.fin ? dateFr(periode.debut) : `${dateFr(periode.debut)} → ${dateFr(periode.fin)}`) : 'Toutes les données'}</span>
         <button type="button" class="principal" id="ajouter-rapide">${icone('plus')}Nouvel article</button>
@@ -1580,12 +1577,13 @@ function rendreTableau() {
 
   brancherAides(vue);
   brancherObjectif(vue);
-  vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.periode; rendre(); }));
+  vue.querySelectorAll('[data-periode]').forEach((b) => b.addEventListener('click', () => { choisirPeriode(b.dataset.periode); rendre(); }));
   brancherVinted(vue);
   const det = vue.querySelector('#detail-benefice');
   if (det) det.addEventListener('click', () => ouvrirDetailBenefice(periode));
-  $('#perso-debut').addEventListener('change', (e) => { etat.perso.debut = e.target.value; rendre(); });
-  $('#perso-fin').addEventListener('change', (e) => { etat.perso.fin = e.target.value; rendre(); });
+  brancherDates(vue, 'perso');
+  const pActive = vue.querySelector('.barre-filtres .pilule.active');
+  if (pActive && etat.periode === 'perso') pActive.parentElement.scrollLeft = pActive.offsetLeft - 16; // « Dates » reste visible
   $('#ajouter-rapide').addEventListener('click', () => ouvrirArticle());
   $('#masquer').addEventListener('click', () => {
     etat.masque = !etat.masque;
@@ -1601,6 +1599,40 @@ const MOIS_COURTS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.
 const dateCourte = (iso) => `${Number(iso.slice(8, 10))} ${MOIS_COURTS_FR[Number(iso.slice(5, 7)) - 1]}`;
 
 /** Le repère de la période : objectif du plan (par jour), ou objectif du mois réglé. */
+/** Choisir une période ; « Dates » s'ouvre sur le mois en cours si rien n'est encore choisi. */
+function choisirPeriode(nom) {
+  etat.periode = nom;
+  if (nom === 'perso' && !etat.perso.debut) {
+    const r = ref();
+    etat.perso = { debut: `${r.slice(0, 8)}01`, fin: r };
+    garderDates();
+  }
+}
+function garderDates() {
+  try { localStorage.setItem('vinted-dashboard:perso', JSON.stringify(etat.perso)); } catch { /* sans gravité */ }
+}
+/** Les deux champs « Du … au … » de la période choisie. */
+function champsDates(pre) {
+  return `<label><span>Du</span><input type="date" id="${pre}-debut" value="${esc(etat.perso.debut)}" max="${esc(etat.perso.fin || ref())}"></label>
+    <label><span>au</span><input type="date" id="${pre}-fin" value="${esc(etat.perso.fin)}" min="${esc(etat.perso.debut)}"></label>`;
+}
+function brancherDates(racine, pre, avant = () => {}) {
+  const d = racine.querySelector(`#${pre}-debut`);
+  const f = racine.querySelector(`#${pre}-fin`);
+  if (!d || !f) return;
+  const maj = () => {
+    let debut = d.value;
+    let fin = f.value || ref();
+    if (debut && debut > fin) [debut, fin] = [fin, debut];
+    etat.perso = { debut, fin };
+    garderDates();
+    avant();
+    rendre();
+  };
+  d.addEventListener('change', maj);
+  f.addEventListener('change', maj);
+}
+
 function repereBenefice(r, periode) {
   const plan = planActuel();
   const parJour = plan && plan.objectifJour > 0 ? plan.objectifJour : null;
@@ -1676,8 +1708,9 @@ function ecranBenefice(r, periode, k) {
       </div>
     </header>
     <div class="pilules eb-pilules" role="group" aria-label="Période">
-      ${PERIODES.filter(([v]) => v !== 'perso').map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-eb-periode="${v}">${l}</button>`).join('')}
+      ${PERIODES.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periode ? 'active' : ''}" data-eb-periode="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}
     </div>
+    ${etat.periode === 'perso' ? `<div class="choix-dates eb-dates">${champsDates('eb')}</div>` : ''}
     <div class="eb-coeur">
       <svg class="eb-anneau" viewBox="0 0 280 280" aria-hidden="true">
         <defs><linearGradient id="eb-degrade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="color-mix(in srgb, var(--accent) 45%, var(--texte))"/></linearGradient></defs>
@@ -1712,7 +1745,8 @@ function brancherEcranBenefice(vue) {
     try { localStorage.setItem('vinted-dashboard:masque', etat.masque ? '1' : ''); } catch { /* sans gravité */ }
     rendre();
   });
-  ecran.querySelectorAll('[data-eb-periode]').forEach((b) => b.addEventListener('click', () => { etat.periode = b.dataset.ebPeriode; etat.ebAnimer = true; rendre(); }));
+  ecran.querySelectorAll('[data-eb-periode]').forEach((b) => b.addEventListener('click', () => { choisirPeriode(b.dataset.ebPeriode); etat.ebAnimer = true; rendre(); }));
+  brancherDates(ecran, 'eb', () => { etat.ebAnimer = true; });
   const active = ecran.querySelector('.eb-pilules .active');
   if (active) active.scrollIntoView({ inline: 'center', block: 'nearest' });
   // Les animations se jouent à l'ouverture et au changement de période, pas à chaque synchro.
