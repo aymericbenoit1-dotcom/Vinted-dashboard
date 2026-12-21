@@ -479,8 +479,10 @@ function carteVinted(r) {
         const err = fav.erreurEnCours || (fav.dernierEchec && fav.dernierEchec.erreur) || '';
         const n = (fav.introuvables || 0) + (fav.dernierEchec && introuvable(fav.dernierEchec.erreur) && !fav.introuvables ? 1 : 0);
         const doux = n ? `<span class="radar-diag">${n} message${n > 1 ? 's' : ''} abandonné${n > 1 ? 's' : ''} : annonce retirée ou vendue, ou compte supprimé entre-temps. Rien à faire.</span>` : '';
-        if (!err || introuvable(err)) return doux;
-        return `<span class="alerte-vinted">Dernière erreur d’envoi : ${esc(err)}</span>${doux}`;
+        const nc = fav.enContact || 0;
+        const contact = nc ? `<span class="radar-diag">${nc} favori${nc > 1 ? 's' : ''} sans message automatique : vous vous parliez déjà.</span>` : '';
+        if (!err || introuvable(err)) return doux + contact;
+        return `<span class="alerte-vinted">Dernière erreur d’envoi : ${esc(err)}</span>${doux}${contact}`;
       })()}
       ${Array.isArray(fav.notifs) ? `<details class="diag-favoris"><summary>Ce que le PC voit des notifications</summary>
         <p class="note">${fav.notifs.filter((x) => x.favori).length} favori(s) reconnu(s) parmi les ${fav.notifs.length} dernières notifications${fav.ajoutesCetteSynchro ? ` · ${fav.ajoutesCetteSynchro} ajouté(s) à la file à la dernière synchro` : ''}.</p>

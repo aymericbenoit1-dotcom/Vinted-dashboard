@@ -657,3 +657,56 @@ export function bilanRecherche(statut, items, maintenant, etalons = null) {
     sansDate: items.length - dates.length,
   };
 }
+
+// ---------- Déjà en contact : pas de message automatique ----------
+// Si la personne t'a écrit, ou que tu lui as écrit toi-même, un message
+// automatique qui arrive par-dessus ferait bizarre : on s'abstient.
+
+/** Membre d'une clé `${membre}-${article}` (le membre peut contenir un tiret). */
+const membreDeCle = (cle) => String(cle).slice(0, String(cle).lastIndexOf('-'));
+
+/** Date du dernier message automatique (favori ou offre) envoyé à ce membre, ou null. */
+export function dernierAutoVers(membre, traites, offresFaites) {
+  let d = null;
+  for (const src of [traites, offresFaites]) {
+    for (const [cle, t] of Object.entries(src || {})) {
+      if (!t || t.resultat !== 'envoye' || membreDeCle(cle) !== String(membre)) continue;
+      if (!d || t.le > d) d = t.le;
+    }
+  }
+  return d;
+}
+
+/** Les conversations d'une page de la boîte de réception Vinted : { id, membre, maj }. null si illisible. */
+export function conversationsBoite(data) {
+  const liste = data && (data.conversations || data.inbox || data.items);
+  if (!Array.isArray(liste)) return null;
+  return liste.map((c) => ({
+    id: String(c.id ?? c.conversation_id ?? ''),
+    membre: String((c.opposite_user && c.opposite_user.id) ?? c.opposite_user_id ?? c.user_id ?? ''),
+    maj: c.updated_at || c.last_message_at || null,
+  })).filter((c) => c.membre);
+}
+
+/**
+ * Déjà en contact avec ce membre ? Oui s'il existe une conversation avec lui
+ * et qu'aucun message automatique ne lui a été envoyé, ou si la conversation a
+ * bougé après le dernier message automatique (2 minutes de marge).
+ */
+export function dejaEnContact(conversations, membre, dernierAuto) {
+  const avec = (conversations || []).filter((c) => c.membre === String(membre));
+  if (!avec.length) return false;
+  if (!dernierAuto) return true;
+  const seuil = Date.parse(dernierAuto) + 120e3;
+  return avec.some((c) => !c.maj || Date.parse(c.maj) > seuil);
+}
+
+/** Dans une conversation lue chez Vinted, le membre a-t-il déjà écrit ? */
+export function membreAEcrit(data, membre) {
+  const conv = data && (data.conversation || data);
+  const msgs = conv && Array.isArray(conv.messages) ? conv.messages : [];
+  return msgs.some((m) => {
+    const auteur = (m.entity && (m.entity.user_id ?? (m.entity.user && m.entity.user.id))) ?? m.user_id;
+    return auteur != null && String(auteur) === String(membre);
+  });
+}

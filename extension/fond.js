@@ -290,7 +290,7 @@ async function synchroniser() {
     // Télécommande
     await executerCommandes();
 
-    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {}, introuvables = 0, offresEnvoyees = 0 } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris', 'introuvables', 'offresEnvoyees']);
+    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {}, introuvables = 0, offresEnvoyees = 0, enContact = 0 } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris', 'introuvables', 'offresEnvoyees', 'enContact']);
     const fileMaj = (await lire('file')).file || file; // la télécommande a pu y ajouter des offres
     const titres = Object.fromEntries(annonces.map((a) => [a.id, a.titre]));
     resumeDepose = L.resume({
@@ -300,6 +300,7 @@ async function synchroniser() {
         // Les 404 d'avant la 0.12.6 sont restés dans « echecs » : comptés comme introuvables.
         echecs: echecs.filter((x) => !L.echecIntrouvable(x)).length,
         introuvables: introuvables + echecs.filter(L.echecIntrouvable).length,
+        enContact, // favoris qui t'avaient déjà écrit (ou toi à eux) : pas de message automatique
         dernierEchec: (() => { const v = echecs.filter((x) => !L.echecIntrouvable(x)); const d = v[v.length - 1]; return d ? { erreur: d.erreur || null, le: d.ajoute || null } : null; })(),
         erreurEnCours: fileMaj[0] && fileMaj[0].erreur ? fileMaj[0].erreur : null,
         ajoutesCetteSynchro: etat.favorisAjoutes || 0,
@@ -437,6 +438,14 @@ async function envoyerUnFavori() {
     if (file.length) chrome.alarms.create('favoris', { when: Date.now() + 5000 });
     return;
   }
+  const sauterEnContact = async (comment) => {
+    // Vous vous parlez déjà : pas de message automatique par-dessus.
+    file.splice(idx, 1);
+    marquer('deja-en-contact', { comment });
+    const { enContact = 0 } = await lire('enContact');
+    await ecrire({ file, traites, offresFaites, enContact: enContact + 1 });
+    if (file.length) chrome.alarms.create('favoris', { when: Date.now() + 5000 });
+  };
   const suivant = async () => {
     const d = L.delaiSuivant(favoris.min, favoris.max);
     const quand = new Date(Date.now() + d * 1000).toISOString();
@@ -444,9 +453,16 @@ async function envoyerUnFavori() {
     if (file.length) chrome.alarms.create('favoris', { when: Date.parse(quand) });
   };
   try {
+    // Avant d'écrire : une conversation avec cette personne dans ta boîte de réception ?
+    if (await enContactAvec(e, traites, offresFaites)) { await sauterEnContact('boîte de réception'); return; }
     const conv = await vinted('https://api.vinted.fr/messaging/main/inquiries', 'POST', { item_ids: [String(e.article)], receiver_id: String(e.membre) });
     const id = conv && conv.conversation_id;
     if (!id) throw Object.assign(new Error('Conversation non créée.'), { code: 'vinted' });
+    // Seconde vérification, dans la conversation elle-même : la personne a-t-elle déjà écrit ?
+    try {
+      const lue = await vinted(`https://www.vinted.fr/api/v2/conversations/${id}`);
+      if (L.membreAEcrit(lue, e.membre)) { await sauterEnContact('conversation'); return; }
+    } catch (err) { if (err.code === 'onglet' || err.code === 'session') throw err; /* sinon : la boîte de réception a déjà parlé */ }
     await vinted(`https://api.vinted.fr/messaging/main/conversations/${id}/replies`, 'POST', {
       content: estOffre ? L.composerOffre(annonce ? annonce.titre : '', e.prix, e.ancien) : L.composerMessage(favoris.modeles, annonce ? annonce.titre : ''),
       is_personal_data_sharing_check_skipped: false,
@@ -478,6 +494,31 @@ async function envoyerUnFavori() {
     await ecrire({ file, echecs });
     await suivant();
   }
+}
+
+/**
+ * Déjà en contact avec le membre de cette entrée ? Lit la boîte de réception
+ * (jusqu’à 3 pages de 20, en s'arrêtant aux conversations de plus de 60 jours
+ * avant le favori). Illisible : erreur, et rien n'est envoyé.
+ */
+async function enContactAvec(e, traites, offresFaites) {
+  const dernierAuto = L.dernierAutoVers(e.membre, traites, offresFaites);
+  const limite = Date.parse(e.depuis || e.ajoute || new Date().toISOString()) - 60 * 86400e3;
+  const convs = [];
+  for (let p = 1; p <= 3; p += 1) {
+    let d;
+    try { d = await vinted(`https://www.vinted.fr/api/v2/inbox?page=${p}&per_page=20`); } catch (err) {
+      if (err.code === 'onglet' || err.code === 'session') throw err;
+      // Sans le code de Vinted dans le texte : un « 404 » passerait pour une annonce disparue.
+      throw Object.assign(new Error('Boîte de réception Vinted illisible : message pas envoyé, par prudence.'), { code: 'vinted' });
+    }
+    const page = L.conversationsBoite(d);
+    if (!page) throw Object.assign(new Error('Boîte de réception Vinted illisible : message pas envoyé, par prudence.'), { code: 'vinted' });
+    convs.push(...page);
+    if (L.dejaEnContact(convs, e.membre, dernierAuto)) return true;
+    if (page.length < 20 || page.every((c) => c.maj && Date.parse(c.maj) < limite)) break;
+  }
+  return false;
 }
 
 // ---------- Radar : ce qui part vite sur Vinted ----------

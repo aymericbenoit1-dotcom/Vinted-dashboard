@@ -239,3 +239,28 @@ test('offre aux favoris : membres connus, pas de doublon, message avec les prix'
     assert.match(m, /18,50 €/); assert.match(m, /20 €/); assert.match(m, /blazer/i); assert.doesNotMatch(m, /\{|undefined|NaN/);
   }
 });
+
+test('déjà en contact avec un favori : pas de message automatique', () => {
+  const boite = L.conversationsBoite({ conversations: [
+    { id: 1, opposite_user: { id: 11 }, updated_at: '2026-12-20T10:00:00Z' },
+    { id: 2, opposite_user: { id: 12 }, updated_at: '2026-12-18T09:01:00Z' },
+  ] });
+  assert.deepEqual(boite.map((c) => c.membre), ['11', '12']);
+  assert.equal(L.conversationsBoite({ autre: [] }), null); // format inconnu : illisible, rien n'est envoyé
+  // La personne t'a écrit (aucun message automatique encore) : on s'abstient.
+  assert.equal(L.dejaEnContact(boite, '11', null), true);
+  // Personne inconnue de ta boîte : le message part.
+  assert.equal(L.dejaEnContact(boite, '99', null), false);
+  // Seul ton message automatique est là (conversation pas bougée depuis) : l'offre peut partir.
+  const traites = { '12-500': { resultat: 'envoye', le: '2026-12-18T09:00:00Z' }, '12-501': { resultat: 'ignore-ancien', le: '2026-12-19T09:00:00Z' } };
+  assert.equal(L.dernierAutoVers('12', traites, {}), '2026-12-18T09:00:00Z');
+  assert.equal(L.dejaEnContact(boite, '12', L.dernierAutoVers('12', traites, {})), false);
+  // Elle a répondu à ton message automatique (ou toi à elle) : plus rien d'automatique.
+  assert.equal(L.dejaEnContact(boite, '12', '2026-12-17T09:00:00Z'), true);
+  assert.equal(L.dernierAutoVers('1-2', { '1-2-500': { resultat: 'envoye', le: 'x' } }, {}), 'x');
+  // Dans la conversation : le membre a-t-il écrit ?
+  const conv = { conversation: { messages: [{ entity_type: 'message', entity: { user_id: 7, body: 'Bonjour' } }, { entity_type: 'message', entity: { user_id: 11, body: 'Dispo ?' } }] } };
+  assert.equal(L.membreAEcrit(conv, '11'), true);
+  assert.equal(L.membreAEcrit(conv, '12'), false);
+  assert.equal(L.membreAEcrit(null, '11'), false);
+});

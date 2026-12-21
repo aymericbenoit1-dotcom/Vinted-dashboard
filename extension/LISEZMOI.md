@@ -145,6 +145,12 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   ni deux-points, ni cœur, ni point d'exclamation à chaque phrase. La liste
   type jamais retouchée passe d'office à la nouvelle ; une liste à toi reste
   telle quelle.
+- **Pas de message automatique à qui te parle déjà** (0.13.3) : avant chaque
+  message ou offre, le PC lit ta boîte de réception Vinted (3 pages au plus).
+  Si une conversation existe avec cette personne (elle t'a écrit, ou toi à
+  elle), ou si elle a bougé depuis le dernier message automatique, rien ne
+  part. Seconde vérification dans la conversation elle-même, juste avant
+  d'écrire. Boîte illisible : rien ne part, et Resold affiche l'erreur.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 
