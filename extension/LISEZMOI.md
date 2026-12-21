@@ -136,6 +136,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   (tiré de tes ventes par Resold) à tour de rôle. 15 fiches relues au plus,
   seulement celles qui ont déjà des favoris. Les annonces écartées dans
   Resold (« Pas pour moi ») ne sont plus suivies.
+- **Statistiques des favoris** (0.13.1) : à chaque synchro, le PC dépose
+  l'historique jour par jour (favoris reçus, messages et offres envoyés, et
+  sur quelles annonces), tiré de ce qu'il a déjà noté depuis l'activation des
+  messages. Resold l'affiche par période (bouton « 📊 Statistiques »).
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

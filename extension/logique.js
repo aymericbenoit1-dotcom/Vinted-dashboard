@@ -302,6 +302,39 @@ export function membresFavoris(traites, file, articleId) {
   return [...membres];
 }
 
+/** La date locale (AAAA-MM-JJ) d'un instant ISO, comme l'affiche le PC. */
+export const jourLocal = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Statistiques des favoris, jour par jour (date locale), sur `jours` jours :
+ * { 'AAAA-MM-JJ': { f: favoris reçus, m: messages envoyés, o: offres envoyées, a: { annonce: favoris } } }.
+ * Un favori compte le jour où il a été mis (à défaut, le jour où le PC l'a traité) ;
+ * ceux d'avant l'activation des messages (« ignore-ancien ») ne comptent pas.
+ */
+export function historiqueFavoris(traites, file, offresFaites, { jours = 400, maintenant = new Date().toISOString() } = {}) {
+  const limite = jourLocal(new Date(Date.parse(maintenant) - jours * 86400e3).toISOString());
+  const res = {};
+  const ajout = (iso, champ, article) => {
+    const j = iso && jourLocal(iso);
+    if (!j || j < limite) return;
+    const d = res[j] || (res[j] = { f: 0, m: 0, o: 0, a: {} });
+    d[champ] += 1;
+    if (champ === 'f' && article) d.a[article] = (d.a[article] || 0) + 1;
+  };
+  for (const [cle, t] of Object.entries(traites || {})) {
+    if (!t || t.resultat === 'ignore-ancien') continue;
+    ajout(t.depuis || t.le, 'f', t.article || cle.split('-')[1]);
+    if (t.resultat === 'envoye') ajout(t.le, 'm');
+  }
+  for (const e of file || []) if (e && e.type !== 'offre') ajout(e.depuis || e.ajoute, 'f', e.article && String(e.article));
+  for (const t of Object.values(offresFaites || {})) if (t && t.resultat === 'envoye') ajout(t.le, 'o');
+  return res;
+}
+
 /** Pour Resold : combien de favoris connus par annonce en ligne. */
 export function favorisConnus(traites, file, annonceIds) {
   const res = {};

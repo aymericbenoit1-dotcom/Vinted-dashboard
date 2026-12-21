@@ -1,7 +1,7 @@
 // Service worker : met l'application en cache pour qu'elle s'ouvre et fonctionne
 // sans connexion. Les données, elles, restent dans le navigateur (localStorage).
 // À chaque modification des fichiers, augmenter VERSION pour forcer la mise à jour.
-const VERSION = 'v88';
+const VERSION = 'v89';
 const CACHE = `vinted-dashboard-${VERSION}`;
 const FICHIERS = [
   './',
@@ -22,6 +22,7 @@ const FICHIERS = [
   'js/programme.js',
   'js/notifications.js',
   'js/notifs.js',
+  'js/stats-favoris.js',
   'js/config.js',
   'js/calculs.js',
   'js/csv.js',

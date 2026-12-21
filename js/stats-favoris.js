@@ -1,0 +1,43 @@
+// Statistiques des favoris sur une période, d'après l'historique jour par jour
+// que dépose le PC (extension 0.13.1 et plus). Module pur.
+
+const plus1 = (iso) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Totaux et détail d'une période { debut, fin } (inclusives ; debut null =
+ * depuis le premier jour connu). `fin` est ramenée à `ref` (pas de jours à venir).
+ */
+export function agreger(historique, { debut, fin }, ref) {
+  const h = historique || {};
+  const jours = Object.keys(h).sort();
+  const premier = jours[0] || ref;
+  const d0 = debut && debut > premier ? debut : premier;
+  const d1 = fin && fin < ref ? fin : ref;
+  const parJour = [];
+  const annonces = {};
+  const tot = { favoris: 0, messages: 0, offres: 0 };
+  for (let j = d0; j <= d1; j = plus1(j)) {
+    const x = h[j] || { f: 0, m: 0, o: 0, a: {} };
+    parJour.push({ jour: j, favoris: x.f || 0, messages: x.m || 0, offres: x.o || 0 });
+    tot.favoris += x.f || 0;
+    tot.messages += x.m || 0;
+    tot.offres += x.o || 0;
+    for (const [id, n] of Object.entries(x.a || {})) annonces[id] = (annonces[id] || 0) + n;
+    if (parJour.length > 800) break; // garde-fou
+  }
+  const nbJours = parJour.length || 1;
+  const meilleur = parJour.reduce((m, x) => (x.favoris > (m ? m.favoris : 0) ? x : m), null);
+  return {
+    ...tot,
+    nbJours,
+    parJourMoyen: Math.round((tot.favoris / nbJours) * 10) / 10,
+    meilleur,
+    parJour,
+    parAnnonce: Object.entries(annonces).map(([id, n]) => ({ id, favoris: n })).sort((a, b) => b.favoris - a.favoris),
+    depuis: jours[0] || null,
+  };
+}

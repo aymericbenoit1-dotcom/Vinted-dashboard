@@ -17,6 +17,7 @@ import * as P from './plan.js';
 import * as T from './taches.js';
 import * as RAD from './radar.js';
 import * as NOTIF from './notifs.js';
+import * as SF from './stats-favoris.js';
 import * as PG from './programme.js';
 import * as U from './urssaf.js';
 import { toutesLesPhotos, enregistrerPhoto, supprimerPhoto, reduirePhoto } from './photos.js';
@@ -434,6 +435,7 @@ function carteVinted(r) {
         <p class="note">${fav.notifs.filter((x) => x.favori).length} favori(s) reconnu(s) parmi les ${fav.notifs.length} dernières notifications${fav.ajoutesCetteSynchro ? ` · ${fav.ajoutesCetteSynchro} ajouté(s) à la file à la dernière synchro` : ''}.</p>
         <ul>${fav.notifs.map((x) => `<li>${x.favori ? '❤' : '·'} type ${esc(String(x.type))} · <code>${esc(x.lien || '(sans lien)')}</code>${x.le ? ` · ${new Date(x.le).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</li>`).join('')}</ul></details>` : ''}
       <span class="vinted-actions">
+        <button type="button" class="principal petit" data-stats-favoris>📊 Statistiques</button>
         ${fav.actif ? `<button type="button" class="secondaire petit" data-commande="${fav.pause ? 'reprendre-favoris' : 'pause-favoris'}">${fav.pause ? 'Reprendre' : 'Pause'}</button>` : '<button type="button" class="secondaire petit" data-commande="activer-favoris">Activer</button>'}
       </span>
     </div>
@@ -639,6 +641,78 @@ function rendreRadar() {
     changerRadar((r) => { r.recherches = [...r.recherches, { id: nouvelId(), texte, prixMax: Number(f.prixMax.value) || null }]; });
   });
 }
+
+// ---------- Statistiques des favoris : par jour, par période, par annonce ----------
+etat.periodeFav = etat.periodeFav || '7j';
+const PERIODES_FAV = [['aujourdhui', 'Aujourd’hui'], ['hier', 'Hier'], ['7j', '7 jours'], ['mois', 'Ce mois-ci'], ['30j', '30 jours'], ['tout', 'Tout'], ['perso', 'Dates']];
+function rendreStatsFavoris() {
+  const h = direct && direct.favoris && direct.favoris.historique;
+  const corps = $('#stats-favoris-corps');
+  if (!h) {
+    corps.innerHTML = '<p class="vide">Il faut l’extension 0.13.1 sur le PC : c’est elle qui garde l’historique des favoris jour par jour. Une fois à jour, les chiffres arrivent à la synchro suivante, en remontant jusqu’à l’activation des messages.</p>';
+    return;
+  }
+  const r = ref();
+  const p = C.bornesPeriode(etat.periodeFav, r, etat.perso);
+  const s = SF.agreger(h, p, r);
+  const nf = (n) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(n);
+  const jourCourt = (j) => new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  // Plus de deux mois : une barre par mois, sinon une par jour.
+  const parMois = s.parJour.length > 62;
+  const barres = parMois
+    ? Object.values(s.parJour.reduce((o, x) => { const k = x.jour.slice(0, 7); (o[k] = o[k] || { cle: k, favoris: 0, messages: 0 }); o[k].favoris += x.favoris; o[k].messages += x.messages; return o; }, {}))
+    : s.parJour.map((x) => ({ cle: x.jour, favoris: x.favoris, messages: x.messages }));
+  const max = Math.max(1, ...barres.map((b) => b.favoris));
+  const libelle = (b) => (parMois ? new Date(`${b.cle}-15T12:00:00`).toLocaleDateString('fr-FR', { month: 'short' }) : jourCourt(b.cle));
+  // Les annonces : titre et photo d'après Vinted, sinon d'après tes articles.
+  const parId = new Map(((direct && direct.annonces) || []).map((a) => [String(a.id), a]));
+  const article = (id) => donnees.articles.find((a) => String(a.annonceVinted) === id || (a.annoncesPrecedentes || []).includes(id));
+  const top = s.parAnnonce.slice(0, 10).map((x) => {
+    const a = parId.get(x.id);
+    const art = article(x.id);
+    const titre = (a && a.titre) || (art && art.titre) || 'Annonce retirée';
+    const photo = (a && a.photo) || (art && art.photoVinted) || null;
+    const etatA = art && art.statut === 'vendu' ? ' · vendue' : a && (a.masquee || a.fermee) ? ' · plus en ligne' : '';
+    return `<li class="sf-annonce">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sans-photo"></span>'}<span><strong>${esc(titre)}</strong><small>${s.favoris ? Math.round((x.favoris / s.favoris) * 100) : 0} % des favoris de la période${etatA}</small></span><b>${x.favoris} ❤</b></li>`;
+  }).join('');
+  const texteP = p.debut ? (p.debut === p.fin || s.nbJours === 1 ? jourCourt(s.parJour[0] ? s.parJour[0].jour : p.debut) : `${jourCourt(s.parJour[0].jour)} → ${jourCourt(s.parJour[s.parJour.length - 1].jour)}`) : `depuis le ${s.depuis ? jourCourt(s.depuis) : '—'}`;
+  corps.innerHTML = `
+    <div class="pilules" role="group" aria-label="Période">${PERIODES_FAV.map(([v, l]) => `<button type="button" class="pilule ${v === etat.periodeFav ? 'active' : ''}" data-periode-fav="${v}">${v === 'perso' ? icone('calendrier') : ''}${l}</button>`).join('')}</div>
+    ${etat.periodeFav === 'perso' ? `<div class="choix-dates">${champsDates('sf')}</div>` : ''}
+    <p class="periode-texte">${esc(texteP)}</p>
+    <div class="sf-tuiles">
+      <div class="sf-tuile principale"><span>Favoris reçus</span><strong>${s.favoris}</strong><small>${s.nbJours > 1 ? `${nf(s.parJourMoyen)} par jour en moyenne` : '&nbsp;'}</small></div>
+      <div class="sf-tuile"><span>Messages envoyés</span><strong>${s.messages}</strong><small>${s.favoris ? `${Math.round((s.messages / s.favoris) * 100)} % des favoris` : '&nbsp;'}</small></div>
+      <div class="sf-tuile"><span>Offres envoyées</span><strong>${s.offres}</strong><small>&nbsp;</small></div>
+    </div>
+    ${barres.length > 1 ? `<div class="sf-courbe">
+      <div class="sf-courbe-tete"><span>Favoris par ${parMois ? 'mois' : 'jour'}</span><span>${s.meilleur && s.meilleur.favoris ? `record ${s.meilleur.favoris} ❤ le ${jourCourt(s.meilleur.jour)}` : ''}</span></div>
+      <div class="sf-barres" style="--n:${barres.length}">${barres.map((b) => `<span class="sf-barre" style="--h:${((b.favoris / max) * 100).toFixed(1)}%" title="${esc(libelle(b))} : ${b.favoris} favoris, ${b.messages} messages">${barres.length <= 14 ? `<em>${b.favoris}</em>` : ''}<i></i></span>`).join('')}</div>
+      <div class="sf-courbe-pied"><span>${esc(libelle(barres[0]))}</span><span>${esc(libelle(barres[barres.length - 1]))}</span></div>
+    </div>` : ''}
+    <h3 class="sf-titre">Les annonces les plus aimées</h3>
+    ${top ? `<ol class="sf-annonces">${top}</ol>` : '<p class="note">Aucun favori sur cette période.</p>'}
+    <p class="note">Comptés depuis l’activation des messages aux favoris : un favori compte le jour où il a été mis. Ceux d’avant restent dans le total de Vinted, pas ici.</p>`;
+  corps.querySelectorAll('[data-periode-fav]').forEach((b) => b.addEventListener('click', () => {
+    etat.periodeFav = b.dataset.periodeFav;
+    if (etat.periodeFav === 'perso' && !etat.perso.debut) { etat.perso = { debut: `${r.slice(0, 8)}01`, fin: r }; garderDates(); }
+    rendreStatsFavoris();
+  }));
+  const d = corps.querySelector('#sf-debut');
+  const f = corps.querySelector('#sf-fin');
+  if (d && f) {
+    const maj = () => { let a = d.value; let b = f.value || r; if (a && a > b) [a, b] = [b, a]; etat.perso = { debut: a, fin: b }; garderDates(); rendreStatsFavoris(); };
+    d.addEventListener('change', maj);
+    f.addEventListener('change', maj);
+  }
+  const active = corps.querySelector('.pilules .active');
+  if (active) active.parentElement.scrollLeft = Math.max(0, active.offsetLeft - 40);
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-stats-favoris]')) return;
+  rendreStatsFavoris();
+  $('#dialogue-stats-favoris').showModal();
+});
 
 // ---------- Centre des notifications (sous le bouton Plan) ----------
 const CLE_NOTIFS_VU = 'vinted-dashboard:notifs-vu';

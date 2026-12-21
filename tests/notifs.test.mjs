@@ -28,3 +28,27 @@ test('notifications : messages et offres envoyés aux favoris depuis la dernièr
   assert.equal(N.famille(r.textes[1]).cle, 'offre');
   assert.deepEqual(N.resumeFavoris({ envoyes: 5 }, { envoyes: 40, offres: 0 }).textes, []); // compteur remis à zéro : rien
 });
+
+test('statistiques des favoris : historique du PC, puis période sur le téléphone', async () => {
+  const L = await import('../extension/logique.js');
+  const SF = await import('../js/stats-favoris.js');
+  const traites = {
+    '11-500': { le: '2026-12-20T10:05:00', resultat: 'envoye', article: '500', depuis: '2026-12-20T09:00:00' },
+    '12-500': { le: '2026-12-20T11:00:00', resultat: 'sans-objet', article: '500' },
+    '13-600': { le: '2026-12-19T18:00:00', resultat: 'envoye' }, // ancienne note : annonce tirée de la clé, jour du message
+    '14-600': { le: '2026-12-01T10:00:00', resultat: 'ignore-ancien' },
+  };
+  const file = [{ cle: '15-600', membre: '15', article: '600', depuis: '2026-12-21T08:00:00', ajoute: '2026-12-21T08:10:00' }];
+  const offres = { '11-500': { le: '2026-12-21T09:00:00', resultat: 'envoye' } };
+  const h = L.historiqueFavoris(traites, file, offres, { maintenant: '2026-12-21T12:00:00' });
+  assert.deepEqual(h['2026-12-20'], { f: 2, m: 1, o: 0, a: { 500: 2 } });
+  assert.deepEqual(h['2026-12-19'], { f: 1, m: 1, o: 0, a: { 600: 1 } });
+  assert.deepEqual(h['2026-12-21'], { f: 1, m: 0, o: 1, a: { 600: 1 } });
+  assert.ok(!h['2026-12-01']);
+  const hier = SF.agreger(h, { debut: '2026-12-20', fin: '2026-12-20' }, '2026-12-21');
+  assert.equal(hier.favoris, 2);
+  const tout = SF.agreger(h, { debut: null, fin: '9999-12-31' }, '2026-12-21');
+  assert.deepEqual([tout.favoris, tout.messages, tout.offres, tout.nbJours], [4, 2, 1, 3]);
+  assert.deepEqual(tout.parAnnonce, [{ id: '500', favoris: 2 }, { id: '600', favoris: 2 }]);
+  assert.equal(tout.meilleur.jour, '2026-12-20');
+});
