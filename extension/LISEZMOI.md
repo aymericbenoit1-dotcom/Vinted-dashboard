@@ -151,6 +151,14 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   elle), ou si elle a bougé depuis le dernier message automatique, rien ne
   part. Seconde vérification dans la conversation elle-même, juste avant
   d'écrire. Boîte illisible : rien ne part, et Resold affiche l'erreur.
+- **Boîte de réception apprise, arrêts visibles** (0.13.4) : l'adresse de la
+  boîte de réception s'apprend quand tu ouvres ta messagerie Vinted dans
+  Chrome (comme pour la recherche du radar). Boîte illisible : la file
+  attend 30 minutes et réessaie, sans rien compter comme échec (les favoris
+  tombés en échec en 0.13.3 reviennent dans la file). Quand les messages
+  s'arrêtent (boîte illisible, onglet fermé, connexion expirée), Resold
+  affiche depuis quand, pourquoi, quoi faire et le prochain essai, avec une
+  notification à l'arrêt et à la reprise.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

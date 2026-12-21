@@ -472,7 +472,12 @@ function carteVinted(r) {
       <div><span class="libelle">À envoyer</span><strong>${aEnvoyer.length}</strong></div>
     </div>
     <div class="vinted-favoris">
-      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0) > 0 ? ` · ${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0)} échecs` : ''}${fav.actif && !fav.pause && fav.enAttente && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? ' · envoi en cours' : ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`) : ''}</span>
+      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : fav.blocage ? '<b class="fav-arrete">messages arrêtés</b>' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0) > 0 ? ` · ${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0)} échecs` : ''}${fav.actif && !fav.pause && !fav.blocage && fav.enAttente && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? ' · envoi en cours' : ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`) : ''}</span>
+      ${(() => {
+        const b = NOTIF.blocageFavoris(fav, heureCourte);
+        if (!b) return '';
+        return `<div class="fav-blocage" role="alert"><strong>⛔ ${esc(b.titre)}</strong><p>${esc(b.pourquoi)}</p><p><b>À faire :</b> ${esc(b.afaire)}</p><p class="note">${esc(b.reprise)}</p>${b.essais.length ? `<details><summary>Ce que le PC a essayé</summary><ul>${b.essais.map((x) => `<li><code>${esc(x)}</code></li>`).join('')}</ul></details>` : ''}</div>`;
+      })()}
       ${(() => {
         // 404 / 410 : l'annonce a été retirée ou vendue, ou le compte supprimé. Rien à réparer.
         const introuvable = (t) => /\b(404|410)\b/.test(t || '');
@@ -481,7 +486,7 @@ function carteVinted(r) {
         const doux = n ? `<span class="radar-diag">${n} message${n > 1 ? 's' : ''} abandonné${n > 1 ? 's' : ''} : annonce retirée ou vendue, ou compte supprimé entre-temps. Rien à faire.</span>` : '';
         const nc = fav.enContact || 0;
         const contact = nc ? `<span class="radar-diag">${nc} favori${nc > 1 ? 's' : ''} sans message automatique : vous vous parliez déjà.</span>` : '';
-        if (!err || introuvable(err)) return doux + contact;
+        if (!err || introuvable(err) || (fav.blocage && /Boîte de réception/.test(err))) return doux + contact;
         return `<span class="alerte-vinted">Dernière erreur d’envoi : ${esc(err)}</span>${doux}${contact}`;
       })()}
       ${Array.isArray(fav.notifs) ? `<details class="diag-favoris"><summary>Ce que le PC voit des notifications</summary>
@@ -839,7 +844,16 @@ function noterFavorisNotifs(d) {
   const { textes, compteurs } = NOTIF.resumeFavoris(d && d.favoris, avant);
   ecrireLocal(CLE_NOTIFS_COMPTEURS, JSON.stringify(compteurs));
   for (const t of textes) journaliser(t.texte, t.type);
+  // Messages aux favoris arrêtés, puis repartis : une notification chaque fois.
+  const b = NOTIF.blocageFavoris(d && d.favoris, heureCourte);
+  const cle = b ? `${d.favoris.blocage.raison}|${d.favoris.blocage.depuis}` : '';
+  if (cle !== (avant.blocage || '')) {
+    if (b) journaliser(`⛔ ${b.titre} : ${b.pourquoi}`, 'favoris');
+    else if (avant.blocage) journaliser('Messages aux favoris repartis', 'favoris');
+  }
+  ecrireLocal(CLE_NOTIFS_COMPTEURS, JSON.stringify({ ...compteurs, blocage: cle }));
 }
+const heureCourte = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 /** Un nouveau passage du radar : ce qu'il a trouvé, ou sa mise en pause. */
 function noterRadarNotifs(avant, apres) {
   if (!avant || !apres) return;

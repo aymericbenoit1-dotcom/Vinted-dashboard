@@ -68,3 +68,31 @@ export function resumeFavoris(favoris, compteurs = {}) {
   if (o > 0) textes.push({ type: 'offre', texte: `${o} offre${o > 1 ? 's' : ''} envoyée${o > 1 ? 's' : ''} aux favoris` });
   return { textes, compteurs: suivant };
 }
+
+/**
+ * Messages aux favoris arrêtés (déposé par le PC, extension 0.13.4) : ce qu'il
+ * faut afficher. `heure(iso)` formate une heure. null si rien n'est arrêté.
+ */
+export function blocageFavoris(fav, heure) {
+  const b = fav && fav.actif && !fav.pause && fav.blocage;
+  if (!b || !b.raison) return null;
+  const depuis = b.depuis ? heure(b.depuis) : null;
+  const reprise = b.reprise ? heure(b.reprise) : null;
+  const titre = `Messages aux favoris arrêtés${depuis ? ` depuis ${depuis}` : ''}`;
+  if (b.raison === 'boite') {
+    return {
+      titre,
+      pourquoi: 'Le PC n’arrive pas à lire ta boîte de réception Vinted. Sans elle, il ne peut pas savoir si la personne te parle déjà, alors il n’écrit à personne.',
+      afaire: 'Sur le PC, ouvre ta messagerie Vinted dans Chrome (une fois suffit) : l’extension apprend l’adresse que le site utilise, et les messages repartent tout seuls.',
+      reprise: reprise ? `Nouvel essai vers ${reprise}. Rien n’est perdu, les favoris attendent dans la file.` : 'Rien n’est perdu, les favoris attendent dans la file.',
+      essais: (b.essais || []).map((x) => `${x.adresse} → ${x.statut === 200 ? `réponse sans conversations${x.champs && x.champs.length ? ` (${x.champs.join(', ')})` : ''}` : `réponse ${x.statut || 'vide'}`}`),
+    };
+  }
+  return {
+    titre,
+    pourquoi: b.raison === 'session' ? 'Ta connexion Vinted a expiré sur le PC.' : 'Aucun onglet Vinted ouvert et prêt sur le PC.',
+    afaire: b.raison === 'session' ? 'Reconnecte-toi sur vinted.fr dans Chrome, sur le PC.' : 'Ouvre vinted.fr dans Chrome sur le PC (ou recharge l’onglet).',
+    reprise: reprise ? `Nouvel essai vers ${reprise}. Rien n’est perdu.` : 'Rien n’est perdu.',
+    essais: [],
+  };
+}

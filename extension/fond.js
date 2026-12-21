@@ -290,7 +290,7 @@ async function synchroniser() {
     // Télécommande
     await executerCommandes();
 
-    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {}, introuvables = 0, offresEnvoyees = 0, enContact = 0 } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris', 'introuvables', 'offresEnvoyees', 'enContact']);
+    const { echecs = [], envoyes = 0, prochainEnvoi, favoris: f1 = {}, introuvables = 0, offresEnvoyees = 0, enContact = 0, blocageFavoris = null } = await lire(['echecs', 'envoyes', 'prochainEnvoi', 'favoris', 'introuvables', 'offresEnvoyees', 'enContact', 'blocageFavoris']);
     const fileMaj = (await lire('file')).file || file; // la télécommande a pu y ajouter des offres
     const titres = Object.fromEntries(annonces.map((a) => [a.id, a.titre]));
     resumeDepose = L.resume({
@@ -300,6 +300,7 @@ async function synchroniser() {
         // Les 404 d'avant la 0.12.6 sont restés dans « echecs » : comptés comme introuvables.
         echecs: echecs.filter((x) => !L.echecIntrouvable(x)).length,
         introuvables: introuvables + echecs.filter(L.echecIntrouvable).length,
+        blocage: blocageFavoris || null, // messages arrêtés : depuis quand, pourquoi, reprise prévue
         enContact, // favoris qui t'avaient déjà écrit (ou toi à eux) : pas de message automatique
         dernierEchec: (() => { const v = echecs.filter((x) => !L.echecIntrouvable(x)); const d = v[v.length - 1]; return d ? { erreur: d.erreur || null, le: d.ajoute || null } : null; })(),
         erreurEnCours: fileMaj[0] && fileMaj[0].erreur ? fileMaj[0].erreur : null,
@@ -406,7 +407,16 @@ async function planifierFavori(dansSecondes) {
 async function envoyerUnFavori() {
   const { favoris: f0 = {}, file = [], traites = {}, echecs = [], envoyes = 0, annonces = [] } = await lire(['favoris', 'file', 'traites', 'echecs', 'envoyes', 'annonces']);
   const favoris = { ...FAVORIS_DEFAUT, ...L.reglagesFavoris(f0) };
-  if (!favoris.actif || favoris.pause || !file.length) return;
+  // 0.13.3 : la boîte illisible comptait comme échec. Ces favoris reviennent dans la file.
+  const rendus = echecs.filter((x) => /Boîte de réception/.test(x.erreur || ''));
+  if (rendus.length) {
+    for (const x of rendus) { delete x.erreur; x.essais = 0; file.unshift(x); }
+    echecs.splice(0, echecs.length, ...echecs.filter((x) => !rendus.includes(x)));
+    for (const x of file) if (/Boîte de réception/.test(x.erreur || '')) { delete x.erreur; x.essais = 0; }
+    await ecrire({ file, echecs });
+  }
+  if (!file.length) { await noterBlocage(null); return; }
+  if (!favoris.actif || favoris.pause) return;
   if (L.estNuit()) {
     // Pas de message entre minuit et 9 h : la file reprend au matin.
     const quand = L.finDeNuit();
@@ -454,7 +464,7 @@ async function envoyerUnFavori() {
   };
   try {
     // Avant d'écrire : une conversation avec cette personne dans ta boîte de réception ?
-    if (await enContactAvec(e, traites, offresFaites)) { await sauterEnContact('boîte de réception'); return; }
+    if (await enContactAvec(e, traites, offresFaites)) { await noterBlocage(null); await sauterEnContact('boîte de réception'); return; }
     const conv = await vinted('https://api.vinted.fr/messaging/main/inquiries', 'POST', { item_ids: [String(e.article)], receiver_id: String(e.membre) });
     const id = conv && conv.conversation_id;
     if (!id) throw Object.assign(new Error('Conversation non créée.'), { code: 'vinted' });
@@ -468,6 +478,7 @@ async function envoyerUnFavori() {
       is_personal_data_sharing_check_skipped: false,
       photo_temp_uuids: null,
     });
+    await noterBlocage(null);
     file.splice(idx, 1);
     marquer('envoye');
     const { offresEnvoyees = 0 } = await lire('offresEnvoyees');
@@ -476,7 +487,17 @@ async function envoyerUnFavori() {
   } catch (err) {
     if (err.code === 'onglet' || err.code === 'session') {
       // Pas d'onglet ou session expirée : rien n'est perdu, on réessaie dans 5 minutes.
+      await noterBlocage({ raison: err.code, message: err.message, reprise: new Date(Date.now() + 5 * 60000).toISOString() });
       chrome.alarms.create('favoris', { when: Date.now() + 5 * 60000 });
+      return;
+    }
+    if (err.code === 'boite') {
+      // Boîte illisible : rien ne part, mais rien n'est perdu non plus (pas compté comme échec).
+      // On réessaie dans 30 minutes ; dès que tu ouvres ta messagerie Vinted dans Chrome, l'adresse s'apprend.
+      const reprise = new Date(Date.now() + 30 * 60000).toISOString();
+      await noterBlocage({ raison: 'boite', message: err.message, essais: err.essais || [], reprise });
+      await ecrire({ prochainEnvoi: reprise });
+      chrome.alarms.create('favoris', { when: Date.parse(reprise) });
       return;
     }
     if (err.statut === 404 || err.statut === 410) {
@@ -504,21 +525,38 @@ async function envoyerUnFavori() {
 async function enContactAvec(e, traites, offresFaites) {
   const dernierAuto = L.dernierAutoVers(e.membre, traites, offresFaites);
   const limite = Date.parse(e.depuis || e.ajoute || new Date().toISOString()) - 60 * 86400e3;
-  const convs = [];
-  for (let p = 1; p <= 3; p += 1) {
-    let d;
-    try { d = await vinted(`https://www.vinted.fr/api/v2/inbox?page=${p}&per_page=20`); } catch (err) {
-      if (err.code === 'onglet' || err.code === 'session') throw err;
-      // Sans le code de Vinted dans le texte : un « 404 » passerait pour une annonce disparue.
-      throw Object.assign(new Error('Boîte de réception Vinted illisible : message pas envoyé, par prudence.'), { code: 'vinted' });
+  const { decouverte = {} } = await lire('decouverte');
+  // L'adresse que le site Vinted appelle lui-même pour ta messagerie, apprise quand tu l'ouvres dans Chrome.
+  const adresses = [...new Set([L.boiteDecouverte(decouverte), L.BOITE_DEFAUT].filter(Boolean))];
+  const essais = [];
+  for (const adresse of adresses) {
+    const convs = [];
+    let lisible = true;
+    for (let p = 1; p <= 3; p += 1) {
+      let d;
+      try { d = await vinted(L.urlBoite(adresse, p)); } catch (err) {
+        if (err.code === 'onglet' || err.code === 'session') throw err;
+        essais.push({ adresse, statut: err.statut || null });
+        lisible = false;
+        break;
+      }
+      const page = L.conversationsBoite(d);
+      if (!page) { essais.push({ adresse, statut: 200, champs: d && typeof d === 'object' ? Object.keys(d).slice(0, 8) : [] }); lisible = false; break; }
+      convs.push(...page);
+      if (L.dejaEnContact(convs, e.membre, dernierAuto)) return true;
+      if (page.length < 20 || page.every((c) => c.maj && Date.parse(c.maj) < limite)) break;
     }
-    const page = L.conversationsBoite(d);
-    if (!page) throw Object.assign(new Error('Boîte de réception Vinted illisible : message pas envoyé, par prudence.'), { code: 'vinted' });
-    convs.push(...page);
-    if (L.dejaEnContact(convs, e.membre, dernierAuto)) return true;
-    if (page.length < 20 || page.every((c) => c.maj && Date.parse(c.maj) < limite)) break;
+    if (lisible) return false;
   }
-  return false;
+  // Sans le code de Vinted dans le texte : un « 404 » passerait pour une annonce disparue.
+  throw Object.assign(new Error('Boîte de réception Vinted illisible'), { code: 'boite', essais });
+}
+
+/** Les messages aux favoris s'arrêtent (ou reprennent) : noté pour Resold, qui l'affiche. */
+async function noterBlocage(blocage) {
+  const { blocageFavoris } = await lire('blocageFavoris');
+  if (!blocage) { if (blocageFavoris) await ecrire({ blocageFavoris: null }); return; }
+  await ecrire({ blocageFavoris: { ...blocage, depuis: (blocageFavoris && blocageFavoris.raison === blocage.raison && blocageFavoris.depuis) || new Date().toISOString(), essaye: new Date().toISOString() } });
 }
 
 // ---------- Radar : ce qui part vite sur Vinted ----------

@@ -1346,3 +1346,11 @@ body.sans-defilement { overflow: hidden; }
 @keyframes ouv-onde { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
 @keyframes ouv-lettre { to { opacity: 1; transform: none; } }
 @keyframes ouv-devise { to { opacity: 1; } }
+
+/* Messages aux favoris arrêtés : bien visible. */
+.fav-arrete { color: var(--negatif, #ff5a5a); font-weight: 700; }
+.fav-blocage { margin-top: 10px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--negatif, #ff5a5a); background: color-mix(in srgb, var(--negatif, #ff5a5a) 10%, transparent); display: flex; flex-direction: column; gap: 6px; }
+.fav-blocage strong { color: var(--negatif, #ff5a5a); font-size: .98rem; }
+.fav-blocage p { margin: 0; font-size: .86rem; line-height: 1.4; }
+.fav-blocage details { font-size: .78rem; color: var(--texte-3); }
+.fav-blocage code { word-break: break-all; }

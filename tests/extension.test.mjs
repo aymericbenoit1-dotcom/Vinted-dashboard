@@ -264,3 +264,14 @@ test('déjà en contact avec un favori : pas de message automatique', () => {
   assert.equal(L.membreAEcrit(conv, '12'), false);
   assert.equal(L.membreAEcrit(null, '11'), false);
 });
+
+test('boîte de réception : adresse apprise du site', () => {
+  assert.equal(L.boiteDecouverte({}), null);
+  const dec = {
+    'GET /api/v2/conversations/{id}': { methode: 'GET', chemin: '/api/v2/conversations/{id}', statut: 200, champs: ['conversation'], vu: 9 },
+    'GET /api/v2/inbox': { methode: 'GET', chemin: '/api/v2/inbox', statut: 200, champs: ['conversations', 'pagination'], vu: 2 },
+    'GET api.vinted.fr/x': { methode: 'GET', chemin: 'api.vinted.fr/x', statut: 404, champs: ['conversations'], vu: 9 },
+  };
+  assert.equal(L.boiteDecouverte(dec), 'www.vinted.fr/api/v2/inbox');
+  assert.equal(L.urlBoite('www.vinted.fr/api/v2/inbox', 2), 'https://www.vinted.fr/api/v2/inbox?page=2&per_page=20');
+});

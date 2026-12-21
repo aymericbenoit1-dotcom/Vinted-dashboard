@@ -710,3 +710,22 @@ export function membreAEcrit(data, membre) {
     return auteur != null && String(auteur) === String(membre);
   });
 }
+
+/** Adresse par défaut de la boîte de réception (messagerie) Vinted. */
+export const BOITE_DEFAUT = 'www.vinted.fr/api/v2/inbox';
+
+/**
+ * L'adresse de la boîte de réception que le site Vinted appelle lui-même,
+ * apprise des notes de découverte : un GET qui a répondu 200 avec une liste
+ * « conversations », sans identifiant dans le chemin.
+ */
+export function boiteDecouverte(decouverte, hote = 'www.vinted.fr') {
+  const notes = Object.values(decouverte || {}).filter((n) => n && n.methode === 'GET' && n.statut === 200
+    && (n.champs || []).includes('conversations') && !/\{id\}/.test(n.chemin || ''));
+  if (!notes.length) return null;
+  notes.sort((a, b) => (b.vu || 0) - (a.vu || 0));
+  const c = notes[0].chemin;
+  return c.startsWith('/') ? `${hote}${c}` : c;
+}
+
+export const urlBoite = (adresse, page) => `https://${adresse}?page=${page}&per_page=20`;

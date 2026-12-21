@@ -80,3 +80,15 @@ test('classement des plus vus : tri, filtre, sans vues écarté', async () => {
   assert.deepEqual(SF.classementVues(l, 'en_vente').map((x) => x.id), ['c', 'a']);
   assert.equal(SF.classementVues(l, 'vendu')[0].taux, 0.05);
 });
+
+test('messages aux favoris arrêtés : ce que Resold affiche', () => {
+  const h = (iso) => iso.slice(11, 16);
+  assert.equal(N.blocageFavoris({ actif: true, blocage: null }, h), null);
+  assert.equal(N.blocageFavoris({ actif: true, pause: true, blocage: { raison: 'boite' } }, h), null); // en pause : pas d'alerte
+  const b = N.blocageFavoris({ actif: true, blocage: { raison: 'boite', depuis: '2026-12-21T22:41:00Z', reprise: '2026-12-21T23:11:00Z', essais: [{ adresse: 'www.vinted.fr/api/v2/inbox', statut: 404 }] } }, h);
+  assert.equal(b.titre, 'Messages aux favoris arrêtés depuis 22:41');
+  assert.match(b.afaire, /messagerie Vinted/);
+  assert.match(b.reprise, /23:11/);
+  assert.deepEqual(b.essais, ['www.vinted.fr/api/v2/inbox → réponse 404']);
+  assert.match(N.blocageFavoris({ actif: true, blocage: { raison: 'session' } }, h).afaire, /Reconnecte-toi/);
+});
