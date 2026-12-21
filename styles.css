@@ -1305,3 +1305,44 @@ body.sans-defilement { overflow: hidden; }
 .pv-chiffres b { font-family: var(--police-chiffres); font-size: .9rem; }
 .pv-chiffres small { color: var(--texte-3); font-size: .72rem; }
 .pv-texte small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Animation d'ouverture ---------- */
+.ouverture { position: fixed; inset: 0; z-index: 9999; background: var(--fond); display: grid; place-items: center; overflow: hidden; transition: background-color .45s ease .2s; touch-action: none; }
+.ouverture-en-cours .entete h1 .logo { visibility: hidden; }
+.ouverture-en-cours body { overflow: hidden; }
+.ouv-halo { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 140vmax; margin: -70vmax 0 0 -70vmax; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 6%, transparent) 45%, transparent 70%);
+  opacity: 0; transform: scale(.4); animation: ouv-halo 1.4s cubic-bezier(.2,.8,.2,1) .1s forwards; }
+.ouv-centre { position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; margin-top: -6vh; }
+.ouv-logo { position: relative; width: 112px; height: 112px; }
+.ouv-logo svg { position: relative; width: 100%; height: 100%; display: block; overflow: visible; transform-origin: 50% 50%; will-change: transform;
+  animation: ouv-pop .75s cubic-bezier(.2,1.4,.4,1) both; transition: transform .55s cubic-bezier(.65,0,.25,1); }
+.ouv-logo .logo-fond { fill: var(--surface-2); stroke: color-mix(in srgb, var(--accent) 35%, transparent); stroke-width: 4; }
+.ouv-b { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); animation: ouv-barre .7s cubic-bezier(.25,1.5,.4,1) forwards; }
+.ouv-b1 { fill: var(--serie-1); animation-delay: .38s; }
+.ouv-b2 { fill: var(--accent-moyen); animation-delay: .52s; }
+.ouv-b3 { fill: var(--accent); animation-delay: .66s; }
+.ouv-balayage { animation: ouv-balayage .9s cubic-bezier(.5,0,.3,1) 1.05s both; }
+.ouv-etincelle { fill: #fff; transform-box: fill-box; transform-origin: center; opacity: 0; animation: ouv-etincelle .7s ease-out 1.15s both; }
+.ouv-onde { position: absolute; inset: 0; border-radius: 27%; border: 2px solid var(--accent); opacity: 0; animation: ouv-onde 1.1s cubic-bezier(.2,.7,.3,1) 1.05s; }
+.ouv-onde.o2 { animation-delay: 1.25s; }
+.ouv-nom { display: flex; font-family: var(--police-chiffres); font-weight: 700; font-size: 2.1rem; letter-spacing: -.02em; color: var(--texte); }
+.ouv-nom span { display: inline-block; opacity: 0; transform: translateY(14px); animation: ouv-lettre .55s cubic-bezier(.2,1.2,.4,1) forwards; }
+.ouv-nom span:nth-child(1) { animation-delay: .70s; } .ouv-nom span:nth-child(2) { animation-delay: .75s; } .ouv-nom span:nth-child(3) { animation-delay: .80s; }
+.ouv-nom span:nth-child(4) { animation-delay: .85s; } .ouv-nom span:nth-child(5) { animation-delay: .90s; } .ouv-nom span:nth-child(6) { animation-delay: .95s; }
+.ouv-devise { font-size: .78rem; letter-spacing: .22em; text-transform: uppercase; color: var(--texte-3); opacity: 0; animation: ouv-devise .6s ease-out 1.15s forwards; margin-top: -10px; }
+/* Départ : le logo rejoint celui de l'en-tête, le reste s'efface. */
+.ouverture.part { background-color: transparent; pointer-events: none; }
+.ouverture.part .ouv-halo, .ouverture.part .ouv-nom, .ouverture.part .ouv-devise, .ouverture.part .ouv-onde { transition: opacity .3s ease, transform .4s ease; opacity: 0 !important; animation: none; }
+.ouverture.part .ouv-nom { transform: translateY(-8px); }
+.ouverture.part .ouv-logo svg { animation: none; }
+.ouverture.calme * { animation-duration: .01s !important; animation-delay: 0s !important; }
+.ouverture.calme.part { transition: opacity .25s; opacity: 0; }
+@keyframes ouv-halo { to { opacity: 1; transform: scale(1); } }
+@keyframes ouv-pop { from { opacity: 0; transform: scale(.55) rotate(-8deg); } to { opacity: 1; transform: none; } }
+@keyframes ouv-barre { to { transform: scaleY(1); } }
+@keyframes ouv-balayage { from { transform: translateX(0) skewX(-18deg); } to { transform: translateX(880px) skewX(-18deg); } }
+@keyframes ouv-etincelle { 0% { opacity: 0; transform: scale(0); } 35% { opacity: 1; transform: scale(1.6); } 100% { opacity: 0; transform: scale(.4) translateY(-30px); } }
+@keyframes ouv-onde { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
+@keyframes ouv-lettre { to { opacity: 1; transform: none; } }
+@keyframes ouv-devise { to { opacity: 1; } }

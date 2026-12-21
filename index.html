@@ -20,6 +20,59 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- Animation d'ouverture : le logo, ses trois barres, puis il rejoint l'en-tête. -->
+  <div class="ouverture" id="ouverture" aria-hidden="true">
+    <div class="ouv-halo"></div>
+    <div class="ouv-centre">
+      <div class="ouv-logo">
+        <span class="ouv-onde"></span><span class="ouv-onde o2"></span>
+        <svg viewBox="0 0 512 512">
+          <defs>
+            <clipPath id="ouv-coupe"><rect width="512" height="512" rx="120"/></clipPath>
+            <linearGradient id="ouv-reflet" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          </defs>
+          <rect class="logo-fond" width="512" height="512" rx="120"/>
+          <rect class="ouv-b ouv-b1" x="128" y="300" width="64" height="96" rx="18"/>
+          <rect class="ouv-b ouv-b2" x="224" y="224" width="64" height="172" rx="18"/>
+          <rect class="ouv-b ouv-b3" x="320" y="128" width="64" height="268" rx="18"/>
+          <g clip-path="url(#ouv-coupe)"><rect class="ouv-balayage" x="-260" y="-100" width="200" height="712" fill="url(#ouv-reflet)"/></g>
+          <circle class="ouv-etincelle" cx="352" cy="128" r="10"/>
+        </svg>
+      </div>
+      <div class="ouv-nom"><span>R</span><span>e</span><span>s</span><span>o</span><span>l</span><span>d</span></div>
+      <div class="ouv-devise">Achète. Revends. Encaisse.</div>
+    </div>
+  </div>
+  <script>
+    // Une fois par lancement ; un appui la passe. Sans JavaScript de module : elle part avant le reste.
+    (function () {
+      var o = document.getElementById('ouverture');
+      var vue = false;
+      try { vue = sessionStorage.getItem('resold-ouverture') === '1'; sessionStorage.setItem('resold-ouverture', '1'); } catch (e) {}
+      if (vue || /[?&]sans-ouverture/.test(location.search)) { o.remove(); return; }
+      var calme = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.classList.add('ouverture-en-cours');
+      if (calme) o.classList.add('calme');
+      var fini = false;
+      function finir() {
+        if (fini) return; fini = true;
+        var cible = document.querySelector('.entete h1 .logo');
+        var logo = o.querySelector('.ouv-logo svg');
+        if (cible && logo && !calme) {
+          var a = logo.getBoundingClientRect(), b = cible.getBoundingClientRect();
+          if (a.width && b.width) {
+            var dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+            logo.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + (b.width / a.width) + ')';
+          }
+        }
+        o.classList.add('part');
+        setTimeout(function () { document.documentElement.classList.remove('ouverture-en-cours'); }, calme ? 0 : 520);
+        setTimeout(function () { o.remove(); }, calme ? 300 : 760);
+      }
+      o.addEventListener('pointerdown', finir);
+      setTimeout(finir, calme ? 700 : 2100);
+    })();
+  </script>
   <header class="entete">
     <div class="entete-haut">
       <h1><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect class="logo-fond" width="512" height="512" rx="120"/><rect class="logo-b1" x="128" y="300" width="64" height="96" rx="18"/><rect class="logo-b2" x="224" y="224" width="64" height="172" rx="18"/><rect class="logo-b3" x="320" y="128" width="64" height="268" rx="18"/></svg>Resold</h1>
