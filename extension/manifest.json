@@ -1,16 +1,60 @@
 {
   "manifest_version": 3,
   "name": "Resold · Vinted",
-  "version": "0.13.5",
+  "version": "0.14.0",
   "description": "Relie ton compte Vinted à Resold : tes ventes et annonces dans Resold sur ton téléphone. Pour toi seul.",
-  "permissions": ["storage", "alarms", "tabs", "notifications"],
-  "host_permissions": ["https://*.vinted.fr/*", "https://api.github.com/*", "https://*.workers.dev/*"],
-  "background": { "service_worker": "fond.js", "type": "module" },
-  "content_scripts": [
-    { "matches": ["https://*.vinted.fr/*"], "js": ["decouverte.js"], "run_at": "document_start", "world": "MAIN" },
-    { "matches": ["https://*.vinted.fr/*"], "js": ["contenu.js"], "run_at": "document_start" }
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "notifications"
   ],
-  "action": { "default_title": "Resold · Vinted", "default_popup": "reglages.html" },
+  "host_permissions": [
+    "https://*.vinted.fr/*",
+    "https://*.shein.com/*",
+    "https://api.github.com/*",
+    "https://*.workers.dev/*"
+  ],
+  "background": {
+    "service_worker": "fond.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.vinted.fr/*"
+      ],
+      "js": [
+        "decouverte.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*.vinted.fr/*"
+      ],
+      "js": [
+        "contenu.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.shein.com/*"
+      ],
+      "js": [
+        "shein.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Resold · Vinted",
+    "default_popup": "reglages.html"
+  },
   "options_page": "reglages.html",
-  "icons": { "128": "icone-128.png" }
+  "icons": {
+    "128": "icone-128.png"
+  }
 }

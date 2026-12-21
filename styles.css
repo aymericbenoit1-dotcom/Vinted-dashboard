@@ -1354,3 +1354,29 @@ body.sans-defilement { overflow: hidden; }
 .fav-blocage p { margin: 0; font-size: .86rem; line-height: 1.4; }
 .fav-blocage details { font-size: .78rem; color: var(--texte-3); }
 .fav-blocage code { word-break: break-all; }
+
+/* Radar : Shein (le gros) ou Vinted (les pépites). */
+.radar-source { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--bordure); margin-bottom: 12px; }
+.radar-source button { border: 0; background: transparent; color: var(--texte-2); font: inherit; font-weight: 600; padding: 10px 8px; border-radius: 10px; min-height: 44px; cursor: pointer; }
+.radar-source button.actif { background: var(--accent); color: var(--accent-texte); }
+.shein-verdict { align-self: flex-start; font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--texte-2); }
+.shein-verdict.bon { background: color-mix(in srgb, #3ccf6e 22%, transparent); color: #3ccf6e; }
+.shein-verdict.moyen { background: color-mix(in srgb, #f5a524 20%, transparent); color: #f5a524; }
+.shein-verdict.faible { background: color-mix(in srgb, var(--negatif) 18%, transparent); color: var(--negatif); }
+.shein-ligne { display: grid; grid-template-columns: 54px auto 1fr; align-items: baseline; gap: 6px; font-size: .86rem; }
+.shein-ligne > span { color: var(--texte-3); font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
+.shein-ligne b { font-family: var(--police-chiffres); }
+.shein-ligne b.positif { color: #3ccf6e; }
+.shein-ligne b.negatif { color: var(--negatif); }
+.shein-ligne small { grid-column: 2 / -1; color: var(--texte-3); font-size: .74rem; }
+.shein-regles { margin-top: 10px; }
+.shein-regles summary { cursor: pointer; font-weight: 600; font-size: .88rem; padding: 6px 0; }
+.shein-regles-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+.shein-regles-form label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: var(--texte-2); }
+.shein-regles-form button { grid-column: 1 / -1; }
+.shein-recherches { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.shein-recherche { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bordure); }
+.shein-recherche > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.shein-recherche strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
+.shein-recherche small { color: var(--texte-3); font-size: .74rem; }
+.shein-ue { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--texte-2); width: 100%; }

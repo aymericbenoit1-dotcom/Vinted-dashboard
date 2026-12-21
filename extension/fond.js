@@ -534,13 +534,62 @@ async function noterBlocage(blocage) {
   await ecrire({ blocageFavoris: { ...blocage, depuis: (blocageFavoris && blocageFavoris.raison === blocage.raison && blocageFavoris.depuis) || new Date().toISOString(), essaye: new Date().toISOString() } });
 }
 
+// ---------- Radar Shein : lire les pages de recherche dans un onglet ----------
+// Prudence : un onglet en arrière-plan, comme quelqu'un qui regarde ; 3 pages
+// par passage, de 25 s à 1 min d'écart, défilement lent ; au moindre captcha,
+// arrêt de 48 h. Aucun clic, aucun panier, aucun achat.
+const SHEIN_PAUSE_CAPTCHA_H = 48;
+
+async function attendreChargement(id, maxMs = 45000) {
+  const fin = Date.now() + maxMs;
+  while (Date.now() < fin) {
+    await pause(700);
+    const t = await chrome.tabs.get(id).catch(() => null);
+    if (!t) throw new Error('L’onglet Shein a été fermé.');
+    if (t.status === 'complete') return t;
+  }
+  throw new Error('Shein met trop de temps à charger.');
+}
+
+async function lireOngletShein(id) {
+  for (let i = 0; i < 12; i += 1) {
+    try { const r = await chrome.tabs.sendMessage(id, { type: 'ping-shein' }); if (r && r.ok) break; } catch { /* le script n'est pas encore là */ }
+    await pause(800);
+  }
+  return chrome.tabs.sendMessage(id, { type: 'lire-shein' });
+}
+
+async function lirePagesShein(sh, reglage, tour) {
+  const pages = L.choisirPagesShein(reglage, tour);
+  let onglet = null;
+  try {
+    for (const [i, page] of pages.entries()) {
+      if (i) await pause(25000 + Math.random() * 35000);
+      onglet = onglet ? await chrome.tabs.update(onglet.id, { url: page.url }) : await chrome.tabs.create({ url: page.url, active: false });
+      await attendreChargement(onglet.id);
+      await pause(2500 + Math.random() * 2500);
+      const rep = await lireOngletShein(onglet.id).catch(() => null);
+      const le = new Date().toISOString();
+      if (rep && rep.captcha) {
+        sh.pause = { le, jusqua: new Date(Date.now() + SHEIN_PAUSE_CAPTCHA_H * 3600e3).toISOString(), raison: `Shein a demandé une vérification (captcha) sur « ${page.libelle} » : radar Shein arrêté ${SHEIN_PAUSE_CAPTCHA_H} h par prudence.` };
+        break;
+      }
+      if (!rep || !rep.ok) { sh.pages[page.cle] = { le, libelle: page.libelle, echec: 'page illisible' }; continue; }
+      L.noterShein(sh, page, rep.produits, le);
+      sh.pages[page.cle].liens = rep.liens || 0;
+    }
+  } finally {
+    if (onglet) chrome.tabs.remove(onglet.id).catch(() => {});
+  }
+}
+
 // ---------- Radar : ce qui part vite sur Vinted ----------
 // À petite dose, pour ressembler à quelqu'un qui cherche : 10 recherches par
 // passage (les tiennes, puis celles du réservoir à tour de rôle), 1re page triée par plus récentes, une toutes les 4 à 9 secondes, un passage
 // toutes les 4 h environ, jamais la nuit (minuit-9 h). Au moindre refus de Vinted : arrêt
 // 24 h, et Resold le dit.
 const RADAR_INTERVALLE_MIN = 240;
-const RADAR_REVUES = 15; // fiches relues par passage
+const RADAR_REVUES = 5; // fiches relues par passage (le gros du radar est maintenant sur Shein)
 const FICHES = [(id) => `https://www.vinted.fr/api/v2/items/${id}/details`, (id) => `https://www.vinted.fr/api/v2/items/${id}`];
 
 async function planifierRadar(dansMinutes) {
@@ -606,7 +655,40 @@ async function passageRadarSur(force) {
     }
     return rep;
   };
-  const recherches = L.choisirRecherches(reglage, radar.tour || 0, 10);
+  // L'adresse de recherche Vinted : celle que le site utilise (apprise quand tu
+  // fais une recherche sur Vinted dans Chrome), sinon celle par défaut.
+  const { decouverte: dec0 = {} } = await lire('decouverte');
+  const adresseVinted = L.rechercheDecouverte(dec0) || L.RECHERCHE_DEFAUT;
+
+  // ---------- 1. Shein (le gros du radar) : lire tes recherches, puis vérifier les robes sur Vinted ----------
+  if (reglage.shein && reglage.shein.actif === false) delete radar.shein;
+  else {
+    const sh = radar.shein || (radar.shein = { produits: {}, pages: {} });
+    delete sh.erreur;
+    if (!(sh.pause && Date.parse(sh.pause.jusqua) > Date.now())) {
+      delete sh.pause;
+      try { await lirePagesShein(sh, reglage, radar.tourShein || 0); } catch (e) { sh.erreur = { le: maintenant(), message: e.message }; }
+      radar.tourShein = (radar.tourShein || 0) + 1;
+    }
+    sh.le = maintenant();
+    await ecrire({ radar });
+    for (const [i, p] of L.candidatsVerif(sh, reglage, maintenant()).entries()) {
+      await pause((i ? 4000 : 2000) + Math.random() * 5000);
+      const requete = L.motsShein(p.titre);
+      const rep = await appelSur(L.urlRecherche(requete, null, adresseVinted));
+      if (!rep.ok) {
+        if ([401, 403, 429].includes(rep.statut) || !rep.statut) return refus(rep.statut, `la vérification Vinted de « ${requete} »`);
+        continue;
+      }
+      const items = ((rep.data && rep.data.items) || []).map(L.annonceCatalogue).filter(Boolean);
+      p.vinted = L.bilanVinted(items, requete, maintenant());
+    }
+    L.nettoyerShein(sh, maintenant());
+    await ecrire({ radar });
+  }
+
+  // ---------- 2. Vinted (les pépites, un quart du radar) ----------
+  const recherches = L.choisirRecherches(reglage, radar.tour || 0, 3);
   radar.tour = (radar.tour || 0) + 1;
   // Les annonces que tu as écartées dans Resold (« Pas pour moi ») : plus suivies.
   radar.caches = (reglage.caches || []).map(String);
@@ -676,7 +758,8 @@ async function passageRadarSur(force) {
 
 async function deposerRadar(radar, reglage) {
   const { radarFiche } = await lire('radarFiche');
-  const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, etalons: (radar.etalons || []).length, datation: L.dateParNumero('1', radar.etalons) !== null ? 'ok' : 'en cours', pause: radar.pause || null, erreur: radar.erreur || null, adresse: radar.adresse || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: [...(reglage.recherches || []), ...(reglage.reservoir || [])], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}) };
+  const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, etalons: (radar.etalons || []).length, datation: L.dateParNumero('1', radar.etalons) !== null ? 'ok' : 'en cours', pause: radar.pause || null, erreur: radar.erreur || null, adresse: radar.adresse || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: [...(reglage.recherches || []), ...(reglage.reservoir || [])], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}),
+    shein: radar.shein ? { le: radar.shein.le || null, pause: radar.shein.pause || null, erreur: radar.shein.erreur || null, pages: radar.shein.pages || {}, produits: Object.values(radar.shein.produits || {}) } : null };
   const gist = (await lire('gistId')).gistId || await gistResold();
   await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_RADAR]: { content: JSON.stringify(contenu) } } }) });
 }

@@ -139,3 +139,44 @@ export function lienVinted(s) {
 }
 
 export const lienShein = (titre) => `https://fr.shein.com/pdsearch/${encodeURIComponent(motsShein(titre) || titre || '')}/`;
+
+// ---------- Radar Shein : les robes à acheter ----------
+/** Tes règles d'achat par défaut : robes de 10 à 16 €, port point relais 2,50 €, ×2,5 visé. */
+export const REGLES_SHEIN = { prixMin: 10, prixMax: 16, port: 2.5, ratio: 2.5, noteMin: 4.5 };
+export const reglesShein = (s = {}) => ({ ...REGLES_SHEIN, ...Object.fromEntries(Object.entries(s).filter(([k, v]) => k in REGLES_SHEIN && Number.isFinite(v))) });
+
+/**
+ * Chaque robe Shein suivie, jugée sur tes règles : coût (prix + port), prix de
+ * revente sur Vinted (médiane des annonces trouvées par ses mots-clés),
+ * coefficient, marge, demande. Verdict : 'bon' (coefficient visé atteint),
+ * 'moyen' (×2 au moins), 'faible', 'peu' (trop peu d'annonces pour juger),
+ * 'a-verifier' (pas encore cherchée sur Vinted).
+ */
+export function analyserShein(shein, regles = {}, caches = []) {
+  const r = reglesShein(regles);
+  const sans = new Set((caches || []).map(String));
+  const liste = [];
+  for (const p of (shein && shein.produits) || []) {
+    if (!p || !Number.isFinite(p.prix) || sans.has(String(p.id))) continue;
+    if (p.prix < r.prixMin || p.prix > r.prixMax) continue;
+    if (Number.isFinite(p.note) && p.note < r.noteMin) continue;
+    const cout = Math.round((p.prix + r.port) * 100) / 100;
+    const v = p.vinted || null;
+    const revente = v && Number.isFinite(v.mediane) ? v.mediane : null;
+    const ratio = revente !== null ? Math.round((revente / p.prix) * 10) / 10 : null;
+    const marge = revente !== null ? Math.round((revente - cout) * 100) / 100 : null;
+    const verdict = !v ? 'a-verifier' : v.n < 3 || revente === null ? 'peu' : ratio >= r.ratio ? 'bon' : ratio >= 2 ? 'moyen' : 'faible';
+    const score = ratio !== null ? ratio * (1 + Math.log1p(v.favTop || 0)) : 0;
+    liste.push({ ...p, cout, revente, ratio, marge, verdict, score });
+  }
+  const ordre = { bon: 0, moyen: 1, 'a-verifier': 2, peu: 3, faible: 4 };
+  liste.sort((a, b) => ordre[a.verdict] - ordre[b.verdict] || b.score - a.score || (b.vu || '').localeCompare(a.vu || '') || (a.rang ?? 99) - (b.rang ?? 99));
+  return {
+    liste,
+    bons: liste.filter((x) => x.verdict === 'bon'),
+    moyens: liste.filter((x) => x.verdict === 'moyen'),
+    aVerifier: liste.filter((x) => x.verdict === 'a-verifier'),
+    regles: r,
+  };
+}
+export const SHEIN_RECHERCHES_DEFAUT = ['robe longue', 'robe mini', 'robe bustier', 'robe dentelle', 'robe fendue', 'robe moulante', 'robe de soirée', 'robe satin'];

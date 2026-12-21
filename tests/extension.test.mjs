@@ -275,3 +275,30 @@ test('boîte de réception : adresse apprise du site', () => {
   assert.equal(L.boiteDecouverte(dec), 'www.vinted.fr/api/v2/inbox');
   assert.equal(L.urlBoite('www.vinted.fr/api/v2/inbox', 2), 'https://www.vinted.fr/api/v2/inbox?page=2&per_page=20');
 });
+
+test('radar Shein : pages en rotation, suivi, robes à vérifier sur Vinted', () => {
+  assert.equal(L.choisirPagesShein({}, 0).length, 3);
+  assert.deepEqual(L.choisirPagesShein({}, 0).map((p) => p.libelle), ['robe longue', 'robe mini', 'robe bustier']);
+  assert.deepEqual(L.choisirPagesShein({ shein: { recherches: ['robe satin'] } }, 5).map((p) => p.url), ['https://fr.shein.com/pdsearch/robe%20satin/']);
+  assert.equal(L.pageShein('https://exemple.com/x'), null);
+  assert.equal(L.pageShein({ url: 'https://fr.shein.com/pdsearch/robe/?filtre=ue', ue: true }).ue, true);
+  assert.equal(L.motsShein('SHEIN Privé Robe longue moulante à col bénitier en satin'), 'robe longue moulante bénitier');
+  const sh = {};
+  const m = '2026-12-22T10:00:00.000Z';
+  L.noterShein(sh, { cle: 'robe longue', libelle: 'robe longue', ue: true }, [
+    { id: '11', titre: 'Robe longue satin', prix: 13.99, note: 4.8 },
+    { id: '12', titre: 'Robe mini', prix: 24 },
+    { id: '13', titre: 'Robe dentelle', prix: 12, note: 3.9 },
+    { id: '14', titre: 'sans prix' },
+  ], m);
+  assert.deepEqual(Object.keys(sh.produits).sort(), ['11', '12', '13']);
+  assert.equal(sh.produits['11'].ue, true);
+  assert.equal(sh.pages['robe longue'].lus, 4);
+  // Fourchette 10-16 € et note minimale 4,5 : seule la robe satin est à vérifier.
+  assert.deepEqual(L.candidatsVerif(sh, { shein: { noteMin: 4.5 } }, m).map((p) => p.id), ['11']);
+  sh.produits['11'].vinted = { le: m };
+  assert.deepEqual(L.candidatsVerif(sh, { shein: { noteMin: 4.5 } }, m), []); // déjà vérifiée il y a moins de 3 jours
+  const b = L.bilanVinted([{ prix: 30, favoris: 5 }, { prix: 40, favoris: 20 }, { prix: 35, favoris: 1 }], 'robe longue satin', m);
+  assert.deepEqual([b.n, b.mediane, b.favTop], [3, 35, 8.7]);
+  assert.equal(b.exemples[0].prix, 40);
+});

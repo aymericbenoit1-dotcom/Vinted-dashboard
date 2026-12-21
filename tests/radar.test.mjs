@@ -114,3 +114,22 @@ test('radar : recherches en rotation', async () => {
   assert.equal(R.analyser({ suivis: [s] }, '2026-12-19T13:00:00Z').chauds.length, 1);
   assert.equal(R.analyser({ suivis: [s] }, '2026-12-19T13:00:00Z', { caches: ['9'] }).chauds.length, 0);
 });
+
+test('radar Shein : coût avec port, coefficient, verdict, tes règles', async () => {
+  const RAD = await import('../js/radar.js');
+  const sh = { produits: [
+    { id: '1', titre: 'Robe satin', prix: 14, note: 4.8, vinted: { n: 40, mediane: 38, favTop: 20 } },
+    { id: '2', titre: 'Robe mini', prix: 12, vinted: { n: 40, mediane: 26, favTop: 5 } },
+    { id: '3', titre: 'Robe dentelle', prix: 15 },
+    { id: '4', titre: 'Robe trop chère', prix: 22 },
+    { id: '5', titre: 'Robe mal notée', prix: 13, note: 4.1 },
+    { id: '6', titre: 'Robe introuvable', prix: 11, vinted: { n: 1, mediane: 40 } },
+    { id: '7', titre: 'Robe faible', prix: 15, vinted: { n: 30, mediane: 22 } },
+  ] };
+  const a = RAD.analyserShein(sh, {}, ['7']);
+  assert.deepEqual(a.liste.map((x) => [x.id, x.verdict]), [['1', 'bon'], ['2', 'moyen'], ['3', 'a-verifier'], ['6', 'peu']]);
+  const b = a.bons[0];
+  assert.deepEqual([b.cout, b.ratio, b.marge], [16.5, 2.7, 21.5]);
+  assert.equal(RAD.analyserShein(sh, { prixMax: 25 }).liste.some((x) => x.id === '4'), true);
+  assert.equal(RAD.analyserShein(sh, { ratio: 2 }).bons.length, 2);
+});

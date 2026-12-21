@@ -577,6 +577,16 @@ function carteRadarAnnonce(s, rechs, parti) {
 }
 /** Une annonce retenue (« Je la publie ») : ta liste de courses Shein. */
 function carteRadarChoix(c) {
+  if (c.source === 'shein') return `<article class="radar-annonce">
+    ${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="radar-sans-photo"></div>'}
+    <div class="radar-infos">
+      <strong class="radar-titre">${esc(c.titre)}</strong>
+      <span class="radar-prix">Shein ${Number.isFinite(c.prix) ? fmtEuro.format(c.prix) : '—'}${Number.isFinite(c.revente) ? ` · se vend ≈ ${fmtEuro.format(c.revente)} sur Vinted` : ''} · retenue ${depuis(c.le)}</span>
+      <span class="note">À vérifier sur Shein : taille S, prix, entrepôt UE.</span>
+      <span class="radar-actions"><a class="bouton secondaire petit" href="${esc(c.url)}" target="_blank" rel="noopener">Voir sur Shein</a>
+        <button type="button" class="principal petit" data-radar-fait="${esc(c.id)}">Publiée ✓</button></span>
+    </div>
+  </article>`;
   return `<article class="radar-annonce">
     ${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="radar-sans-photo"></div>'}
     <div class="radar-infos">
@@ -588,6 +598,138 @@ function carteRadarChoix(c) {
     </div>
   </article>`;
 }
+// ---------- Radar Shein : les robes à acheter, vérifiées sur Vinted ----------
+etat.filtreShein = etat.filtreShein || 'bons';
+const VERDICTS = { bon: ['Bonne affaire', 'bon'], moyen: ['Correct', 'moyen'], faible: ['Marge trop faible', 'faible'], peu: ['Trop peu d’annonces sur Vinted pour juger', 'peu'], 'a-verifier': ['Prix Vinted pas encore vérifié', 'attente'] };
+function carteShein(p, regles) {
+  const choisi = reglageRadar().choix.some((c) => c.id === `shein-${p.id}`);
+  const v = p.vinted;
+  const [libelle, classe] = VERDICTS[p.verdict];
+  const nouveau = etat.radarVuAvant && p.vu1 && p.vu1 > etat.radarVuAvant;
+  return `<article class="radar-annonce shein-carte">
+    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="radar-sans-photo"></div>'}
+    <div class="radar-infos">
+      <strong class="radar-titre">${esc(p.titre || 'Robe Shein')}</strong>
+      <span class="shein-verdict ${classe}">${libelle}${p.ratio !== null ? ` · ×${String(p.ratio).replace('.', ',')}` : ''}</span>
+      ${nouveau ? '<span class="radar-nouveau">Nouveau</span>' : ''}
+      <span class="shein-ligne"><span>Shein</span><b>${fmtEuro.format(p.prix)}</b><small>+ ${fmtEuro.format(regles.port)} port = ${fmtEuro.format(p.cout)}${p.prixBarre ? ` · au lieu de ${fmtEuro.format(p.prixBarre)}` : ''}</small></span>
+      ${p.revente !== null ? `<span class="shein-ligne"><span>Vinted</span><b>≈ ${fmtEuro.format(p.revente)}</b><small>prix médian de ${v.n} annonce${v.n > 1 ? 's' : ''}${Number.isFinite(v.bas) && Number.isFinite(v.haut) && v.bas !== v.haut ? ` (la plupart entre ${fmtEuro.format(v.bas)} et ${fmtEuro.format(v.haut)})` : ''}</small></span>
+      <span class="shein-ligne"><span>Marge</span><b class="${p.marge >= 0 ? 'positif' : 'negatif'}">≈ ${p.marge >= 0 ? '+' : ''}${fmtEuro.format(p.marge)}</b><small>${v.favTop ? `demande : ${String(v.favTop).replace('.', ',')} ❤ en moyenne sur les 10 plus aimées` : 'peu de favoris sur ces annonces'}</small></span>` : v ? `<span class="note">Recherche Vinted « ${esc(v.requete)} » : ${v.n} annonce${v.n > 1 ? 's' : ''}, pas assez pour juger.</span>` : '<span class="note">Le PC vérifiera son prix sur Vinted à un prochain passage.</span>'}
+      <span class="radar-date">${Number.isFinite(p.note) ? `★ ${String(p.note).replace('.', ',')}${p.avis ? ` (${esc(p.avis)} avis)` : ''}` : 'Note non lue'} · ${p.ue ? 'Entrepôt UE' : 'Entrepôt UE à vérifier'}${p.vendus ? ` · ${esc(p.vendus)} vendus` : ''}</span>
+      ${v && v.requete ? `<span class="radar-tag">Vinted : « ${esc(v.requete)} »</span>` : ''}
+      <span class="radar-actions"><a class="bouton principal petit" href="${esc(p.lien || RAD.lienShein(p.titre))}" target="_blank" rel="noopener">Voir sur Shein</a>
+        ${choisi ? '<span class="radar-choisi">✓ À publier</span>' : `<button type="button" class="secondaire petit" data-shein-choix="${esc(p.id)}">Je la prends</button>`}
+        ${v && v.requete ? `<a class="lien-discret" href="https://www.vinted.fr/catalog?search_text=${encodeURIComponent(v.requete)}" target="_blank" rel="noopener">Voir sur Vinted</a>` : ''}
+        <button type="button" class="lien-discret" data-shein-cacher="${esc(p.id)}">Pas pour moi</button></span>
+    </div>
+  </article>`;
+}
+function rendreRadarShein() {
+  const reglage = reglageRadar();
+  const rs = reglageShein();
+  if (!etat.radarVisite) {
+    etat.radarVisite = true;
+    etat.radarVuAvant = lireLocal(CLE_RADAR_VU) || null;
+    ecrireLocal(CLE_RADAR_VU, new Date().toISOString());
+  }
+  const d = radarDonnees;
+  const sh = d && d.shein;
+  const a = RAD.analyserShein(sh, rs, rs.caches);
+  const r = a.regles;
+  const ext = direct && direct.extension;
+  const extensionOk = ext && ext.split('.').map(Number).reduce((x, y, i) => x + y / 1000 ** i, 0) >= 0.014;
+  const recherches = (rs.recherches && rs.recherches.length ? rs.recherches : RAD.SHEIN_RECHERCHES_DEFAUT.map((texte) => ({ texte })))
+    .map((x) => (typeof x === 'string' ? { texte: x } : x));
+  const pages = sh && sh.pages ? sh.pages : {};
+  const etatTexte = !reglage.actif ? 'Arrêté' : sh && sh.pause && Date.parse(sh.pause.jusqua) > Date.now() ? 'En pause par prudence' : !sh ? 'En attente du premier passage du PC' : `Dernier passage ${depuis(sh.le)}`;
+  const filtres = [['bons', `✅ Bonnes affaires (${a.bons.length})`], ['moyens', `Correctes (${a.moyens.length})`], ['attente', `⏳ À vérifier (${a.aVerifier.length})`], ['choix', `🛍️ À publier (${reglage.choix.length})`]];
+  const liste = etat.filtreShein === 'bons' ? a.bons : etat.filtreShein === 'moyens' ? a.moyens : etat.filtreShein === 'attente' ? a.aVerifier : null;
+  const corps = etat.filtreShein === 'choix'
+    ? (reglage.choix.length ? `<p class="note">Avant de publier : sur Shein, choisis la taille S et vérifie le prix et l’entrepôt UE.</p><div class="radar-liste">${reglage.choix.map(carteRadarChoix).join('')}</div>` : '<p class="vide">Rien pour l’instant. Appuie sur « Je la prends » sur une robe pour la garder ici.</p>')
+    : liste.length ? `<div class="radar-liste">${liste.slice(0, 60).map((p) => carteShein(p, r)).join('')}</div>`
+      : `<p class="vide">${!reglage.actif ? 'Active le radar pour que ton PC regarde Shein.' : !sh ? 'Le PC lit Shein au prochain passage (toutes les 4 h environ, de 9 h à minuit).' : etat.filtreShein === 'bons' ? `Aucune robe n’atteint encore ×${String(r.ratio).replace('.', ',')} : le PC en vérifie 8 par passage sur Vinted.` : 'Rien ici pour l’instant.'}</p>`;
+  $('#vue-radar').innerHTML = `${bascRadar()}
+    <div class="carte radar-tete">
+      <div class="carte-tete"><h2>Radar Shein</h2><span class="note">${esc(etatTexte)}</span></div>
+      <p class="radar-explique">Toutes les 4 h environ (de 9 h à minuit), ton PC lit 3 de tes recherches Shein, comme quelqu’un qui regarde. Puis il cherche chaque robe sur Vinted pour voir à quel prix elle s’y vend, et la juge sur tes règles.</p>
+      ${!extensionOk && reglage.actif ? `<p class="alerte-vinted">Il faut l’extension 0.14 sur le PC (tu as ${esc(ext || 'une version plus ancienne')}).</p>` : ''}
+      ${sh && sh.pause && Date.parse(sh.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">⛔ ${esc(sh.pause.raison)} Reprise vers ${new Date(sh.pause.jusqua).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
+      ${sh && sh.erreur ? `<p class="alerte-vinted">Lecture de Shein ratée ${depuis(sh.erreur.le)} : ${esc(sh.erreur.message)} Nouvel essai au prochain passage.</p>` : ''}
+      ${(() => { const ps = Object.values(pages); const vides = ps.filter((p) => p.echec || p.lus === 0); return ps.length && vides.length === ps.length ? `<p class="alerte-vinted">Le PC n’arrive pas à lire les produits sur Shein (${esc(vides[0].echec || '0 produit trouvé')}). Envoie-moi une capture de cet écran.</p>` : ''; })()}
+      ${d && d.pause && Date.parse(d.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">${esc(d.pause.raison)}</p>` : ''}
+      <div class="radar-boutons"><button type="button" class="${reglage.actif ? 'secondaire' : 'principal'}" id="radar-bascule">${reglage.actif ? 'Arrêter le radar' : 'Activer le radar'}</button></div>
+      <details class="shein-regles"><summary>Tes règles : ${fmtEuro.format(r.prixMin)} à ${fmtEuro.format(r.prixMax)} · port ${fmtEuro.format(r.port)} · ×${String(r.ratio).replace('.', ',')} · note ${String(r.noteMin).replace('.', ',')}+</summary>
+        <form id="form-regles-shein" class="shein-regles-form">
+          <label>Prix d’achat min<input name="prixMin" type="number" inputmode="decimal" step="0.5" min="0" value="${r.prixMin}"></label>
+          <label>Prix d’achat max<input name="prixMax" type="number" inputmode="decimal" step="0.5" min="0" value="${r.prixMax}"></label>
+          <label>Port (point relais)<input name="port" type="number" inputmode="decimal" step="0.1" min="0" value="${r.port}"></label>
+          <label>Coefficient visé<input name="ratio" type="number" inputmode="decimal" step="0.1" min="1" value="${r.ratio}"></label>
+          <label>Note minimale<input name="noteMin" type="number" inputmode="decimal" step="0.1" min="0" max="5" value="${r.noteMin}"></label>
+          <button type="submit" class="principal petit">Enregistrer</button>
+        </form>
+        <h3 class="radar-sous-titre">Tes recherches Shein (3 par passage, à tour de rôle)</h3>
+        <div class="shein-recherches">${recherches.map((x, i) => { const pg = pages[(x.url || x.texte || '').toLowerCase()] || pages[x.url || x.texte]; return `<div class="shein-recherche"><div><strong>${esc(x.texte || x.url)}</strong>${x.ue ? ' <small class="radar-auto">entrepôt UE</small>' : ''}<small>${pg ? (pg.echec ? `Échec ${depuis(pg.le)} : ${esc(pg.echec)}` : `${pg.lus} produits lus ${depuis(pg.le)}`) : 'Pas encore lue'}</small></div><button type="button" class="icone-seule" data-shein-retirer="${i}" aria-label="Retirer">${icone('poubelle')}</button></div>`; }).join('')}</div>
+        <form id="form-recherche-shein" class="radar-ajout"><input name="texte" placeholder="Mots (robe satin) ou adresse Shein copiée" required maxlength="400" autocomplete="off"><label class="shein-ue"><input type="checkbox" name="ue"> filtre « Entrepôt UE » coché sur cette page</label><button type="submit" class="principal petit">Ajouter</button></form>
+        <p class="note">Le plus sûr pour l’entrepôt UE : sur Shein, fais ta recherche, coche le filtre d’entrepôt UE, copie l’adresse de la page et colle-la ici en cochant la case.</p>
+      </details>
+      <p class="note">Prudence : un onglet Shein en arrière-plan, 3 pages par passage, 25 s à 1 min entre deux, défilement lent, jamais de clic ni de panier. Au moindre captcha, le radar Shein s’arrête 48 h et te prévient. Les prix Vinted sont estimés par mots-clés : une indication, pas une certitude.</p>
+    </div>
+    <div class="pilules radar-onglets">${filtres.map(([k, t]) => `<button type="button" class="pilule${etat.filtreShein === k ? ' active' : ''}" data-filtre-shein="${k}">${t}</button>`).join('')}</div>
+    ${corps}`;
+  const vue = $('#vue-radar');
+  brancherBascRadar();
+  $('#radar-bascule').addEventListener('click', () => {
+    const activer = !reglage.actif;
+    changerRadar((x) => { x.actif = activer; });
+    toast(activer ? 'Radar activé : le PC fait son premier passage dans quelques minutes' : 'Radar arrêté');
+    rendreRadar();
+  });
+  vue.querySelectorAll('[data-filtre-shein]').forEach((b) => b.addEventListener('click', () => { etat.filtreShein = b.dataset.filtreShein; rendreRadarShein(); }));
+  vue.querySelectorAll('[data-shein-cacher]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.sheinCacher;
+    changerRadar(() => { const x = reglageShein(); x.caches = [...x.caches.filter((c) => c !== id), id].slice(-500); });
+    b.closest('.radar-annonce').remove();
+  }));
+  vue.querySelectorAll('[data-shein-choix]').forEach((b) => b.addEventListener('click', () => {
+    const p = a.liste.find((x) => x.id === b.dataset.sheinChoix);
+    if (!p) return;
+    const id = `shein-${p.id}`;
+    changerRadar((x) => { x.choix = [{ id, source: 'shein', titre: p.titre, prix: p.prix, revente: p.revente, photo: p.photo, url: p.lien || RAD.lienShein(p.titre), le: new Date().toISOString() }, ...x.choix.filter((c) => c.id !== id)].slice(0, 50); });
+    toast('Ajoutée à « À publier »');
+    rendreRadarShein();
+  }));
+  vue.querySelectorAll('[data-radar-fait]').forEach((b) => b.addEventListener('click', () => {
+    changerRadar((x) => { x.choix = x.choix.filter((c) => c.id !== b.dataset.radarFait); });
+    toast('Retirée de ta liste');
+    rendreRadarShein();
+  }));
+  const fr = $('#form-regles-shein');
+  fr.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = (n) => { const v = Number(String(fr[n].value).replace(',', '.')); return Number.isFinite(v) ? v : undefined; };
+    changerRadar(() => { const x = reglageShein(); for (const k of ['prixMin', 'prixMax', 'port', 'ratio', 'noteMin']) { const v = val(k); if (v !== undefined) x[k] = v; } });
+    toast('Règles enregistrées et envoyées au PC');
+    rendreRadarShein();
+  });
+  vue.querySelectorAll('[data-shein-retirer]').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(b.dataset.sheinRetirer);
+    changerRadar(() => { const x = reglageShein(); x.recherches = recherches.filter((_, k) => k !== i); });
+    rendreRadarShein();
+    const det = $('#vue-radar .shein-regles'); if (det) det.open = true;
+  }));
+  const fa = $('#form-recherche-shein');
+  fa.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = fa.texte.value.trim();
+    if (/^https?:/i.test(t) && !/^https:\/\/([a-z]+\.)?shein\.com\//i.test(t)) { toast('Colle une adresse de shein.com'); return; }
+    const entree = /^https?:/i.test(t) ? { url: t, texte: decodeURIComponent((t.match(/pdsearch\/([^/?]+)/) || [])[1] || '') || 'Page Shein', ue: fa.ue.checked } : { texte: t.replace(/\s+/g, ' '), ue: fa.ue.checked };
+    changerRadar(() => { const x = reglageShein(); x.recherches = [...recherches, entree].slice(-20); });
+    toast('Recherche ajoutée');
+    rendreRadarShein();
+    const det = $('#vue-radar .shein-regles'); if (det) det.open = true;
+  });
+}
+
 /** Ce que la dernière recherche a donné (extension 0.12.1 et plus). */
 function etatRecherche(p) {
   if (!p) return 'Pas encore cherchée';
@@ -597,7 +739,22 @@ function etatRecherche(p) {
   const couvre = Number.isFinite(p.couvreH) ? ` · la page couvre ${p.couvreH < 1 ? 'moins d’1 h' : p.couvreH < 48 ? `${Math.round(p.couvreH)} h` : `${Math.round(p.couvreH / 24)} j`} d’annonces` : '';
   return `${p.resultats} annonces reçues ${depuis(p.le)}, ${p.recentes} de moins de 3 jours${p.sansDate ? ` · ${p.sansDate} sans date` : ''}${couvre}`;
 }
+/** Radar : Shein (le gros) ou Vinted (les pépites). */
+function bascRadar() {
+  const src = etat.radarSource || 'shein';
+  return `<div class="radar-source" role="tablist">${[['shein', '🛍️ Robes Shein'], ['vinted', '🔎 Pépites Vinted']].map(([k, t]) => `<button type="button" role="tab" aria-selected="${src === k}" class="${src === k ? 'actif' : ''}" data-radar-source="${k}">${t}</button>`).join('')}</div>`;
+}
+function brancherBascRadar() {
+  $('#vue-radar').querySelectorAll('[data-radar-source]').forEach((b) => b.addEventListener('click', () => { etat.radarSource = b.dataset.radarSource; rendreRadar(); window.scrollTo(0, 0); }));
+}
+function reglageShein() {
+  const r = reglageRadar();
+  r.shein = r.shein || {};
+  r.shein.caches = r.shein.caches || [];
+  return r.shein;
+}
 function rendreRadar() {
+  if ((etat.radarSource || 'shein') === 'shein') { rendreRadarShein(); return; }
   majReservoir();
   const reglage = reglageRadar();
   // « Nouveau » : apparu depuis ta visite précédente du radar.
@@ -642,9 +799,9 @@ function rendreRadar() {
       ${aVenir.length ? `<h3 class="radar-sous-titre">En rotation aux prochains passages</h3><div class="radar-rotation">${aVenir.map((r) => `<span class="radar-puce">${esc(r.texte)}<button type="button" data-exclure-recherche="${esc(r.texte)}" aria-label="Ne plus chercher ${esc(r.texte)}">×</button></span>`).join('')}</div>` : ''}
       ${reglage.recherches.length < 10 ? `<form class="radar-ajout" id="form-recherche"><input name="texte" placeholder="Ajouter une recherche (ex. robe pull)" required maxlength="60" autocomplete="off"><input name="prixMax" type="number" inputmode="decimal" min="1" step="1" placeholder="Prix max"><button type="submit" class="principal petit">Ajouter</button></form>` : '<p class="note">10 recherches au plus : c’est ce qui garde le radar discret.</p>'}`;
   }
-  $('#vue-radar').innerHTML = `
+  $('#vue-radar').innerHTML = `${bascRadar()}
     <div class="carte radar-tete">
-      <div class="carte-tete"><h2>Radar Vinted</h2><span class="note">${esc(etatTexte)}</span></div>
+      <div class="carte-tete"><h2>Pépites Vinted</h2><span class="note">${esc(etatTexte)}</span></div>
       <p class="radar-explique">Toutes les 4 h environ (de 9 h à minuit), ton PC regarde les annonces les plus récentes de 10 recherches, qui tournent d’un passage à l’autre. Il date chaque annonce par son numéro et garde celles de moins de 3 jours qui prennent des favoris vite. Retiens celles qui te plaisent, trouve la pareille sur Shein.</p>
       ${d && d.datation === 'en cours' ? '<p class="note">Datation des annonces en cours : il faut deux passages pour qu’elle démarre.</p>' : ''}
       ${!extensionOk && reglage.actif ? `<p class="alerte-vinted">Il faut l’extension 0.13 sur le PC (tu as ${esc(ext || 'une version plus ancienne')}).</p>` : ''}
@@ -658,6 +815,7 @@ function rendreRadar() {
     <div class="pilules radar-onglets">${onglets.map(([k, t]) => `<button type="button" class="pilule${etat.ongletRadar === k ? ' active' : ''}" data-onglet-radar="${k}">${t}</button>`).join('')}</div>
     ${corps}`;
   const vue = $('#vue-radar');
+  brancherBascRadar();
   $('#radar-bascule').addEventListener('click', () => {
     const activer = !reglage.actif;
     changerRadar((r) => { r.actif = activer; });
@@ -865,6 +1023,19 @@ function noterRadarNotifs(avant, apres) {
   const p = a.partis.filter((s) => s.fin && (!avant.le || s.fin.le > avant.le)).length;
   if (n) journaliser(`Radar : ${n} nouvelle${n > 1 ? 's' : ''} annonce${n > 1 ? 's' : ''} en demande`, 'radar');
   if (p) journaliser(`Radar : ${p} annonce${p > 1 ? 's' : ''} partie${p > 1 ? 's' : ''} vite`, 'radar');
+  // Radar Shein : arrêt par prudence, erreur, nouvelles bonnes affaires.
+  const sa = avant.shein || {};
+  const sp = apres.shein;
+  if (sp) {
+    if (sp.pause && (!sa.pause || sa.pause.jusqua !== sp.pause.jusqua)) journaliser(`⛔ ${sp.pause.raison}`, 'radar');
+    if (sp.erreur && (!sa.erreur || sa.erreur.le !== sp.erreur.le)) journaliser(`Radar Shein : lecture ratée (${sp.erreur.message})`, 'radar');
+    const vides = Object.values(sp.pages || {}).filter((p) => p.le && (!sa.le || p.le > sa.le)); // les pages lues à ce passage
+    if (vides.length && vides.every((p) => p.echec || p.lus === 0)) journaliser('Radar Shein : aucun produit lu sur les pages de ce passage. Regarde l’onglet Radar.', 'radar');
+    const rs = reglageShein();
+    const bonsAvant = new Set(RAD.analyserShein(sa, rs, rs.caches).bons.map((x) => x.id));
+    const nouveaux = RAD.analyserShein(sp, rs, rs.caches).bons.filter((x) => !bonsAvant.has(x.id));
+    if (nouveaux.length) journaliser(`🛍️ ${nouveaux.length} robe${nouveaux.length > 1 ? 's' : ''} Shein à ×${String(RAD.reglesShein(rs).ratio).replace('.', ',')} ou plus : ${nouveaux.slice(0, 2).map((x) => `« ${x.titre.slice(0, 40)} »`).join(', ')}${nouveaux.length > 2 ? '…' : ''}`, 'radar');
+  }
 }
 function ouvrirNotifs() {
   const vu = lireLocal(CLE_NOTIFS_VU);

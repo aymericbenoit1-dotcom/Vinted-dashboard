@@ -729,3 +729,97 @@ export function boiteDecouverte(decouverte, hote = 'www.vinted.fr') {
 }
 
 export const urlBoite = (adresse, page) => `https://${adresse}?page=${page}&per_page=20`;
+
+// ---------- Radar Shein : les robes à acheter, vérifiées sur Vinted ----------
+// La plus grande part du radar (environ trois quarts) : le PC lit des pages de
+// recherche Shein, puis vérifie sur Vinted à quel prix ces robes se vendent.
+
+/** Tes recherches Shein par défaut : la niche du moment, les robes. */
+export const SHEIN_RECHERCHES_DEFAUT = ['robe longue', 'robe mini', 'robe bustier', 'robe dentelle', 'robe fendue', 'robe moulante', 'robe de soirée', 'robe satin'];
+export const SHEIN_PAGES_PAR_PASSAGE = 3;
+export const SHEIN_VERIFS_PAR_PASSAGE = 8;
+export const VERIF_VALIDE_JOURS = 3;
+
+/** Une recherche Shein : des mots (« robe satin ») ou une adresse copiée depuis Shein. */
+export function pageShein(entree) {
+  if (entree && typeof entree === 'object') { const p = pageShein(entree.url || entree.texte); if (p && entree.texte && entree.url) p.libelle = entree.texte; return p && { ...p, ue: !!entree.ue }; }
+  const t = String(entree || '').trim();
+  if (!t) return null;
+  if (/^https:\/\/([a-z]+\.)?shein\.com\//i.test(t)) return { cle: t, url: t, libelle: decodeURIComponent((t.match(/pdsearch\/([^/?]+)/) || [])[1] || '') || t.replace(/^https:\/\/[^/]+/, '').slice(0, 40) };
+  if (/^https?:/i.test(t)) return null; // autre site : ignoré
+  return { cle: t.toLowerCase(), url: `https://fr.shein.com/pdsearch/${encodeURIComponent(t)}/`, libelle: t };
+}
+
+/** Les pages Shein de ce passage : à tour de rôle, `n` par passage. */
+export function choisirPagesShein(reglage, tour = 0, n = SHEIN_PAGES_PAR_PASSAGE) {
+  const s = (reglage && reglage.shein) || {};
+  const liste = (Array.isArray(s.recherches) && s.recherches.length ? s.recherches : SHEIN_RECHERCHES_DEFAUT).map(pageShein).filter(Boolean);
+  if (liste.length <= n) return liste;
+  const debut = (tour * n) % liste.length;
+  return Array.from({ length: n }, (_, i) => liste[(debut + i) % liste.length]);
+}
+
+/** Les produits lus sur une page Shein, ajoutés au suivi. */
+export function noterShein(shein, page, produits, maintenant) {
+  shein.produits = shein.produits || {};
+  shein.pages = shein.pages || {};
+  (produits || []).forEach((p, rang) => {
+    if (!p || !p.id || !Number.isFinite(p.prix)) return;
+    const avant = shein.produits[p.id] || { vu1: maintenant, pages: [] };
+    shein.produits[p.id] = {
+      ...avant, id: String(p.id), titre: p.titre || avant.titre || '', prix: p.prix, prixBarre: p.prixBarre ?? avant.prixBarre ?? null,
+      photo: p.photo || avant.photo || null, lien: p.lien || avant.lien || null, vendus: p.vendus || avant.vendus || null,
+      note: p.note ?? avant.note ?? null, avis: p.avis || avant.avis || null,
+      // Entrepôt UE : lu sur la carte, ou déduit d'une page où tu as coché le filtre (« ue » dans tes réglages).
+      ue: p.ue || page.ue || avant.ue || null,
+      vu: maintenant, rang, pages: [...new Set([...(avant.pages || []), page.cle])].slice(-5),
+    };
+  });
+  shein.pages[page.cle] = { le: maintenant, libelle: page.libelle, lus: (produits || []).length };
+}
+
+const MOTS_VIDES = new Set(['shein', 'privé', 'prive', 'ezwear', 'bae', 'belle', 'sxy', 'mod', 'frenchy', 'dazy', 'vcay', 'lune', 'curve', 'icon', 'slayr', 'motf', 'clasi', 'essnce', 'aloruh', 'romwe', 'emery', 'qualité', 'femme', 'femmes', 'pour', 'avec', 'de', 'du', 'des', 'la', 'le', 'les', 'à', 'a', 'en', 'et', 'un', 'une', 'au', 'aux', 'sans', 'style', 'mode', 'tenue', 'vêtement', 'vetement', 'vêtements', 'élégant', 'élégante', 'elegant', 'elegante', 'chic', 'sexy', 'été', 'hiver', 'printemps', 'automne', 'vacances', 'plage', 'quotidien', 'décontracté', 'décontractée', 'casual', 'nouveau', 'nouvelle', 'neuf', 'neuve', 'taille', 'grande', 'petite', 'unie', 'uni', 'col', 'manches', 'manche', 'à', 'd', 'l', 'aussi', 'sur', 'par']);
+/** Les mots d'un titre Shein qui servent à le retrouver sur Vinted (4 au plus, « robe » d'abord). */
+export function motsShein(titre) {
+  const mots = String(titre || '').toLowerCase().replace(/[’']/g, ' ').replace(/[^a-zà-ÿ\s-]/g, ' ').split(/\s+/)
+    .filter((m) => m.length > 2 && !MOTS_VIDES.has(m));
+  const uniques = [...new Set(mots)];
+  const sansRobe = uniques.filter((m) => m !== 'robe' && m !== 'robes');
+  return ['robe', ...sansRobe].slice(0, 4).join(' ');
+}
+
+/** Les produits à vérifier sur Vinted ce passage : dans ta fourchette de prix, pas vérifiés depuis 3 jours. */
+export function candidatsVerif(shein, reglage, maintenant, n = SHEIN_VERIFS_PAR_PASSAGE) {
+  const s = (reglage && reglage.shein) || {};
+  const min = Number.isFinite(s.prixMin) ? s.prixMin : 10;
+  const max = Number.isFinite(s.prixMax) ? s.prixMax : 16;
+  const noteMin = Number.isFinite(s.noteMin) ? s.noteMin : 4.5;
+  const caches = new Set((s.caches || []).map(String));
+  const limite = Date.parse(maintenant) - VERIF_VALIDE_JOURS * 86400e3;
+  return Object.values((shein && shein.produits) || {})
+    .filter((p) => p.prix >= min && p.prix <= max && !caches.has(p.id) && !(p.note !== null && p.note !== undefined && p.note < noteMin) && (!p.vinted || Date.parse(p.vinted.le) < limite))
+    .sort((a, b) => (b.vu || '').localeCompare(a.vu || '') || (a.rang ?? 99) - (b.rang ?? 99))
+    .slice(0, n);
+}
+
+/** Ce que Vinted dit d'une robe : combien d'annonces, à quel prix, quelle demande. */
+export function bilanVinted(items, requete, maintenant) {
+  const prix = (items || []).map((x) => x.prix).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  const mediane = prix.length ? (prix.length % 2 ? prix[(prix.length - 1) / 2] : (prix[prix.length / 2 - 1] + prix[prix.length / 2]) / 2) : null;
+  const favs = (items || []).map((x) => x.favoris || 0).sort((a, b) => b - a).slice(0, 10);
+  return {
+    le: maintenant, requete, n: (items || []).length, mediane,
+    bas: prix.length ? prix[Math.floor(prix.length * 0.25)] : null,
+    haut: prix.length ? prix[Math.floor(prix.length * 0.75)] : null,
+    favTop: favs.length ? Math.round((favs.reduce((x, y) => x + y, 0) / favs.length) * 10) / 10 : 0,
+    exemples: (items || []).slice().sort((a, b) => (b.favoris || 0) - (a.favoris || 0)).slice(0, 3).map((x) => ({ id: x.id, titre: x.titre, prix: x.prix, favoris: x.favoris, photo: x.photo, url: x.url })),
+  };
+}
+
+/** Le suivi Shein allégé : produits vus dans les 10 derniers jours, 300 au plus. */
+export function nettoyerShein(shein, maintenant) {
+  const limite = Date.parse(maintenant) - 10 * 86400e3;
+  const liste = Object.values(shein.produits || {}).filter((p) => Date.parse(p.vu) >= limite)
+    .sort((a, b) => (b.vu || '').localeCompare(a.vu || '')).slice(0, 300);
+  shein.produits = Object.fromEntries(liste.map((p) => [p.id, p]));
+}

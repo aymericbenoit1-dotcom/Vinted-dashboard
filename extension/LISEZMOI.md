@@ -166,6 +166,18 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Radar Shein** (0.14.0) : le gros du radar regarde maintenant Shein. À
+  chaque passage, le PC ouvre un onglet Shein en arrière-plan, lit 3 de tes
+  recherches (des mots, ou une adresse copiée avec tes filtres, par exemple
+  l'entrepôt UE), en défilant doucement, 25 s à 1 min entre deux pages, sans
+  aucun clic ni panier, puis referme l'onglet. Il relève prix, prix barré,
+  photo, lien, note et entrepôt UE quand la carte l'affiche. Ensuite il
+  cherche sur Vinted 8 robes de ta fourchette de prix (10 à 16 € par défaut,
+  note 4,5 et plus) par leurs mots-clés : prix médian, fourchette, favoris.
+  Resold juge chaque robe sur tes règles (port 2,50 €, ×2,5 visé). Au moindre
+  captcha, le radar Shein s'arrête 48 h et Resold te prévient. Le radar Vinted
+  ne fait plus que 3 recherches et 5 fiches par passage (les pépites).
+  Nouvelle autorisation : `shein.com` (lecture des pages seulement).
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 
