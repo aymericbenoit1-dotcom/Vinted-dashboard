@@ -242,7 +242,7 @@ function appliquerVentesVinted() {
     defaites += 1;
     journaliser(`Vente annulée sur Vinted : « ${a.titre} »${a.venteAuto ? ' (retirée)' : ' (remise en vente)'}`);
     if (a.venteAuto) donnees.articles = donnees.articles.filter((x) => x !== a);
-    else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; }
+    else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; defaireCoutShein(a); }
   }
   if (defaites) { sauver(); toast(defaites > 1 ? `${defaites} ventes annulées sur Vinted` : 'Une vente a été annulée sur Vinted'); }
   importerAnnonces();
@@ -420,6 +420,26 @@ function relierVente(article, vente, enregistrer = true) {
   if (article.coutAVenir) article.aCommander = true; // Shein : à commander maintenant
   concretiserCout(article);
   if (enregistrer) sauver();
+}
+
+/**
+ * Vente annulée d'un article Shein pas encore commandé : l'achat créé à la
+ * vente disparaît et le coût redevient « prévu » (sinon le bénéfice compterait
+ * une dépense jamais faite). Déjà commandé : l'achat reste, la robe arrivera
+ * et l'article est de nouveau en vente, avec son vrai coût.
+ */
+function defaireCoutShein(article) {
+  if (!article.aCommander) return false;
+  delete article.aCommander;
+  const achat = donnees.achats.find((x) => x.id === article.achatId);
+  if (!achat || achat.notes !== 'Coût prévu à la mise en vente' || donnees.articles.some((x) => x !== article && x.achatId === achat.id)) return false;
+  donnees.achats = donnees.achats.filter((x) => x !== achat);
+  delete article.achatId;
+  article.prixAchat = null;
+  article.dateAchat = null;
+  article.coutAVenir = true;
+  journaliser(`Pas encore commandée sur Shein : « ${article.titre} » n’a plus de coût d’achat, il redevient prévu`);
+  return true;
 }
 
 /** Article Shein vendu : son coût prévu (prix + port) devient un vrai achat, daté du jour de la vente. */

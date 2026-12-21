@@ -12,7 +12,7 @@ export function normaliserTitre(t) {
 const titresDe = (a) => [normaliserTitre(a.titre), normaliserTitre(titreAnnonce(a))].filter(Boolean);
 
 /** Une vente Vinted annulée (elle ne compte pas). */
-export const venteAnnulee = (v) => /annul|cancel|rembours|refund/i.test(`${v.statut} ${v.etape}`);
+export const venteAnnulee = (v) => !!v.annulee || /annul|cancel|rembours|refund/i.test(`${v.statut} ${v.etape} ${v.etatTransaction || ''}`);
 
 /**
  * Relie les ventes Vinted aux articles Resold en vente : même titre (le titre

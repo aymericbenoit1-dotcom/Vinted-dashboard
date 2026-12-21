@@ -299,3 +299,10 @@ test('période « Dates » : dates remises dans l’ordre, fin par défaut aujou
   assert.deepEqual(C.bornesPeriode('perso', '2026-12-20', { debut: '2026-12-15', fin: '2026-12-05' }), { debut: '2026-12-05', fin: '2026-12-15' });
   assert.deepEqual(C.bornesPeriode('perso', '2026-12-20', { debut: '2026-12-01' }), { debut: '2026-12-01', fin: '2026-12-20' });
 });
+
+test('vente annulée : reconnue aussi par sa date d’annulation', async () => {
+  const V = await import('../js/vinted.js');
+  assert.equal(V.venteAnnulee({ statut: 'Paiement validé', annulee: '2026-12-21T22:40:00Z' }), true);
+  assert.equal(V.venteAnnulee({ statut: 'Transaction annulée' }), true);
+  assert.equal(V.venteAnnulee({ statut: 'Envoyé' }), false);
+});
