@@ -61,3 +61,14 @@ export function favorisArticle(historique, ids) {
   }
   return { favoris, premier, dernier };
 }
+
+/**
+ * Classement par vues. `lignes` : { id, statut, favoris, vues, ... }.
+ * filtre : 'tous', 'en_vente' ou 'vendu'. Sans vues connues, l'article n'est pas classé.
+ */
+export function classementVues(lignes, filtre = 'tous') {
+  return (lignes || [])
+    .filter((x) => Number.isFinite(x.vues) && x.vues > 0 && (filtre === 'tous' || x.statut === filtre))
+    .map((x) => ({ ...x, taux: Number.isFinite(x.favoris) ? x.favoris / x.vues : null }))
+    .sort((a, b) => b.vues - a.vues || (b.favoris || 0) - (a.favoris || 0));
+}

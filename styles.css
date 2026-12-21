@@ -1288,3 +1288,20 @@ body.sans-defilement { overflow: hidden; }
 .stats-article-tuiles div { background: var(--surface-2, rgba(127,127,127,.1)); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
 .stats-article-tuiles strong { font-size: 1.1rem; }
 .stats-article-tuiles span { font-size: .75rem; opacity: .7; }
+
+/* Classement des articles les plus vus. */
+.pv-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pv-ligne { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bordure); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pv-ligne.podium { border-color: var(--bordure-forte); }
+.pv-rang { width: 26px; flex: none; text-align: center; font-family: var(--police-chiffres); color: var(--texte-3); font-size: .9rem; }
+.pv-ligne.podium .pv-rang { font-size: 1.25rem; }
+.pv-ligne img, .pv-ligne .sans-photo { width: 40px; height: 52px; flex: none; object-fit: cover; border-radius: 8px; background: var(--surface); }
+.pv-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pv-texte strong { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-texte small { color: var(--texte-3); font-size: .75rem; }
+.pv-texte i { display: block; height: 4px; border-radius: 2px; background: var(--bordure); position: relative; overflow: hidden; }
+.pv-texte i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p); background: var(--accent, #e8457a); border-radius: 2px; }
+.pv-chiffres { flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.pv-chiffres b { font-family: var(--police-chiffres); font-size: .9rem; }
+.pv-chiffres small { color: var(--texte-3); font-size: .72rem; }
+.pv-texte small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

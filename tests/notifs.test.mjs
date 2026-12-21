@@ -72,3 +72,11 @@ test('favoris d’un article : toutes ses annonces, même après la vente', asyn
   assert.deepEqual(SF.favorisArticle(h, ['x']), { favoris: 0, premier: null, dernier: null });
   assert.deepEqual(SF.favorisArticle(null, [10]), { favoris: 0, premier: null, dernier: null });
 });
+
+test('classement des plus vus : tri, filtre, sans vues écarté', async () => {
+  const SF = await import('../js/stats-favoris.js');
+  const l = [{ id: 'a', statut: 'en_vente', vues: 50, favoris: 5 }, { id: 'b', statut: 'vendu', vues: 120, favoris: 6 }, { id: 'c', statut: 'en_vente', vues: 50, favoris: 9 }, { id: 'd', statut: 'en_vente' }];
+  assert.deepEqual(SF.classementVues(l).map((x) => x.id), ['b', 'c', 'a']);
+  assert.deepEqual(SF.classementVues(l, 'en_vente').map((x) => x.id), ['c', 'a']);
+  assert.equal(SF.classementVues(l, 'vendu')[0].taux, 0.05);
+});

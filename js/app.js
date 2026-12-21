@@ -487,6 +487,7 @@ function carteVinted(r) {
         <ul>${fav.notifs.map((x) => `<li>${x.favori ? '❤' : '·'} type ${esc(String(x.type))} · <code>${esc(x.lien || '(sans lien)')}</code>${x.le ? ` · ${new Date(x.le).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</li>`).join('')}</ul></details>` : ''}
       <span class="vinted-actions">
         <button type="button" class="principal petit" data-stats-favoris>📊 Statistiques</button>
+        <button type="button" class="secondaire petit" data-plus-vus>👁 Les plus vus</button>
         ${fav.actif ? `<button type="button" class="secondaire petit" data-commande="${fav.pause ? 'reprendre-favoris' : 'pause-favoris'}">${fav.pause ? 'Reprendre' : 'Pause'}</button>` : '<button type="button" class="secondaire petit" data-commande="activer-favoris">Activer</button>'}
       </span>
     </div>
@@ -763,6 +764,48 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-stats-favoris]')) return;
   rendreStatsFavoris();
   $('#dialogue-stats-favoris').showModal();
+});
+
+// ---------- Classement des articles les plus vus ----------
+const FILTRES_VUS = [['tous', 'Tous'], ['en_vente', 'En vente'], ['vendu', 'Vendus']];
+/** Vues et favoris de chaque article : en direct s'il est en ligne, sinon le dernier relevé. */
+function lignesVues() {
+  return donnees.articles.filter((a) => a.statut === 'en_vente' || a.statut === 'vendu').map((a) => {
+    const live = a.statut !== 'vendu' && direct ? V.annonceDe(a, direct.annonces) : null;
+    const s = live && Number.isFinite(live.vues) ? live : a.statsVinted || {};
+    return { id: a.id, titre: a.titre, photo: (live && live.photo) || a.photoVinted || null, statut: a.statut, prix: a.statut === 'vendu' ? a.prixVente : a.prixAffiche, favoris: s.favoris, vues: s.vues };
+  });
+}
+function rendrePlusVus() {
+  const filtre = etat.filtreVus || 'tous';
+  const liste = SF.classementVues(lignesVues(), filtre);
+  const total = liste.reduce((n, x) => n + x.vues, 0);
+  const max = liste.length ? liste[0].vues : 1;
+  const nf = (n) => new Intl.NumberFormat('fr-FR').format(n);
+  const pct = (t) => `${(Math.round(t * 1000) / 10).toString().replace('.', ',')} %`;
+  const medaille = (i) => (i < 3 ? ['🥇', '🥈', '🥉'][i] : `${i + 1}`);
+  $('#plus-vus-corps').innerHTML = `
+    <div class="pilules" role="group" aria-label="Articles">${FILTRES_VUS.map(([v, l]) => `<button type="button" class="pilule ${v === filtre ? 'active' : ''}" data-filtre-vus="${v}">${l}</button>`).join('')}</div>
+    ${liste.length ? `<p class="periode-texte">${liste.length} article${liste.length > 1 ? 's' : ''} · ${nf(total)} vues au total</p>
+    <ol class="pv-liste">${liste.slice(0, 50).map((x, i) => `<li><button type="button" class="pv-ligne ${i < 3 ? 'podium' : ''}" data-ouvrir-article="${esc(x.id)}" style="--p:${((x.vues / max) * 100).toFixed(1)}%">
+      <span class="pv-rang">${medaille(i)}</span>
+      ${x.photo ? `<img src="${esc(x.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sans-photo"></span>'}
+      <span class="pv-texte"><strong>${esc(x.titre)}</strong><small>${x.statut === 'vendu' ? `Vendu ${euros(x.prix)}` : `En vente ${euros(x.prix)}`}${Number.isFinite(x.favoris) ? ` · ❤ ${x.favoris}` : ''}</small><i></i></span>
+      <span class="pv-chiffres"><b>👁 ${nf(x.vues)}</b>${x.taux !== null ? `<small>${pct(x.taux)} en ❤</small>` : ''}</span></button></li>`).join('')}</ol>` : `<p class="vide">${filtre === 'vendu' ? 'Aucune vue relevée pour tes articles vendus : Resold garde les vues des articles vendus à partir de maintenant.' : 'Aucune vue connue : elles arrivent à la prochaine synchro du PC.'}</p>`}
+    <p class="note">Vues comptées par Vinted depuis la mise en ligne de l’annonce. Pour un article vendu, c’est le dernier relevé avant la vente.</p>`;
+}
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('[data-filtre-vus]');
+  if (f) { etat.filtreVus = f.dataset.filtreVus; rendrePlusVus(); return; }
+  const o = e.target.closest('[data-ouvrir-article]');
+  if (o && o.closest('#dialogue-plus-vus')) {
+    const art = donnees.articles.find((a) => a.id === o.dataset.ouvrirArticle);
+    if (art) { $('#dialogue-plus-vus').close(); ouvrirArticle(art); }
+    return;
+  }
+  if (!e.target.closest('[data-plus-vus]')) return;
+  rendrePlusVus();
+  $('#dialogue-plus-vus').showModal();
 });
 
 // ---------- Centre des notifications (sous le bouton Plan) ----------
