@@ -140,6 +140,11 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   l'historique jour par jour (favoris reçus, messages et offres envoyés, et
   sur quelles annonces), tiré de ce qu'il a déjà noté depuis l'activation des
   messages. Resold l'affiche par période (bouton « 📊 Statistiques »).
+- **Messages plus naturels** (0.13.2) : les dix messages aux favoris et les
+  quatre messages d'offre sont réécrits comme on écrit vraiment sur Vinted :
+  ni deux-points, ni cœur, ni point d'exclamation à chaque phrase. La liste
+  type jamais retouchée passe d'office à la nouvelle ; une liste à toi reste
+  telle quelle.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

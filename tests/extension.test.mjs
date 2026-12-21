@@ -174,7 +174,7 @@ test('favoris : message naturel, nom court de l’article', async () => {
   assert.equal(L.nomCourt('Robe femme rayée'), 'cette robe');
   assert.equal(L.nomCourt('Lot divers'), 'cet article');
   const m = L.composerMessage(['Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊'], 'Robe satin noire', () => 0);
-  assert.equal(m, 'Hello ! Cette robe vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊'); // ancien modèle remplacé
+  assert.equal(m, 'Hello, cette robe vous a tapé dans l’œil ? Toujours dispo, et je reste là si vous avez une question 😊'); // ancien modèle remplacé
   assert.doesNotMatch(L.composerMessage(null, 'Robe satin noire longue fendue taille M', () => 0), /«|satin/);
 });
 
@@ -208,7 +208,11 @@ test('messages types : la liste jamais retouchée suit les nouveaux messages', (
   for (const m of L.MESSAGES_DEFAUT) assert.doesNotMatch(L.composerMessage([m], 'Pull femme ample'), /\{|undefined/);
   assert.deepEqual(L.modelesEffectifs(L.MESSAGES_DEFAUT.slice(0, 3)), L.MESSAGES_DEFAUT);
   assert.deepEqual(L.modelesEffectifs(['Mon message à moi {article}']), ['Mon message à moi {article}']);
-  assert.equal(L.composerMessage([L.MESSAGES_DEFAUT[3]], 'Robe satin noire'), 'Bonjour ! Je viens de voir que cette robe vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !');
+  assert.equal(L.composerMessage([L.MESSAGES_DEFAUT[3]], 'Robe satin noire'), 'Bonjour, je vois que cette robe vous plaît 😊 Je déménage bientôt et j’essaie d’alléger mon dressing avant de partir, donc je peux vous faire une petite remise si ça vous dit');
+  // Plus naturels : ni deux-points, ni cœur ; l'ancienne liste type passe d'office à la nouvelle.
+  for (const m of [...L.MESSAGES_DEFAUT, ...L.MESSAGES_OFFRE]) assert.doesNotMatch(m, /:|❤|!/);
+  const ancienneListe = ['Bonjour ! J’ai vu que {article} vous plaisait 😊 Toujours disponible, n’hésitez pas si vous avez une question !', 'Hello ! Merci pour le petit cœur sur {article} ❤️ J’accepte volontiers les offres raisonnables, n’hésitez pas !'];
+  assert.deepEqual(L.modelesEffectifs(ancienneListe), [L.MESSAGES_DEFAUT[0], L.MESSAGES_DEFAUT[9]]);
 });
 
 test('favori sans objet : annonce vendue ou retirée, pas de message', () => {

@@ -186,23 +186,33 @@ export function ajouterAFile(file, traites, nouveaux, { ignorerAvant = null, mai
 }
 
 export const MESSAGES_DEFAUT = [
-  'Bonjour ! J’ai vu que {article} vous plaisait 😊 Toujours disponible, n’hésitez pas si vous avez une question !',
-  'Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si ça vous intéresse.',
-  'Hello ! {article} vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊',
-  'Bonjour ! Je viens de voir que {article} vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !',
-  'Coucou ! Merci d’avoir ajouté {article} à vos favoris 😊 S’il vous faut une info sur la taille ou la matière, demandez-moi !',
-  'Bonjour à vous ! J’ai remarqué votre favori sur {article} 🙂 Si le prix vous fait hésiter, proposez-moi une offre, on devrait pouvoir s’arranger !',
-  'Bonjour, merci pour votre intérêt pour {article} ! N’hésitez pas à jeter un œil à mon dressing : je fais une réduction sur les lots 😉',
-  'Hello 😊 Je fais un peu de tri avant mon déménagement et {article} doit trouver une nouvelle maison ! Je vous fais un prix si vous le souhaitez.',
-  'Bonjour ! Vous avez craqué pour {article} ? 😄 Dites-moi si vous avez la moindre question, je réponds vite !',
-  'Hello ! Merci pour le petit cœur sur {article} ❤️ J’accepte volontiers les offres raisonnables, n’hésitez pas !',
+  'Bonjour, j’ai vu que {article} vous plaisait 🙂 Toujours disponible, n’hésitez pas si vous avez la moindre question',
+  'Bonjour, merci pour le favori sur {article}. Si ça vous intéresse, je peux vous faire un petit prix',
+  'Hello, {article} vous a tapé dans l’œil ? Toujours dispo, et je reste là si vous avez une question 😊',
+  'Bonjour, je vois que {article} vous plaît 😊 Je déménage bientôt et j’essaie d’alléger mon dressing avant de partir, donc je peux vous faire une petite remise si ça vous dit',
+  'Coucou, merci d’avoir mis {article} en favori 😊 Si vous avez besoin d’une info sur la taille ou la matière, demandez-moi',
+  'Bonjour, j’ai vu votre favori sur {article}. Si le prix vous fait hésiter, faites-moi une offre, on devrait pouvoir s’arranger 🙂',
+  'Bonjour, merci de l’intérêt pour {article}. Si d’autres choses vous plaisent dans mon dressing, je fais une réduction sur les lots 😉',
+  'Hello 😊 Je fais un peu de tri avant mon déménagement, et {article} cherche une nouvelle maison. Je peux vous faire un prix si vous voulez',
+  'Bonjour, vous avez craqué pour {article} ? 😄 Si vous avez une question, je réponds vite',
+  'Hello, merci d’avoir liké {article} 🙂 J’accepte volontiers les offres raisonnables, n’hésitez pas',
 ];
-// Les premières versions (« Il est toujours disponible » ne va pas à une robe) : remplacées d'office.
+// Les anciennes versions des messages types, remplacées d'office par la nouvelle formulation.
 const ANCIENS_MESSAGES = new Map([
   ['Bonjour ! J’ai vu que {article} vous plaisait 😊 Il est toujours disponible, n’hésitez pas si vous avez une question !', 0],
   ['Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si vous êtes intéressé(e).', 1],
   ['Hello ! {article} vous a tapé dans l’œil ? Il est toujours là, je reste dispo pour toute question 😊', 2],
-  ['Bonjour ! Je viens de voir que {article} vous plaît 😊 Si ça peut vous décider, je peux vous faire une petite offre : dites-moi ce qui vous conviendrait !', 3],
+  ['Bonjour ! Je viens de voir que {article} vous plaît 😊 Si ça peut vous décider, je peux vous faire une petite offre : dites-moi ce qui vous conviendrait !', 3],  // Les dix messages types de la 0.12.8 à la 0.13.1, réécrits plus naturels (0.13.2).
+  ['Bonjour ! J’ai vu que {article} vous plaisait 😊 Toujours disponible, n’hésitez pas si vous avez une question !', 0],
+  ['Bonjour 🙂 Merci pour le favori sur {article} ! Je peux vous faire un petit prix si ça vous intéresse.', 1],
+  ['Hello ! {article} vous a tapé dans l’œil ? Toujours dispo, je reste là pour toute question 😊', 2],
+  ['Bonjour ! Je viens de voir que {article} vous plaît 😊 Je vais bientôt déménager et j’aimerais alléger mon dressing avant de partir, alors je peux vous faire une petite remise : dites-moi si ça peut vous convenir !', 3],
+  ['Coucou ! Merci d’avoir ajouté {article} à vos favoris 😊 S’il vous faut une info sur la taille ou la matière, demandez-moi !', 4],
+  ['Bonjour à vous ! J’ai remarqué votre favori sur {article} 🙂 Si le prix vous fait hésiter, proposez-moi une offre, on devrait pouvoir s’arranger !', 5],
+  ['Bonjour, merci pour votre intérêt pour {article} ! N’hésitez pas à jeter un œil à mon dressing : je fais une réduction sur les lots 😉', 6],
+  ['Hello 😊 Je fais un peu de tri avant mon déménagement et {article} doit trouver une nouvelle maison ! Je vous fais un prix si vous le souhaitez.', 7],
+  ['Bonjour ! Vous avez craqué pour {article} ? 😄 Dites-moi si vous avez la moindre question, je réponds vite !', 8],
+  ['Hello ! Merci pour le petit cœur sur {article} ❤️ J’accepte volontiers les offres raisonnables, n’hésitez pas !', 9],
 ]);
 
 /**
@@ -364,10 +374,10 @@ export function offresAEnvoyer({ membres, article, prix, ancien, file = [], offr
 
 const prixTexte = (v) => (Number.isFinite(Number(v)) ? `${Number(v).toFixed(2).replace(/[.,]00$/, '').replace('.', ',')} €` : '');
 export const MESSAGES_OFFRE = [
-  'Bonjour ! Vous aviez mis {article} en favori 😊 Je peux vous faire un prix : {prix} au lieu de {ancien}, si ça vous intéresse toujours !',
-  'Hello ! Petite offre pour vous sur {article} : {prix} au lieu de {ancien} 🙂 Faites-moi une offre à ce prix et je l’accepte !',
-  'Bonjour 🙂 Je fais un peu de place avant mon déménagement : {article} est à vous pour {prix} au lieu de {ancien}. Dites-moi si ça vous tente !',
-  'Coucou ! Comme {article} vous plaisait, je vous propose {prix} au lieu de {ancien} 😉 Envoyez-moi une offre à ce prix et c’est réglé !',
+  'Bonjour, vous aviez mis {article} en favori 😊 Si ça vous intéresse toujours, je peux vous faire {prix} au lieu de {ancien}',
+  'Hello, je vous propose {article} à {prix} au lieu de {ancien} 🙂 Faites-moi une offre à ce prix et je l’accepte tout de suite',
+  'Bonjour 🙂 Je fais un peu de place avant mon déménagement, donc je peux vous faire {article} à {prix} au lieu de {ancien}. Dites-moi si ça vous tente',
+  'Coucou, comme {article} vous plaisait, je descends à {prix} au lieu de {ancien} pour vous 😉 Envoyez-moi une offre à ce prix et c’est réglé',
 ];
 /** Le message d'offre : prix proposé et prix affiché, nom court de l'article. */
 export function composerOffre(titre, prix, ancien, alea = Math.random) {
