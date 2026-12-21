@@ -242,7 +242,7 @@ function appliquerVentesVinted() {
     defaites += 1;
     journaliser(`Vente annulée sur Vinted : « ${a.titre} »${a.venteAuto ? ' (retirée)' : ' (remise en vente)'}`);
     if (a.venteAuto) donnees.articles = donnees.articles.filter((x) => x !== a);
-    else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; defaireCoutShein(a); }
+    else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; a.annuleeLe = ref(); defaireCoutShein(a); }
   }
   if (defaites) { sauver(); toast(defaites > 1 ? `${defaites} ventes annulées sur Vinted` : 'Une vente a été annulée sur Vinted'); }
   importerAnnonces();
@@ -434,11 +434,12 @@ function defaireCoutShein(article) {
   const achat = donnees.achats.find((x) => x.id === article.achatId);
   if (!achat || achat.notes !== 'Coût prévu à la mise en vente' || donnees.articles.some((x) => x !== article && x.achatId === achat.id)) return false;
   donnees.achats = donnees.achats.filter((x) => x !== achat);
+  article.coutAnnule = { achat, total: totalAchat(achat) }; // remis si elle était déjà commandée
   delete article.achatId;
   article.prixAchat = null;
   article.dateAchat = null;
   article.coutAVenir = true;
-  journaliser(`Pas encore commandée sur Shein : « ${article.titre} » n’a plus de coût d’achat, il redevient prévu`);
+  journaliser(`Vente annulée : « ${article.titre} » n’était pas marquée commandée sur Shein, son coût redevient prévu (dis-le dans les tâches si elle l’était)`);
   return true;
 }
 
@@ -1204,7 +1205,7 @@ function dessinerTaches() {
     const anime = animTaches.ouverture || (id && id === animTaches.nouvelle);
     return anime ? ` entre" style="--i:${Math.min(rang++, 12)}` : '';
   };
-  const boutons = { commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait', 'offre-auto': 'Envoyer l’offre', repost: 'Fait' };
+  const boutons = { 'deja-commandee': 'Oui, commandée', commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait', 'offre-auto': 'Envoyer l’offre', repost: 'Fait' };
   const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
       ${x.photo ? `<img class="tache-photo" src="${esc(x.photo)}" alt="" loading="lazy">` : ''}
@@ -1259,7 +1260,7 @@ function dessinerTaches() {
       });
       return;
     }
-    if (['commande', 'republier', 'offre', 'repost'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
+    if (['commande', 'republier', 'offre', 'repost', 'deja-commandee'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
     faireTache(b.dataset.faire, b.dataset.cible);
   }));
   // Achat unique : ni repost proposé, ni compté dans les annonces du jour (tous les articles de ce titre).
@@ -1309,6 +1310,20 @@ function dessinerTaches() {
 }
 function faireTache(action, cible) {
   const art = donnees.articles.find((a) => a.id === cible);
+  if (action === 'deja-commandee' && art && art.coutAnnule) {
+    // Déjà commandée : l'achat revient, compté une fois ; à la revente, rien à commander.
+    const achat = art.coutAnnule.achat;
+    if (!donnees.achats.some((x) => x.id === achat.id)) donnees.achats.push(achat);
+    art.achatId = achat.id;
+    art.prixAchat = totalAchat(achat);
+    art.dateAchat = achat.date;
+    art.origine = 'achat';
+    delete art.coutAVenir;
+    delete art.coutAnnule;
+    sauver();
+    toast('Noté : son coût est compté, rien à recommander');
+    return;
+  }
   if (action === 'commande' && art) {
     delete art.aCommander;
     sauver();

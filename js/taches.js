@@ -68,6 +68,16 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
     if (a.statut !== 'vendu' || !a.aCommander) continue;
     t.push({ id: `commander-${a.id}`, groupe: 'urgent', source: 'Vente', titre: `🛒 Commander « ${a.titre} » sur Shein`, detail: `Vendu le ${a.dateVente ? a.dateVente.split('-').reverse().join('/') : '—'}${a.prixAchat > 0 ? ` · coût ${a.prixAchat.toFixed(2).replace('.', ',')} €` : ''}`, echeance: a.dateVente, action: 'commande', cible: a.id });
   }
+  // Vente annulée : republier l'annonce le lendemain, et pour un article Shein
+  // pas marqué commandé, demander s'il l'était déjà (son coût en dépend).
+  for (const a of articles) {
+    if (a.statut !== 'en_vente' || !a.annuleeLe) continue;
+    if (a.coutAnnule) t.push({ id: `deja-commandee-${a.id}`, groupe: 'urgent', source: 'Vente annulée', titre: `🛒 « ${a.titre} » : déjà commandée sur Shein ?`, detail: `Si oui, son coût (${a.coutAnnule.total.toFixed(2).replace('.', ',')} €) reste compté une fois, et elle ne sera plus à commander quand elle se revendra. Sinon, coche simplement.`, echeance: a.annuleeLe, action: 'deja-commandee', cible: a.id });
+    if (!(a.republieLe && a.republieLe >= a.annuleeLe)) {
+      const le = a.repostApresAnnulation || ajouterJoursIso(a.annuleeLe, 1);
+      t.push({ id: `republier-annulee-${a.id}`, groupe: le > ref ? 'bientot' : 'jour', source: 'Vente annulée', titre: `🔁 Republier « ${a.titre} »`, detail: le > ref ? 'Vente annulée : à republier demain' : 'Vente annulée : republie-la aujourd’hui', echeance: le, action: 'republier', cible: a.id });
+    }
+  }
   // Ventes Vinted en cours : à expédier (ou à suivre), sauf si déjà terminées.
   if (direct && Array.isArray(direct.ventes)) {
     const delais = (reglages.taches && reglages.taches.delais) || {};
