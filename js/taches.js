@@ -117,10 +117,10 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   // Plan : annonces à publier aujourd'hui.
   // Même avant d'avoir démarré le plan : 5 par jour par défaut.
   // Les reposts à faire comptent dans les annonces du jour : 1 repost → 4 nouvelles.
-  // Seuls ceux du jour (vendus il y a 2 ou 3 jours) se comptent : un retard
-  // plus ancien ne vide pas la journée.
+  // Seuls ceux prévus aujourd'hui (3 jours après la vente) se comptent : celui
+  // de demain compte demain, et un retard plus ancien ne vide pas la journée.
   const reposts = repostsAFaire(articles, direct, ref);
-  const repostsDuJour = reposts.filter((a) => joursEntre(a.dateVente, ref) <= DELAI_REPOST + 1).length;
+  const repostsDuJour = reposts.filter((a) => joursEntre(a.dateVente, ref) === DELAI_REPOST + 1).length;
   if (plan && plan.annoncesJour > 0) {
     const publiees = publieesLe(articles, ref, direct && direct.annonces);
     const reste = Math.max(0, (plan.annoncesJour || 0) - publiees - repostsDuJour);
@@ -132,9 +132,11 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   // est en ligne sur Vinted, ou avec « Fait ».
   for (const a of reposts) {
     const j = joursEntre(a.dateVente, ref);
+    // Le jour du repost : 3 jours après la vente. La veille, la tâche attend dans « Bientôt ».
+    const demain = j < DELAI_REPOST + 1;
     t.push({
-      id: `repost-${a.id}`, groupe: 'jour', source: 'Repost', titre: `🔁 Remettre en ligne « ${a.titre} »`,
-      detail: `Vendue il y a ${j} jours${Number.isFinite(a.prixVente) ? ` à ${String(a.prixVente).replace('.', ',')} €` : ''} · elle compte dans tes annonces du jour. Une fois en ligne, relie-la à cette vente dans « Trier »`,
+      id: `repost-${a.id}`, groupe: demain ? 'bientot' : 'jour', source: 'Repost', titre: `🔁 Remettre en ligne « ${a.titre} »`,
+      detail: `Vendue il y a ${j} jours${Number.isFinite(a.prixVente) ? ` à ${String(a.prixVente).replace('.', ',')} €` : ''} · ${demain ? 'à republier demain : elle comptera dans tes annonces de demain' : 'elle compte dans tes annonces du jour'}. Une fois en ligne, relie-la à cette vente dans « Trier »`,
       echeance: ajouterJoursIso(a.dateVente, DELAI_REPOST + 1), action: 'repost', cible: a.id, photo: a.photoVinted || null, sansRepost: true,
     });
   }

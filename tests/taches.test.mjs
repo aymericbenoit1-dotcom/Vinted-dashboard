@@ -153,7 +153,7 @@ test('repost : un article Shein vendu se remet en ligne 2 jours après', () => {
 });
 
 test('repost : compté dans les annonces du jour, relié même avec un autre titre', () => {
-  const ref = '2026-12-19';
+  const ref = '2026-12-20';
   const articles = [
     { id: 'a', titre: 'Robe satin noire', statut: 'vendu', origine: 'achat', prixVente: 25, dateVente: '2026-12-17' },
     { id: 'b', titre: 'Robe pull', statut: 'vendu', origine: 'achat', prixVente: 18, dateVente: '2026-12-19' },
@@ -193,8 +193,21 @@ test('offres en double : deux articles reliés à la même annonce ne font qu’
 test('repost : un retard ancien ne vide pas les annonces du jour', () => {
   const ref = '2026-12-20';
   const v = (id, titre, dateVente) => ({ id, titre, statut: 'vendu', origine: 'achat', prixVente: 20, dateVente });
-  const articles = [v('a', 'Robe a', '2026-12-18'), v('b', 'Robe b', '2026-12-15'), v('c', 'Robe c', '2026-12-14')];
+  const articles = [v('a', 'Robe a', '2026-12-17'), v('b', 'Robe b', '2026-12-15'), v('c', 'Robe c', '2026-12-14')];
   const t = T.tachesAuto({ articles, plan: { annoncesJour: 5 }, reglages: {}, ref });
   assert.equal(t.find((x) => x.id.startsWith('publier-')).titre, '✍️ Publier 4 nouvelles annonces');
   assert.equal(t.filter((x) => x.id.startsWith('repost-')).length, 3); // les tâches restent, sans réduire le compte
+});
+
+test('repost : la veille (2 jours après la vente), la tâche attend dans « Bientôt » sans réduire le compte du jour', () => {
+  const articles = [{ id: 'r', titre: 'Robe courte noire velours', statut: 'vendu', origine: 'achat', prixVente: 40, dateVente: '2026-12-19' }];
+  const veille = T.tachesAuto({ articles, plan: { annoncesJour: 5 }, reglages: {}, ref: '2026-12-21' });
+  const r1 = veille.find((x) => x.id === 'repost-r');
+  assert.equal(r1.groupe, 'bientot');
+  assert.equal(r1.echeance, '2026-12-22');
+  assert.match(r1.detail, /demain/);
+  assert.equal(veille.find((x) => x.id.startsWith('publier-')).titre, '✍️ Publier 5 annonces');
+  const jour = T.tachesAuto({ articles, plan: { annoncesJour: 5 }, reglages: {}, ref: '2026-12-22' });
+  assert.equal(jour.find((x) => x.id === 'repost-r').groupe, 'jour');
+  assert.equal(jour.find((x) => x.id.startsWith('publier-')).titre, '✍️ Publier 4 nouvelles annonces');
 });
