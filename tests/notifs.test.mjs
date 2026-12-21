@@ -64,3 +64,11 @@ test('vente : phrase au hasard, jamais deux fois la même, « Et de {n}. » seul
   const [x] = N.entrees([{ le: '2026-12-21T10:00:00Z', texte: '💸 Ka-ching ! « Robe » vendue 25,00 €', type: 'vente' }], [], '2026-12-21T12:00:00Z');
   assert.deepEqual([x.cle, x.icone], ['vente', '💸']);
 });
+
+test('favoris d’un article : toutes ses annonces, même après la vente', async () => {
+  const SF = await import('../js/stats-favoris.js');
+  const h = { '2026-12-01': { f: 3, a: { 10: 2, 11: 1 } }, '2026-12-05': { f: 2, a: { 20: 2 } }, '2026-12-06': { f: 1, a: { 99: 1 } } };
+  assert.deepEqual(SF.favorisArticle(h, [20, '10']), { favoris: 4, premier: '2026-12-01', dernier: '2026-12-05' });
+  assert.deepEqual(SF.favorisArticle(h, ['x']), { favoris: 0, premier: null, dernier: null });
+  assert.deepEqual(SF.favorisArticle(null, [10]), { favoris: 0, premier: null, dernier: null });
+});

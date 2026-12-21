@@ -259,6 +259,19 @@ function appliquerVentesVinted() {
     journaliser(`Annonce supprimée ou masquée sur Vinted : « ${a.titre} » passe en retiré`);
     retires += 1;
   }
+  // Favoris et vues de chaque annonce, relevés tant qu'elle est en ligne :
+  // une fois vendue, l'annonce quitte la liste et l'article garde le dernier relevé.
+  let relevesMaj = 0;
+  for (const a of donnees.articles) {
+    if (a.statut === 'vendu') continue;
+    const x = V.annonceDe(a, direct.annonces);
+    if (!x || !Number.isFinite(x.favoris)) continue;
+    const s = a.statsVinted;
+    if (s && s.favoris === x.favoris && s.vues === x.vues) continue;
+    a.statsVinted = { favoris: x.favoris, vues: Number.isFinite(x.vues) ? x.vues : null, le: ref() };
+    relevesMaj += 1;
+  }
+  if (relevesMaj) sauver();
   // Annonce masquée puis réaffichée : l'article revient en vente.
   const actives = new Map(direct.annonces.filter(V.annonceActive).map((x) => [String(x.id), x]));
   for (const a of donnees.articles) {
@@ -2056,7 +2069,7 @@ function carteArticle(a, r) {
   return `<article class="carte-article etat-${a.statut}" data-id="${esc(a.id)}">
     <button type="button" class="carte-article-corps" data-action="modifier" aria-label="Modifier ${esc(a.titre)}">
       <span class="carte-article-haut">${vignette(a)}<span class="carte-article-titre">${esc(a.titre)}${perso ? ` <span class="badge-perso">${C.partGardee(a) < 1 ? `partagé · ${Math.round(C.partGardee(a) * 100)} %` : 'déjà à moi'}</span>` : ''}${V.aCompleter(a) ? ' <span class="badge-completer">à compléter</span>' : a.coutAVenir ? ` <span class="badge-perso">Shein${a.coutPrevu ? ` · ${eurosNet(a.coutPrevu.prix + (a.coutPrevu.port || 0) + (a.coutPrevu.protection || 0))}` : ''}</span>` : ''}</span>${!vendu && age !== null ? `<span class="age age-${C.niveauAnciennete(age)}" title="En ligne depuis ${age} jour${age > 1 ? 's' : ''}">${icone('horloge')}${age} j</span>` : ''}</span>
-      <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}${(() => { const x = !vendu && direct ? V.annonceDe(a, direct.annonces) : null; return x ? ` <span class="stats-vinted">❤ ${x.favoris} · 👁 ${x.vues}</span>` : ''; })()}</span>
+      <span class="sous">${esc([a.marque, a.taille, a.categorie].filter(Boolean).join(' · ')) || '&nbsp;'}${(() => { const x = !vendu && direct ? V.annonceDe(a, direct.annonces) : vendu ? a.statsVinted : null; return x && Number.isFinite(x.favoris) ? ` <span class="stats-vinted">❤ ${x.favoris}${Number.isFinite(x.vues) ? ` · 👁 ${x.vues}` : ''}</span>` : ''; })()}</span>
       <span class="prix-ligne">
         <span><small>${perso ? 'Coût' : coutPrevu !== null ? 'Coût Shein prévu' : a.coutAVenir ? 'Coût Shein' : 'Acheté'}</small>${perso ? '—' : coutPrevu !== null ? euros(coutPrevu) : a.coutAVenir ? 'à venir' : euros(a.prixAchat)}</span>
         <span class="fleche">→</span>
@@ -2074,6 +2087,29 @@ function carteArticle(a, r) {
       </span>
     </div>
   </article>`;
+}
+
+/** Statistiques d'un article, vendu ou non : favoris, vues, durée en ligne. */
+function statsArticle(a) {
+  const vendu = a.statut === 'vendu';
+  const live = !vendu && direct ? V.annonceDe(a, direct.annonces) : null;
+  const s = live && Number.isFinite(live.favoris) ? { favoris: live.favoris, vues: live.vues, le: null } : a.statsVinted || null;
+  const h = direct && direct.favoris && direct.favoris.historique;
+  const recus = h ? SF.favorisArticle(h, [a.annonceVinted, ...(a.annoncesPrecedentes || [])]) : null;
+  const debut = C.dateDebutVente(a);
+  const fin = vendu ? a.dateVente : ref();
+  const jours = debut && fin ? Math.max(0, C.joursEntre(debut, fin)) : null;
+  const tuile = (v, l) => `<div><strong>${v}</strong><span>${l}</span></div>`;
+  const tuiles = [
+    s ? tuile(`❤ ${s.favoris}`, 'favoris') : '',
+    s && Number.isFinite(s.vues) ? tuile(`👁 ${s.vues}`, 'vues') : '',
+    s && Number.isFinite(s.vues) && s.vues > 0 ? tuile(`${(Math.round((s.favoris / s.vues) * 1000) / 10).toString().replace('.', ',')} %`, 'des vues en favori') : '',
+    jours !== null ? tuile(`${jours} j`, vendu ? 'pour se vendre' : 'en ligne') : '',
+    recus && recus.favoris ? tuile(`${recus.favoris}`, 'favoris suivis par Resold') : '',
+  ].filter(Boolean);
+  if (!tuiles.length) return '<p class="note">Pas encore de statistiques Vinted pour cet article.</p>';
+  const note = vendu && s && s.le ? `Relevé Vinted du ${dateFr(s.le)}, le dernier avant la vente.` : vendu && !s ? 'Vendu avant que Resold relève ses favoris et ses vues : seuls les chiffres suivis depuis restent.' : live ? 'Chiffres Vinted en direct.' : s && s.le ? `Relevé Vinted du ${dateFr(s.le)}.` : '';
+  return `<h3>Statistiques</h3><div class="stats-article-tuiles">${tuiles.join('')}</div>${note ? `<p class="note">${note}</p>` : ''}`;
 }
 
 /** Baisse de 10 % : le nouveau prix, gardé dans l'historique de l'article. */
@@ -2226,6 +2262,8 @@ function ouvrirArticle(art = null) {
   const baisses = art && Array.isArray(art.baisses) ? art.baisses : [];
   $('#historique-prix').hidden = !baisses.length;
   $('#historique-prix').textContent = baisses.length ? `Historique du prix : ${[eurosNet(baisses[0].avant), ...baisses.map((b) => `${eurosNet(b.apres)} (${dateFr(b.date)})`)].join(' → ')}${art.statut === 'vendu' ? ` → vendu ${eurosNet(art.prixVente)}` : ''}` : '';
+  $('#stats-article').hidden = !art;
+  if (art) $('#stats-article').innerHTML = statsArticle(art);
   etat.photoEnAttente = undefined; // undefined : inchangée ; null : retirée ; texte : nouvelle
   majPhotoFormulaire(art ? photos.get(art.id) || null : null);
   $('#supprimer-article').hidden = !art;

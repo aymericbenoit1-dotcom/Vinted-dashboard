@@ -41,3 +41,23 @@ export function agreger(historique, { debut, fin }, ref) {
     depuis: jours[0] || null,
   };
 }
+
+/**
+ * Favoris reçus par un article d'après l'historique jour par jour, toutes ses
+ * annonces comprises (reposts). Reste lisible après la vente.
+ */
+export function favorisArticle(historique, ids) {
+  const cles = new Set((ids || []).filter(Boolean).map(String));
+  let favoris = 0;
+  let premier = null;
+  let dernier = null;
+  for (const [jour, x] of Object.entries(historique || {})) {
+    let n = 0;
+    for (const [id, k] of Object.entries((x && x.a) || {})) if (cles.has(String(id))) n += k;
+    if (!n) continue;
+    favoris += n;
+    if (!premier || jour < premier) premier = jour;
+    if (!dernier || jour > dernier) dernier = jour;
+  }
+  return { favoris, premier, dernier };
+}

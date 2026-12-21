@@ -1280,3 +1280,11 @@ body.sans-defilement { overflow: hidden; }
 .nv-chiffres small { font-size: .7rem; color: var(--texte-3); white-space: nowrap; }
 @keyframes nvReflet { 0%, 70% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .notif.riche > button::after { animation: none; } }
+
+/* Statistiques d'un article, dans sa fiche (même vendu). */
+.stats-article { margin: 4px 0 12px; }
+.stats-article h3 { font-size: .95rem; margin: 0 0 8px; }
+.stats-article-tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.stats-article-tuiles div { background: var(--surface-2, rgba(127,127,127,.1)); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.stats-article-tuiles strong { font-size: 1.1rem; }
+.stats-article-tuiles span { font-size: .75rem; opacity: .7; }
