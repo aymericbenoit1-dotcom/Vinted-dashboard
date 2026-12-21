@@ -159,6 +159,13 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   s'arrêtent (boîte illisible, onglet fermé, connexion expirée), Resold
   affiche depuis quand, pourquoi, quoi faire et le prochain essai, avec une
   notification à l'arrêt et à la reprise.
+- **Vérification jamais bloquante** (0.13.5) : la vérification « déjà en
+  contact » ne lit plus que la première page de la boîte de réception (un seul
+  appel, comme quand tu ouvres ta messagerie), sans relire la conversation.
+  Si la boîte est illisible ou son adresse inconnue, le message part comme
+  avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
+  qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
+  Resold ne concernent plus que l'onglet fermé et la connexion expirée.
 - Les appels passent par l'onglet Vinted, avec la session et les en-têtes de la
   page (gardés en mémoire dans l'onglet, jamais enregistrés).
 

@@ -468,11 +468,6 @@ async function envoyerUnFavori() {
     const conv = await vinted('https://api.vinted.fr/messaging/main/inquiries', 'POST', { item_ids: [String(e.article)], receiver_id: String(e.membre) });
     const id = conv && conv.conversation_id;
     if (!id) throw Object.assign(new Error('Conversation non créée.'), { code: 'vinted' });
-    // Seconde vérification, dans la conversation elle-même : la personne a-t-elle déjà écrit ?
-    try {
-      const lue = await vinted(`https://www.vinted.fr/api/v2/conversations/${id}`);
-      if (L.membreAEcrit(lue, e.membre)) { await sauterEnContact('conversation'); return; }
-    } catch (err) { if (err.code === 'onglet' || err.code === 'session') throw err; /* sinon : la boîte de réception a déjà parlé */ }
     await vinted(`https://api.vinted.fr/messaging/main/conversations/${id}/replies`, 'POST', {
       content: estOffre ? L.composerOffre(annonce ? annonce.titre : '', e.prix, e.ancien) : L.composerMessage(favoris.modeles, annonce ? annonce.titre : ''),
       is_personal_data_sharing_check_skipped: false,
@@ -489,15 +484,6 @@ async function envoyerUnFavori() {
       // Pas d'onglet ou session expirée : rien n'est perdu, on réessaie dans 5 minutes.
       await noterBlocage({ raison: err.code, message: err.message, reprise: new Date(Date.now() + 5 * 60000).toISOString() });
       chrome.alarms.create('favoris', { when: Date.now() + 5 * 60000 });
-      return;
-    }
-    if (err.code === 'boite') {
-      // Boîte illisible : rien ne part, mais rien n'est perdu non plus (pas compté comme échec).
-      // On réessaie dans 30 minutes ; dès que tu ouvres ta messagerie Vinted dans Chrome, l'adresse s'apprend.
-      const reprise = new Date(Date.now() + 30 * 60000).toISOString();
-      await noterBlocage({ raison: 'boite', message: err.message, essais: err.essais || [], reprise });
-      await ecrire({ prochainEnvoi: reprise });
-      chrome.alarms.create('favoris', { when: Date.parse(reprise) });
       return;
     }
     if (err.statut === 404 || err.statut === 410) {
@@ -518,38 +504,27 @@ async function envoyerUnFavori() {
 }
 
 /**
- * Déjà en contact avec le membre de cette entrée ? Lit la boîte de réception
- * (jusqu’à 3 pages de 20, en s'arrêtant aux conversations de plus de 60 jours
- * avant le favori). Illisible : erreur, et rien n'est envoyé.
+ * Déjà en contact avec le membre de cette entrée ? Une seule lecture : la
+ * première page de ta boîte de réception (20 conversations), comme quand tu
+ * ouvres ta messagerie. Jamais bloquant : boîte illisible ou adresse
+ * inconnue, on répond « non » et le message part comme avant. L'adresse par
+ * défaut qui a échoué n'est retentée qu'une fois par jour, pour ne pas
+ * multiplier les appels refusés.
  */
 async function enContactAvec(e, traites, offresFaites) {
-  const dernierAuto = L.dernierAutoVers(e.membre, traites, offresFaites);
-  const limite = Date.parse(e.depuis || e.ajoute || new Date().toISOString()) - 60 * 86400e3;
-  const { decouverte = {} } = await lire('decouverte');
-  // L'adresse que le site Vinted appelle lui-même pour ta messagerie, apprise quand tu l'ouvres dans Chrome.
-  const adresses = [...new Set([L.boiteDecouverte(decouverte), L.BOITE_DEFAUT].filter(Boolean))];
-  const essais = [];
-  for (const adresse of adresses) {
-    const convs = [];
-    let lisible = true;
-    for (let p = 1; p <= 3; p += 1) {
-      let d;
-      try { d = await vinted(L.urlBoite(adresse, p)); } catch (err) {
-        if (err.code === 'onglet' || err.code === 'session') throw err;
-        essais.push({ adresse, statut: err.statut || null });
-        lisible = false;
-        break;
-      }
-      const page = L.conversationsBoite(d);
-      if (!page) { essais.push({ adresse, statut: 200, champs: d && typeof d === 'object' ? Object.keys(d).slice(0, 8) : [] }); lisible = false; break; }
-      convs.push(...page);
-      if (L.dejaEnContact(convs, e.membre, dernierAuto)) return true;
-      if (page.length < 20 || page.every((c) => c.maj && Date.parse(c.maj) < limite)) break;
-    }
-    if (lisible) return false;
+  const { decouverte = {}, boiteKO } = await lire(['decouverte', 'boiteKO']);
+  const apprise = L.boiteDecouverte(decouverte);
+  const adresse = apprise || (boiteKO && Date.now() - Date.parse(boiteKO) < 86400e3 ? null : L.BOITE_DEFAUT);
+  if (!adresse) return false;
+  let d;
+  try { d = await vinted(L.urlBoite(adresse, 1)); } catch (err) {
+    if (err.code === 'onglet' || err.code === 'session') throw err;
+    if (!apprise) await ecrire({ boiteKO: new Date().toISOString() });
+    return false;
   }
-  // Sans le code de Vinted dans le texte : un « 404 » passerait pour une annonce disparue.
-  throw Object.assign(new Error('Boîte de réception Vinted illisible'), { code: 'boite', essais });
+  const page = L.conversationsBoite(d);
+  if (!page) { if (!apprise) await ecrire({ boiteKO: new Date().toISOString() }); return false; }
+  return L.dejaEnContact(page, e.membre, L.dernierAutoVers(e.membre, traites, offresFaites));
 }
 
 /** Les messages aux favoris s'arrêtent (ou reprennent) : noté pour Resold, qui l'affiche. */
