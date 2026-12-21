@@ -194,9 +194,9 @@ const CLE_IGNOREES = 'vinted-dashboard:ventes-ignorees';
 const CLE_ANNONCES_IGNOREES = 'vinted-dashboard:annonces-ignorees';
 const CLE_JOURNAL = 'vinted-dashboard:journal-vinted';
 /** Note un changement fait tout seul par la synchro Vinted (visible dans Bénéfice › Détail). */
-function journaliser(texte, type) {
+function journaliser(texte, type, extra = {}) {
   const j = lireListe(CLE_JOURNAL);
-  j.unshift({ le: new Date().toISOString(), texte, ...(type ? { type } : {}) });
+  j.unshift({ le: new Date().toISOString(), texte, ...(type ? { type } : {}), ...extra });
   ecrireLocal(CLE_JOURNAL, JSON.stringify(j.slice(0, 300)));
   setTimeout(majBadgeNotifs, 0);
 }
@@ -278,32 +278,55 @@ function appliquerVentesVinted() {
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
   const { reliees, dejaVendues, aRelier } = V.relierVentes(donnees.articles, direct.ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)), depuis: V.debutResold(donnees.articles) });
   // Chaque vente a sa phrase, gardée pour l'annonce et le centre des notifications.
-  const phrase = VB.phraseVente(reliees.length + aRelier.length, Math.random, etat.dernierePhraseVente);
-  etat.dernierePhraseVente = phrase[1];
+  const rDuJour = ref();
+  const rangAvant = donnees.articles.filter((a) => a.statut === 'vendu' && a.dateVente === rDuJour).length;
+  const phrase = VB.phraseVente(reliees.length + aRelier.length, Math.random, etat.dernierePhraseVente, rangAvant + 1);
+  etat.dernierePhraseVente = phrase;
   const annonces = [];
   for (const { vente, article } of reliees) {
-    journaliser(`${phrase[0]} ${phrase[1]} · « ${article.titre} » vendue ${euros(vente.prix)}`, 'vente');
     relierVente(article, vente, false);
-    annonces.push({ titre: article.titre, prix: vente.prix, photo: article.photoVinted || vente.photo || null, benefice: V.aCompleter(article) || article.coutAVenir ? null : C.margeArticle(article) });
+    const v = { titre: article.titre, prix: vente.prix, photo: article.photoVinted || vente.photo || null, benefice: V.aCompleter(article) || article.coutAVenir ? null : C.margeArticle(article) };
+    annonces.push(v);
+    journaliser(`${phrase} « ${article.titre} » vendue ${euros(vente.prix)}`, 'vente', { vente: { ...v, phrase } });
   }
   // Ventes déjà notées à la main : on retient seulement le lien, sans rien changer.
   for (const { vente, article } of dejaVendues) article.venteVinted = vente.id;
   // Toute autre vente : ajoutée d'office comme article vendu, à compléter (coût d'achat).
   for (const vente of aRelier) {
-    journaliser(`${phrase[0]} ${phrase[1]} · « ${vente.titre} » vendue ${euros(vente.prix)} le ${dateFr((vente.date || '').slice(0, 10))} (coût à compléter)`, 'vente');
     ajouterVenteVinted(vente);
-    annonces.push({ titre: vente.titre || 'Article Vinted', prix: vente.prix, photo: vente.photo || null, benefice: null });
+    const v = { titre: vente.titre || 'Article Vinted', prix: vente.prix, photo: vente.photo || null, benefice: null };
+    annonces.push(v);
+    journaliser(`${phrase} « ${v.titre} » vendue ${euros(vente.prix)} (coût à compléter)`, 'vente', { vente: { ...v, phrase } });
   }
   const nb = reliees.length + aRelier.length;
   if (nb || dejaVendues.length) sauver();
   if (nb) {
-    const r = ref();
-    const duJour = donnees.articles.filter((a) => a.statut === 'vendu' && a.dateVente === r).length;
-    const rang = duJour ? (duJour === 1 ? '1re vente de la journée' : `${duJour}e vente aujourd’hui`) : '';
-    VB.afficherVentes(annonces, { euros, phrase, rang, voir: () => { etat.vue = 'articles'; etat.filtreStatut = 'vendu'; rendre(); window.scrollTo({ top: 0 }); } });
-    feuDArtifice();
+    annoncerVentes(annonces, phrase);
   }
   return nb;
+}
+
+/** Ce que la vente change à ta journée et à ton mois, sous l'annonce. */
+function contexteVente() {
+  const r = ref();
+  const jour = C.indicateurs(donnees.articles, donnees.depenses, C.bornesPeriode('aujourdhui', r), r);
+  const mois = C.indicateurs(donnees.articles, donnees.depenses, C.bornesPeriode('mois', r), r);
+  const o = C.objectifDuMois(donnees.articles, donnees.depenses, C.objectifDe(donnees.reglages, r.slice(0, 7)), r);
+  const nomMois = MOIS_NOMS[Number(r.slice(5, 7)) - 1];
+  return `
+    <div><span>Aujourd’hui</span><strong>${euros(jour.ca)}</strong><small>${jour.nbVentes} vente${jour.nbVentes > 1 ? 's' : ''}</small></div>
+    <div><span>${esc(nomMois.charAt(0).toUpperCase() + nomMois.slice(1))}</span><strong>${euros(mois.ca)}</strong><small>${euros(mois.beneficeNet)} de bénéfice</small></div>
+    ${o ? `<div class="vb-objectif"><span>Objectif ${esc(o.libelle.toLowerCase())}</span><strong>${Math.min(999, Math.round(o.ratio * 100))} %</strong><i style="--p:${Math.min(1, o.ratio).toFixed(3)}"></i></div>` : ''}`;
+}
+function annoncerVentes(ventes, phrase, le = new Date().toISOString()) {
+  const r = ref();
+  // Rejouée depuis le centre des notifications un autre jour : sans les chiffres du jour.
+  const duJourMeme = PG.jourLocal(le) === r;
+  const duJour = donnees.articles.filter((a) => a.statut === 'vendu' && a.dateVente === r).length;
+  const rang = duJourMeme && duJour ? (duJour === 1 ? '1re vente de la journée' : `${duJour}e vente aujourd’hui`) : '';
+  const d = new Date(le);
+  const quand = `${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  VB.afficherVentes(ventes, { euros, phrase, rang, quand, contexte: duJourMeme ? contexteVente() : '' });
 }
 
 function ajouterVenteVinted(vente) {
@@ -782,6 +805,15 @@ function ouvrirNotifs() {
     const heure = new Date(x.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const contenu = `<span class="notif-icone" aria-hidden="true">${x.icone}</span><span class="notif-texte">${esc(x.texte)}<small>${heure}</small></span>`;
     const classes = `notif notif-${x.cle}${!x.mineur && (!vu || x.le > vu) ? ' non-lue' : ''}${x.mineur ? ' mineure' : ''}`;
+    // Une vente : sa carte, photo, phrase, prix et bénéfice ; un toucher rejoue l'annonce.
+    if (x.cle === 'vente' && x.vente) {
+      const v = x.vente;
+      return `${titre}<li class="${classes} riche"><button type="button" data-rejouer-vente="${esc(x.le)}">
+        <span class="nv-photo">${v.photo ? `<img src="${esc(v.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></i></span>
+        <span class="nv-corps"><span class="nv-sur">Vente · ${heure}</span><strong class="nv-phrase">${esc(v.phrase || 'Nouvelle vente.')}</strong><span class="nv-titre">${esc(v.titre)}</span></span>
+        <span class="nv-chiffres"><b>+${euros(v.prix)}</b>${Number.isFinite(v.benefice) ? `<small>${euros(v.benefice)} de bénéfice</small>` : '<small>coût à compléter</small>'}</span>
+      </button></li>`;
+    }
     return `${titre}<li class="${classes}">${x.vue ? `<button type="button" data-notif-vue="${x.vue}">${contenu}</button>` : `<div>${contenu}</div>`}</li>`;
   }).join('');
   $('#notifs-liste').innerHTML = lignes || '<li class="vide">Rien pour l’instant. Ici arrivent tes ventes, les annonces importées, les reposts, les messages et offres envoyés aux favoris, les trouvailles du radar et les notifications reçues.</li>';
@@ -791,6 +823,14 @@ function ouvrirNotifs() {
 }
 $('#ouvrir-notifs').addEventListener('click', () => { lirePushs().finally(ouvrirNotifs); });
 $('#notifs-liste').addEventListener('click', (e) => {
+  const rv = e.target.closest('[data-rejouer-vente]');
+  if (rv) {
+    const x = lireListe(CLE_JOURNAL).find((y) => y.le === rv.dataset.rejouerVente && y.vente);
+    if (!x) return;
+    fermerDialogue($('#dialogue-notifs'));
+    setTimeout(() => annoncerVentes([x.vente], x.vente.phrase || 'Nouvelle vente.', x.le), 200);
+    return;
+  }
   const b = e.target.closest('[data-notif-vue]');
   if (!b) return;
   fermerDialogue($('#dialogue-notifs'));

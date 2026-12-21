@@ -1206,46 +1206,77 @@ main { padding-bottom: 90px; }
 .sf-barre { flex-direction: column; justify-content: flex-end; align-items: stretch; }
 .sf-barre em { font-style: normal; font-family: var(--police-chiffres); font-size: .7rem; text-align: center; color: var(--texte-2); margin-bottom: 3px; }
 .sf-barre i { height: calc(max(var(--h), 2px) - 16px); min-height: 2px; }
-/* Annonce d'une vente : plein écran, « BOOM » */
-.vente-boom { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 72%); overflow: hidden; animation: vbFond .25s ease-out; }
-.vente-boom.sortie { animation: vbSortie .26s ease-in forwards; }
-.vb-rayons { position: absolute; left: 50%; top: 42%; width: 160vmax; height: 160vmax; transform: translate(-50%, -50%); pointer-events: none;
-  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--accent) 22%, transparent) 0deg 9deg, transparent 9deg 22deg);
-  -webkit-mask: radial-gradient(closest-side, #000 10%, transparent 70%); mask: radial-gradient(closest-side, #000 10%, transparent 70%); animation: vbTourne 14s linear infinite; }
-.vb-carte { position: relative; width: min(360px, 100%); padding: 26px 22px 20px; border-radius: 28px; text-align: center;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 30%, var(--surface)), var(--surface) 60%);
-  border: 2px solid color-mix(in srgb, var(--accent) 70%, #fff 10%); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent), 0 24px 70px rgb(0 0 0 / 55%);
-  animation: vbArrive .6s cubic-bezier(.2, 1.6, .4, 1); }
-.vb-emoji { font-size: 4.2rem; line-height: 1; margin-top: -62px; filter: drop-shadow(0 6px 14px rgb(0 0 0 / 45%)); animation: vbEmoji 1.2s cubic-bezier(.3, 1.7, .5, 1) .15s both, vbBat 1.6s ease-in-out 1.4s infinite; }
-.vb-phrase { margin: 10px 0 14px; font-family: var(--police-chiffres); font-weight: 900; font-size: 1.85rem; line-height: 1.05; letter-spacing: -.02em;
-  background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--accent) 55%, #fff), #fff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: vbReflet 2.2s linear infinite; }
-.vb-photos { display: flex; justify-content: center; margin: 0 auto 12px; }
-.vb-photos img { width: 104px; height: 136px; object-fit: cover; border-radius: 16px; border: 3px solid var(--surface); box-shadow: 0 10px 24px rgb(0 0 0 / 40%); }
-.vb-photos.n2 img, .vb-photos.n3 img { width: 84px; height: 110px; margin: 0 -10px; }
-.vb-photos.n2 img:first-child, .vb-photos.n3 img:first-child { transform: rotate(-7deg); }
-.vb-photos.n2 img:last-child, .vb-photos.n3 img:last-child { transform: rotate(7deg); }
-.vb-photos.n3 img:nth-child(2) { position: relative; z-index: 1; transform: translateY(-6px); }
-.vb-titre { margin: 0; font-weight: 700; font-size: .98rem; line-height: 1.3; color: var(--texte); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.vb-prix { margin: 8px 0 2px; font-family: var(--police-chiffres); font-weight: 900; font-size: 2.6rem; line-height: 1; color: #3ccf6e; animation: vbPrix .7s cubic-bezier(.2, 1.8, .4, 1) .35s both; }
-.vb-benef { margin: 2px 0 0; font-size: .86rem; color: var(--texte-2); }
-.vb-benef b { color: var(--texte); font-family: var(--police-chiffres); }
-.vb-rang { display: inline-block; margin: 10px 0 0; padding: 3px 12px; border-radius: 99px; font-size: .78rem; font-weight: 800; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--texte); }
-.vb-boutons { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
-.vb-boutons button { flex: 1; }
-.vb-goutte { position: absolute; top: 0; pointer-events: none; }
+/* Annonce d'une vente : « paiement reçu », reste à l'écran jusqu'au toucher */
+body.sans-defilement { overflow: hidden; }
+.vente-boom { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(120% 80% at 50% 30%, color-mix(in srgb, #12301f 70%, var(--fond)), var(--fond) 70%); color: var(--texte); overflow: hidden; cursor: pointer;
+  animation: vbFond .35s ease-out; -webkit-user-select: none; user-select: none; }
+.vente-boom.sortie { animation: vbSortie .28s ease-in forwards; }
+.vb-halo { position: absolute; left: 50%; top: 34%; width: 520px; height: 520px; max-width: 140vw; max-height: 140vw; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(60 207 110 / 26%), rgb(60 207 110 / 8%) 55%, transparent 72%); animation: vbRespire 4.5s ease-in-out .8s infinite; }
+.vb-scene { position: relative; width: min(380px, 100%); }
+.vb-carte { display: flex; flex-direction: column; align-items: center; text-align: center; animation: vbMonte .7s cubic-bezier(.16, 1, .3, 1); }
+.vb-haut { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 18px; font-size: .74rem; letter-spacing: .14em; text-transform: uppercase; color: var(--texte-3); }
+.vb-sur { color: #3ccf6e; font-weight: 800; }
+.vb-quand { letter-spacing: .04em; text-transform: none; font-size: .8rem; }
+.vb-visuel { position: relative; margin-bottom: 26px; }
+.vb-photo { position: relative; width: 188px; height: 244px; border-radius: 26px; overflow: hidden; background: var(--surface-2);
+  box-shadow: 0 30px 60px -18px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 8%); animation: vbPhoto .9s cubic-bezier(.16, 1, .3, 1); }
+.vb-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vb-reflet { position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 28%) 50%, transparent 60%); transform: translateX(-60%); animation: vbReflet 1.3s cubic-bezier(.4, 0, .2, 1) .9s both; }
+.vb-sceau { position: absolute; right: -22px; bottom: -22px; width: 64px; height: 64px; border-radius: 50%; background: var(--fond); box-shadow: 0 10px 24px rgb(0 0 0 / 50%); animation: vbSceau .55s cubic-bezier(.3, 1.6, .5, 1) .35s both; }
+.vb-sceau svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vb-cercle { fill: #3ccf6e; stroke: #3ccf6e; stroke-width: 3; stroke-dasharray: 176; stroke-dashoffset: 176; fill-opacity: 0; animation: vbCercle .6s ease-out .4s forwards, vbRemplit .3s ease-out .9s forwards; }
+.vb-coche { fill: none; stroke: #06210f; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: vbCoche .35s cubic-bezier(.6, 0, .3, 1) 1s forwards; }
+.vb-eclat { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: #3ccf6e; box-shadow: 0 0 8px #3ccf6e; pointer-events: none; }
+.vb-eclat:nth-child(3n) { background: #fff; width: 3px; height: 3px; }
+.vb-phrase { margin: 0; font-family: var(--police-chiffres); font-weight: 800; font-size: 1.5rem; letter-spacing: -.02em; animation: vbTexte .6s cubic-bezier(.16, 1, .3, 1) .5s both; }
+.vb-titre { margin: 6px 0 0; max-width: 32ch; font-size: .95rem; line-height: 1.35; color: var(--texte-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; animation: vbTexte .6s cubic-bezier(.16, 1, .3, 1) .6s both; }
+.vb-prix { margin: 14px 0 0; font-family: var(--police-chiffres); font-weight: 900; font-size: clamp(3rem, 15vw, 4.2rem); line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: #3ccf6e;
+  text-shadow: 0 0 40px rgb(60 207 110 / 35%); animation: vbTexte .6s cubic-bezier(.16, 1, .3, 1) .45s both; }
+.vb-puces { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; animation: vbTexte .6s cubic-bezier(.16, 1, .3, 1) 1.5s both; }
+.vb-puce { padding: 6px 12px; border-radius: 99px; font-size: .82rem; font-weight: 700; background: rgb(255 255 255 / 6%); border: 1px solid rgb(255 255 255 / 10%); color: var(--texte-2); }
+.vb-puce.forte { background: rgb(60 207 110 / 14%); border-color: rgb(60 207 110 / 35%); color: #7be3a1; }
+.vb-contexte { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; width: 100%; margin-top: 26px; border-radius: 18px; overflow: hidden; background: rgb(255 255 255 / 8%); animation: vbTexte .6s cubic-bezier(.16, 1, .3, 1) 1.7s both; }
+.vb-contexte > div { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 12px 10px 16px; background: color-mix(in srgb, var(--surface) 92%, transparent); }
+.vb-contexte span { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--texte-3); }
+.vb-contexte strong { font-family: var(--police-chiffres); font-size: 1.05rem; }
+.vb-contexte small { font-size: .72rem; color: var(--texte-3); }
+.vb-objectif i { position: absolute; left: 10px; right: 10px; bottom: 9px; height: 3px; border-radius: 3px; background: rgb(255 255 255 / 10%); overflow: hidden; }
+.vb-objectif i::after { content: ''; position: absolute; inset: 0; background: #3ccf6e; transform-origin: left; transform: scaleX(var(--p)); animation: vbJauge 1.2s cubic-bezier(.16, 1, .3, 1) 1.9s both; }
+.vb-indice { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); left: 0; right: 0; margin: 0; text-align: center; font-size: .78rem; color: var(--texte-3); animation: vbIndice 2.4s ease-in-out 3s both infinite; }
 .vente-boom.calme, .vente-boom.calme * { animation: none !important; }
+.vente-boom.calme .vb-cercle { stroke-dashoffset: 0; fill-opacity: 1; }
+.vente-boom.calme .vb-coche { stroke-dashoffset: 0; }
 @keyframes vbFond { from { opacity: 0; } }
-@keyframes vbSortie { to { opacity: 0; transform: scale(.96); } }
-@keyframes vbArrive { from { opacity: 0; transform: translateY(40px) scale(.7); } }
-@keyframes vbEmoji { from { transform: scale(0) rotate(-40deg); } }
-@keyframes vbBat { 50% { transform: scale(1.12) rotate(4deg); } }
-@keyframes vbReflet { to { background-position: -200% 0; } }
-@keyframes vbPrix { from { opacity: 0; transform: scale(.3); } }
-@keyframes vbTourne { to { transform: translate(-50%, -50%) rotate(360deg); } }
-/* Les ventes dans le centre des notifications */
-.notif.notif-vente > button, .notif.notif-vente > div { border-color: color-mix(in srgb, #3ccf6e 55%, var(--bordure)); background: linear-gradient(120deg, color-mix(in srgb, #3ccf6e 16%, var(--surface-2)), var(--surface-2) 70%); }
-.notif.notif-vente .notif-texte { font-weight: 700; }
-.notif.notif-vente .notif-icone { font-size: 1.5rem; }
-.vb-carte { z-index: 2; }
-.vb-goutte { z-index: 1; }
+@keyframes vbSortie { to { opacity: 0; transform: scale(1.02); } }
+@keyframes vbMonte { from { opacity: 0; transform: translateY(24px); } }
+@keyframes vbPhoto { from { opacity: 0; transform: scale(.86) translateY(10px); } }
+@keyframes vbReflet { to { transform: translateX(60%); } }
+@keyframes vbSceau { from { transform: scale(0); } }
+@keyframes vbCercle { to { stroke-dashoffset: 0; } }
+@keyframes vbRemplit { to { fill-opacity: 1; } }
+@keyframes vbCoche { to { stroke-dashoffset: 0; } }
+@keyframes vbTexte { from { opacity: 0; transform: translateY(10px); } }
+@keyframes vbJauge { from { transform: scaleX(0); } }
+@keyframes vbRespire { 50% { transform: translate(-50%, -50%) scale(1.08); opacity: .8; } }
+@keyframes vbIndice { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
+/* Les ventes dans le centre des notifications : une carte riche */
+.notif.notif-vente > button, .notif.notif-vente > div { border-color: rgb(60 207 110 / 40%); background: linear-gradient(120deg, rgb(60 207 110 / 12%), var(--surface-2) 65%); }
+.notif.riche > button { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; overflow: hidden;
+  border: 1px solid rgb(60 207 110 / 45%); background: linear-gradient(135deg, rgb(60 207 110 / 16%), color-mix(in srgb, var(--surface-2) 94%, #3ccf6e) 55%, var(--surface-2)); box-shadow: 0 8px 24px -12px rgb(60 207 110 / 45%); }
+.notif.riche > button::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 9%) 50%, transparent 65%); transform: translateX(-100%); animation: nvReflet 3.6s ease-in-out 1s infinite; pointer-events: none; }
+.notif.riche.non-lue > button { border-color: #3ccf6e; }
+.nv-photo { position: relative; width: 52px; height: 66px; border-radius: 12px; background: var(--surface); flex: none; }
+.nv-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; display: block; }
+.nv-photo i { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; border-radius: 50%; background: #3ccf6e; border: 2px solid var(--surface-2); display: grid; place-items: center; }
+.nv-photo i svg { width: 14px; height: 14px; fill: none; stroke: #06210f; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.nv-corps { display: flex; flex-direction: column; gap: 1px; min-width: 0; text-align: left; }
+.nv-sur { font-size: .66rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #3ccf6e; }
+.nv-phrase { font-family: var(--police-chiffres); font-size: 1rem; letter-spacing: -.01em; }
+.nv-titre { font-size: .8rem; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-chiffres { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.nv-chiffres b { font-family: var(--police-chiffres); font-size: 1.15rem; color: #3ccf6e; white-space: nowrap; }
+.nv-chiffres small { font-size: .7rem; color: var(--texte-3); white-space: nowrap; }
+@keyframes nvReflet { 0%, 70% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .notif.riche > button::after { animation: none; } }
