@@ -52,3 +52,13 @@ test('statistiques des favoris : historique du PC, puis période sur le téléph
   assert.deepEqual(tout.parAnnonce, [{ id: '500', favoris: 2 }, { id: '600', favoris: 2 }]);
   assert.equal(tout.meilleur.jour, '2026-12-20');
 });
+
+test('vente : phrase au hasard, jamais deux fois la même, et son emoji en icône', async () => {
+  const VB = await import('../js/vente-boom.js');
+  const p = VB.phraseVente(1, () => 0);
+  assert.deepEqual(p, VB.PHRASES_VENTE[0]);
+  assert.notEqual(VB.phraseVente(1, () => 0, p[1])[1], p[1]);
+  assert.match(VB.phraseVente(3, () => 0)[1], /Tornade/);
+  const [x] = N.entrees([{ le: '2026-12-21T10:00:00Z', texte: '💸 Ka-ching ! Vendu sur Vinted : « Robe » à 25,00 €', type: 'vente' }], [], '2026-12-21T12:00:00Z');
+  assert.deepEqual([x.cle, x.icone, x.texte], ['vente', '💸', 'Ka-ching ! Vendu sur Vinted : « Robe » à 25,00 €']);
+});

@@ -18,6 +18,7 @@ import * as T from './taches.js';
 import * as RAD from './radar.js';
 import * as NOTIF from './notifs.js';
 import * as SF from './stats-favoris.js';
+import * as VB from './vente-boom.js';
 import * as PG from './programme.js';
 import * as U from './urssaf.js';
 import { toutesLesPhotos, enregistrerPhoto, supprimerPhoto, reduirePhoto } from './photos.js';
@@ -276,16 +277,30 @@ function appliquerVentesVinted() {
   if (corriges) sauver();
   const deja = new Set(donnees.articles.map((a) => a.venteVinted).filter(Boolean));
   const { reliees, dejaVendues, aRelier } = V.relierVentes(donnees.articles, direct.ventes, { dejaReliees: deja, ignorees: new Set(lireListe(CLE_IGNOREES)), depuis: V.debutResold(donnees.articles) });
-  for (const { vente, article } of reliees) { journaliser(`Vendu sur Vinted : « ${article.titre} » à ${euros(vente.prix)} (article relié)`); relierVente(article, vente, false); }
+  // Chaque vente a sa phrase, gardée pour l'annonce et le centre des notifications.
+  const phrase = VB.phraseVente(reliees.length + aRelier.length, Math.random, etat.dernierePhraseVente);
+  etat.dernierePhraseVente = phrase[1];
+  const annonces = [];
+  for (const { vente, article } of reliees) {
+    journaliser(`${phrase[0]} ${phrase[1]} · « ${article.titre} » vendue ${euros(vente.prix)}`, 'vente');
+    relierVente(article, vente, false);
+    annonces.push({ titre: article.titre, prix: vente.prix, photo: article.photoVinted || vente.photo || null, benefice: V.aCompleter(article) || article.coutAVenir ? null : C.margeArticle(article) });
+  }
   // Ventes déjà notées à la main : on retient seulement le lien, sans rien changer.
   for (const { vente, article } of dejaVendues) article.venteVinted = vente.id;
   // Toute autre vente : ajoutée d'office comme article vendu, à compléter (coût d'achat).
-  for (const vente of aRelier) { journaliser(`Vente Vinted ajoutée (inconnue de Resold) : « ${vente.titre} » à ${euros(vente.prix)} le ${dateFr((vente.date || '').slice(0, 10))}`); ajouterVenteVinted(vente); }
+  for (const vente of aRelier) {
+    journaliser(`${phrase[0]} ${phrase[1]} · « ${vente.titre} » vendue ${euros(vente.prix)} le ${dateFr((vente.date || '').slice(0, 10))} (coût à compléter)`, 'vente');
+    ajouterVenteVinted(vente);
+    annonces.push({ titre: vente.titre || 'Article Vinted', prix: vente.prix, photo: vente.photo || null, benefice: null });
+  }
   const nb = reliees.length + aRelier.length;
   if (nb || dejaVendues.length) sauver();
   if (nb) {
-    const titres = [...reliees.map((x) => x.article.titre), ...aRelier.map((v) => v.titre)];
-    toast(nb > 1 ? `${nb} ventes Vinted ajoutées` : `Vendu sur Vinted : « ${titres[0]} »`);
+    const r = ref();
+    const duJour = donnees.articles.filter((a) => a.statut === 'vendu' && a.dateVente === r).length;
+    const rang = duJour ? (duJour === 1 ? '1re vente de la journée' : `${duJour}e vente aujourd’hui`) : '';
+    VB.afficherVentes(annonces, { euros, phrase, rang, voir: () => { etat.vue = 'articles'; etat.filtreStatut = 'vendu'; rendre(); window.scrollTo({ top: 0 }); } });
     feuDArtifice();
   }
   return nb;
@@ -766,7 +781,7 @@ function ouvrirNotifs() {
     jour = j;
     const heure = new Date(x.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const contenu = `<span class="notif-icone" aria-hidden="true">${x.icone}</span><span class="notif-texte">${esc(x.texte)}<small>${heure}</small></span>`;
-    const classes = `notif${!x.mineur && (!vu || x.le > vu) ? ' non-lue' : ''}${x.mineur ? ' mineure' : ''}`;
+    const classes = `notif notif-${x.cle}${!x.mineur && (!vu || x.le > vu) ? ' non-lue' : ''}${x.mineur ? ' mineure' : ''}`;
     return `${titre}<li class="${classes}">${x.vue ? `<button type="button" data-notif-vue="${x.vue}">${contenu}</button>` : `<div>${contenu}</div>`}</li>`;
   }).join('');
   $('#notifs-liste').innerHTML = lignes || '<li class="vide">Rien pour l’instant. Ici arrivent tes ventes, les annonces importées, les reposts, les messages et offres envoyés aux favoris, les trouvailles du radar et les notifications reçues.</li>';

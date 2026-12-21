@@ -31,7 +31,12 @@ export function entrees(journal, pushs, maintenant = new Date().toISOString(), j
     ...(journal || []).map((x) => ({ ...x, source: 'journal' })),
     ...(pushs || []).map((x) => ({ le: x.le, texte: x.corps ? `${x.titre} — ${x.corps}` : x.titre, source: 'push' })),
   ].filter((x) => x && x.le && x.texte && Date.parse(x.le) >= limite);
-  return liste.sort((a, b) => b.le.localeCompare(a.le)).map((x) => ({ ...x, ...famille(x) }));
+  return liste.sort((a, b) => b.le.localeCompare(a.le)).map((x) => {
+    const f = { ...x, ...famille(x) };
+    // Une vente commence par son emoji tiré au hasard (« 💥 BOOM ! … ») : il devient l'icône.
+    const m = f.cle === 'vente' && /^(\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}]*)\s+(.+)$/u.exec(f.texte);
+    return m ? { ...f, icone: m[1], texte: m[2] } : f;
+  });
 }
 
 /** Non lues : arrivées après la dernière ouverture du centre (les mineures ne comptent pas). */
