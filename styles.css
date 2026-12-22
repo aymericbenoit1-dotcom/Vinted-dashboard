@@ -1384,3 +1384,5 @@ body.sans-defilement { overflow: hidden; }
 .origine-photo { display: block; margin: 0 auto 8px; }
 .origine-photo img { width: 96px; height: 128px; object-fit: cover; border-radius: 14px; display: block; margin: 0 auto; }
 #dialogue-origine .vente-article { flex-direction: column; align-items: center; }
+
+.version-entete { font-family: inherit; font-size: .62rem; font-weight: 600; letter-spacing: .02em; color: var(--texte-3); margin-left: 6px; align-self: flex-start; opacity: .8; }

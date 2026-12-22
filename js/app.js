@@ -3654,6 +3654,18 @@ function rendreEtatSync() {
   b.onclick = () => { etat.vue = 'donnees'; rendre(); };
 }
 
+/** La version de Resold chargée sur cet appareil (celle du cache hors ligne), et celle de l'extension du PC. */
+async function afficherVersion() {
+  const el = $('#version-app');
+  let v = null;
+  try { v = (await caches.keys()).map((k) => (k.match(/^vinted-dashboard-(v\d+)$/) || [])[1]).filter(Boolean).sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)))[0] || null; } catch { /* pas de cache */ }
+  const ext = direct && direct.extension ? ` · extension du PC ${direct.extension}` : '';
+  const haut = $('#version-entete');
+  if (haut && v) haut.textContent = v;
+  if (!el) return;
+  el.textContent = `Resold ${v || 'version inconnue'} sur cet appareil${ext}.`;
+}
+
 function rendreCarteSync() {
   const zone = $('#carte-sync');
   if (!zone) return;
@@ -3701,7 +3713,9 @@ function rendreCarteSync() {
     <div class="actions">
       <button type="button" class="principal" id="sync-maintenant">Synchroniser maintenant</button>
       <button type="button" class="secondaire" id="sync-arreter">Arrêter sur cet appareil</button>
-    </div>`;
+    </div>
+    <p class="note" id="version-app"></p>`;
+  afficherVersion();
   $('#sync-maintenant').addEventListener('click', () => synchroniser({ manuel: true }));
   $('#sync-arreter').addEventListener('click', () => {
     if (!confirm('Arrêter la synchronisation sur cet appareil ? Tes données restent ici et dans GitHub.')) return;
@@ -3909,6 +3923,7 @@ function majCouleurBarre() {
 }
 rendreThemes();
 majCouleurBarre();
+afficherVersion();
 synchroniser();
 if (!donnees.exemple) retirerDoublons();
 rendre();
