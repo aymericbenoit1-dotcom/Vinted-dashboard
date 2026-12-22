@@ -324,3 +324,22 @@ test('vente remboursée après envoi : la tâche demande revendre ou renvoyer, s
   assert.ok(t.some((x) => x.id === 'retour-p' && x.action === 'retour'));
   assert.ok(!t.some((x) => x.id === 'republier-annulee-p'));
 });
+
+test('reposts à relier : une vente notée « repost fait » reste proposée, sauf déjà reliée', async () => {
+  const T = await import('../js/taches.js');
+  const V = await import('../js/vinted.js');
+  const vendue = { id: 'v', titre: 'Robe courte noire en velours et dentelle florale', statut: 'vendu', origine: 'achat', dateVente: '2026-12-21', prixVente: 40, repostLe: '2026-12-22' };
+  assert.deepEqual(T.repostsEnAttente([vendue], '2026-12-22', 45).map((a) => a.id), ['v']);
+  assert.deepEqual(T.repostsEnAttente([vendue, { id: 'n', statut: 'en_vente', repostDe: 'v', titre: 'x' }], '2026-12-22').length, 0);
+  assert.equal(V.titreRacine('Robe courte noire en velours et dentelle florales'), V.titreRacine(vendue.titre));
+});
+
+test('« Supprimer » sur une relance : plus de republication proposée tant qu’elle n’est pas remise en ligne', async () => {
+  const T = await import('../js/taches.js');
+  const art = { id: 'a', titre: 'Pull', statut: 'en_vente', origine: 'achat', prixAchat: 5, prixAffiche: 20, dateMiseEnLigne: '2026-11-01', annonceVinted: '1' };
+  const direct = { annonces: [{ id: '1', titre: 'Pull', favoris: 0, vues: 4, publie: '2026-11-01T10:00:00Z' }] };
+  const avant = T.tachesAuto({ articles: [art], direct, ref: '2026-12-22' }).filter((x) => x.cible === 'a');
+  const apres = T.tachesAuto({ articles: [{ ...art, sansRelance: '2026-12-22' }], direct, ref: '2026-12-22' }).filter((x) => x.cible === 'a');
+  assert.ok(avant.length > 0 && avant.every((x) => x.relance));
+  assert.equal(apres.length, 0);
+});

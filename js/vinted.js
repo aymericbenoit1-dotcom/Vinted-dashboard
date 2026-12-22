@@ -9,6 +9,11 @@ export function normaliserTitre(t) {
   return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+/** Titre comparable malgré un pluriel : « florale » = « florales ». */
+export function titreRacine(t) {
+  return normaliserTitre(t).split(' ').map((m) => (m.length > 3 ? m.replace(/(s|x)$/, '') : m)).join(' ');
+}
+
 const titresDe = (a) => [normaliserTitre(a.titre), normaliserTitre(titreAnnonce(a))].filter(Boolean);
 
 /** Une vente Vinted annulée (elle ne compte pas). */

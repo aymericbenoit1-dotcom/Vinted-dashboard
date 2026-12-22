@@ -1380,3 +1380,7 @@ body.sans-defilement { overflow: hidden; }
 .shein-recherche strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
 .shein-recherche small { color: var(--texte-3); font-size: .74rem; }
 .shein-ue { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--texte-2); width: 100%; }
+
+.origine-photo { display: block; margin: 0 auto 8px; }
+.origine-photo img { width: 96px; height: 128px; object-fit: cover; border-radius: 14px; display: block; margin: 0 auto; }
+#dialogue-origine .vente-article { flex-direction: column; align-items: center; }

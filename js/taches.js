@@ -61,6 +61,9 @@ export function limiteEnvoi(v, delais = {}) {
  * Les tâches automatiques : [{ id, groupe: urgent|jour|semaine|bientot, source, titre, detail, echeance, action, cible }].
  * Elles disparaissent d'elles-mêmes quand la chose est faite.
  */
+/** « Je la masque » : plus de relance (republier, offre, baisse) tant qu'elle n'est pas remise en ligne. */
+const sansRelance = (a) => !!a.sansRelance && !(a.republieLe && a.republieLe > a.sansRelance);
+
 export function tachesAuto({ articles = [], direct = null, plan = null, reglages = {}, ref }) {
   const t = [];
   // Article Shein vendu : à commander tout de suite.
@@ -160,10 +163,10 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   const annonces = direct && Array.isArray(direct.annonces) && direct.annonces.length ? direct.annonces : null;
   if (annonces) {
     const sante = santeAnnonces(articles, annonces, ref, { coefMin: (plan && plan.coefMin) || undefined }).liste
-      .filter((s) => s.remede).sort((x, y) => (y.age || 0) - (x.age || 0));
+      .filter((s) => s.remede && !sansRelance(s.article)).sort((x, y) => (y.age || 0) - (x.age || 0));
     const de = (remede) => sante.filter((s) => s.remede === remede).slice(0, 5);
     for (const s of de('republier')) {
-      t.push({ id: `republier-${s.article.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `🔁 Republier « ${s.article.titre} »`, detail: `${s.age} jours sans favori${s.vues !== null ? ` · ${s.vues} vues` : ''}`, echeance: null, action: 'republier', cible: s.article.id });
+      t.push({ id: `republier-${s.article.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `🔁 Republier « ${s.article.titre} »`, detail: `${s.age} jours sans favori${s.vues !== null ? ` · ${s.vues} vues` : ''}`, echeance: null, action: 'republier', cible: s.article.id, relance: true });
     }
     // Offre : l'extension (0.12.11+) sait qui a mis l'annonce en favori depuis
     // l'activation des messages, et peut leur envoyer l'offre elle-même.
@@ -171,7 +174,7 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
     const prixTxt = (v) => String(v).replace('.', ',');
     for (const s of de('offre')) {
       const vid = s.article.annonceVinted ? String(s.article.annonceVinted) : null;
-      const base = { id: `offre-${s.article.id}`, groupe: 'jour', source: 'Favoris', titre: `💬 Offre aux ${pl(s.favoris, 'favori')} de « ${s.article.titre} »`, echeance: null, cible: s.article.id };
+      const base = { id: `offre-${s.article.id}`, groupe: 'jour', source: 'Favoris', titre: `💬 Offre aux ${pl(s.favoris, 'favori')} de « ${s.article.titre} »`, echeance: null, cible: s.article.id, relance: true };
       const propose = `Propose ${prixTxt(s.offre)} € au lieu de ${prixTxt(s.article.prixAffiche)} €`;
       if (!fav.connus || !vid) { t.push({ ...base, detail: propose, action: 'offre' }); continue; }
       const enAttente = (fav.offresEnAttente || {})[vid] || 0;
@@ -185,11 +188,11 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
       }
     }
     for (const s of de('baisser')) {
-      t.push({ id: `baisser-${s.article.id}`, groupe: 'jour', source: 'Dernier recours', titre: `📉 Baisser « ${s.article.titre} » de 10 %`, detail: 'Déjà republiée, toujours sans favori', echeance: null, action: 'baisser', cible: s.article.id });
+      t.push({ id: `baisser-${s.article.id}`, groupe: 'jour', source: 'Dernier recours', titre: `📉 Baisser « ${s.article.titre} » de 10 %`, detail: 'Déjà republiée, toujours sans favori', echeance: null, action: 'baisser', cible: s.article.id, relance: true });
     }
   } else {
-    for (const a of articles.filter((x) => aBaisser(x, ref)).slice(0, 5)) {
-      t.push({ id: `baisser-${a.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `📉 Baisser « ${a.titre} » de 10 %`, detail: `En ligne depuis ${joursEntre(a.dateMiseEnLigne || a.dateAchat, ref)} jours`, echeance: null, action: 'baisser', cible: a.id });
+    for (const a of articles.filter((x) => aBaisser(x, ref) && !sansRelance(x)).slice(0, 5)) {
+      t.push({ id: `baisser-${a.id}`, groupe: 'jour', source: 'Annonce qui dort', titre: `📉 Baisser « ${a.titre} » de 10 %`, detail: `En ligne depuis ${joursEntre(a.dateMiseEnLigne || a.dateAchat, ref)} jours`, echeance: null, action: 'baisser', cible: a.id, relance: true });
     }
   }
   // URSSAF : période à déclarer.
@@ -264,7 +267,7 @@ export const FENETRE_REPOST = 7;
  * pas encore notés « reposté », et sans annonce du même titre en ligne sur
  * Vinted. Un seul par titre (la vente la plus récente).
  */
-export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, titresEnLigne = true } = {}) {
+export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, titresEnLigne = true, memeNotes = false, fenetre = FENETRE_REPOST } = {}) {
   // Même titre déjà en ligne : reposté sans le dire (si le titre n'a pas changé).
   const enLigne = new Set();
   if (titresEnLigne) {
@@ -282,11 +285,11 @@ export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, tit
   for (const g of groupes.values()) {
     const derniere = g.reduce((x, y) => (y.dateVente > x.dateVente ? y : x));
     const j = joursEntre(derniere.dateVente, ref);
-    if (j < delai || j > FENETRE_REPOST) continue;
+    if (j < delai || j > fenetre) continue;
     // « Pas de repost » (achat unique) : jamais proposé, pour aucun article de ce titre.
     if (g.some((a) => a.sansRepost)) continue;
     // Déjà noté « reposté » depuis cette vente, sur cet article ou un autre du même titre.
-    if (g.some((a) => a.repostLe && a.repostLe >= derniere.dateVente)) continue;
+    if (!memeNotes && g.some((a) => a.repostLe && a.repostLe >= derniere.dateVente)) continue;
     res.push(derniere);
   }
   return res;
@@ -298,7 +301,11 @@ export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, tit
  * encore repostées, dès le jour de la vente, les plus proches en prix d'abord.
  */
 export function repostsEnAttente(articles, ref, prix = null) {
-  const liste = repostsAFaire(articles, null, ref, { delai: 0, titresEnLigne: false });
+  // Pour relier une annonce : on garde aussi les ventes déjà notées « repost fait »
+  // (c'est justement ce repost qu'on relie), sauf si une annonce y est déjà reliée.
+  const reliees = new Set((articles || []).filter((a) => a.repostDe).map((a) => a.repostDe));
+  const liste = repostsAFaire(articles, null, ref, { delai: 0, titresEnLigne: false, memeNotes: true, fenetre: FENETRE_REPOST * 2 })
+    .filter((a) => !reliees.has(a.id));
   const ecart = (a) => (Number.isFinite(prix) && Number.isFinite(a.prixVente) ? Math.abs(a.prixVente - prix) : 0);
   return liste.sort((a, b) => ecart(a) - ecart(b) || (b.dateVente || '').localeCompare(a.dateVente || ''));
 }

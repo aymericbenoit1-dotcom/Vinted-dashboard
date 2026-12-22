@@ -164,7 +164,7 @@ test('repost : compté dans les annonces du jour, relié même avec un autre tit
   assert.match(publier.detail, /\+ 1 repost à faire/);
   // Pour relier la nouvelle annonce : les ventes du jour comprises, la plus proche en prix d'abord.
   assert.deepEqual(T.repostsEnAttente(articles, ref, 18).map((a) => a.id), ['b', 'a']);
-  assert.deepEqual(T.repostsEnAttente([{ ...articles[0], repostLe: '2026-12-18' }], ref), []);
+  assert.deepEqual(T.repostsEnAttente([{ ...articles[0], repostLe: '2026-12-18' }], ref).map((a) => a.id), ['a']); // noté « fait » : c'est ce repost qu'on relie
 });
 
 test('repost : « pas de repost » pour un achat unique', () => {

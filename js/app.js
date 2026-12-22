@@ -397,8 +397,8 @@ function importerAnnonces() {
       continue;
     }
     // Le repost d'un article Shein déjà vendu : même origine, même coût prévu, rien à trier.
-    const tNouv = V.normaliserTitre(x.titre);
-    const modele = tNouv ? donnees.articles.filter((a) => a.statut === 'vendu' && a.origine === 'achat' && V.normaliserTitre(a.titre) === tNouv)
+    const tNouv = V.titreRacine(x.titre);
+    const modele = tNouv ? donnees.articles.filter((a) => a.statut === 'vendu' && a.origine === 'achat' && V.titreRacine(a.titre) === tNouv)
       .sort((a, b) => (b.dateVente || '').localeCompare(a.dateVente || ''))[0] : null;
     if (!modele) creees.push(x);
     journaliser(modele ? `Repost reconnu : « ${x.titre} » (${euros(x.prix)})` : `Annonce Vinted ajoutée : « ${x.titre} » (${euros(x.prix)})`);
@@ -409,6 +409,19 @@ function importerAnnonces() {
     };
     if (modele) relierRepost(nouvel, modele);
     donnees.articles.push(nouvel);
+  }
+  // Une annonce encore à trier dont le titre est celui d'une vente Shein (au pluriel près) : c'est son repost.
+  const dejaReliees = new Set(donnees.articles.filter((a) => a.repostDe).map((a) => a.repostDe));
+  for (const a of donnees.articles) {
+    if (a.statut !== 'en_vente' || !a.origineAConfirmer || a.repostDe) continue;
+    const t = V.titreRacine(a.titre);
+    const modele = t && donnees.articles.filter((m) => m.statut === 'vendu' && m.origine === 'achat' && !dejaReliees.has(m.id) && V.titreRacine(m.titre) === t)
+      .sort((x, y) => (y.dateVente || '').localeCompare(x.dateVente || ''))[0];
+    if (!modele) continue;
+    relierRepost(a, modele);
+    dejaReliees.add(modele.id);
+    journaliser(`Repost reconnu : « ${a.titre} »`);
+    datesMaj += 1;
   }
   if (liees.length || prix.length || nouvelles.length || photosMaj || datesMaj) sauver();
   if (creees.length) toast(creees.length > 1 ? `${creees.length} annonces Vinted ajoutées : dis d’où elles viennent` : `Nouvelle annonce : « ${creees[0].titre} »`);
@@ -1217,7 +1230,7 @@ function dessinerTaches() {
       <span class="tache-texte"><span class="tache-tete"><span class="tache-source">⚡ ${esc(x.source)}</span>${ech(x.echeance)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}
         ${x.jumeaux ? `<small class="tache-jumeaux">${x.jumeaux} ventes de cet article : la photo, le prix et la conversation font la différence</small>` : ''}
         ${x.action === 'delai' ? `<span class="tache-actions">${x.lien ? `<a class="bouton principal petit" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir la conversation</a>` : ''}<label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
-        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}${x.sansRepost ? `<button type="button" class="secondaire petit" data-sans-repost="${esc(x.cible)}">Pas de repost</button>` : ''}</span>` : ''}</span></div>`;
+        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}${x.sansRepost ? `<button type="button" class="secondaire petit" data-sans-repost="${esc(x.cible)}">Pas de repost</button>` : ''}${x.relance ? `<button type="button" class="secondaire petit" data-sans-relance="${esc(x.cible)}">Supprimer</button>` : ''}</span>` : ''}</span></div>`;
   const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>
@@ -1269,6 +1282,18 @@ function dessinerTaches() {
     faireTache(b.dataset.faire, b.dataset.cible);
   }));
   // Achat unique : ni repost proposé, ni compté dans les annonces du jour (tous les articles de ce titre).
+  corps.querySelectorAll('[data-sans-relance]').forEach((b) => b.addEventListener('click', () => sortirTache(b.closest('.tache'), () => {
+    const art = donnees.articles.find((a) => a.id === b.dataset.sansRelance);
+    if (!art) return;
+    art.sansRelance = ref();
+    // Supprimée, pas faite : elle ne s'inscrit pas dans « fait aujourd'hui ».
+    try {
+      const j = JSON.parse(lireLocal(CLE_TACHES_FAITES) || 'null');
+      if (j && j.vues) { for (const k of ['republier', 'offre', 'baisser']) delete j.vues[`${k}-${art.id}`]; ecrireLocal(CLE_TACHES_FAITES, JSON.stringify(j)); }
+    } catch { /* sans gravité */ }
+    sauver();
+    toast(`« ${art.titre} » : plus de relance tant qu’elle n’est pas remise en ligne`);
+  })));
   corps.querySelectorAll('[data-sans-repost]').forEach((b) => b.addEventListener('click', () => sortirTache(b.closest('.tache'), () => {
     const art = donnees.articles.find((a) => a.id === b.dataset.sansRepost);
     if (!art) return;
@@ -1386,6 +1411,9 @@ function ouvrirOrigine(art) {
   // Article Shein déjà vendu : on va droit à son coût.
   f.choix.value = art.coutAVenir && art.statut === 'vendu' ? 'achat' : '';
   $('#origine-titre').textContent = art.titre;
+  const ph = sourcePhoto(art);
+  $('#origine-photo').innerHTML = ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : '';
+  $('#origine-photo').hidden = !ph;
   $('#origine-sous').textContent = art.statut === 'vendu' ? `Vendu ${euros(art.prixVente)} le ${dateFr(art.dateVente)}` : `En vente à ${euros(art.prixAffiche)}`;
   f.date.value = ref();
   const prevu = art.coutPrevu || {};
