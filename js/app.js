@@ -253,9 +253,12 @@ function appliquerVentesVinted() {
   importerAnnonces();
   // Annonce supprimée sur Vinted (sans vente) : l'article passe en « Retiré », il ne compte plus en vente.
   // Attendu à deux synchros de suite, pour ne rien retirer sur une lecture incomplète.
-  const disparues = V.annoncesSupprimees(donnees.articles, direct.annonces, direct.ventes);
+  // Quand le PC signale une erreur, il redépose sa dernière lecture réussie, qui peut dater :
+  // on n'en tire alors ni retrait ni retour en vente (sinon une annonce supprimée revenait puis repartait).
+  const lectureFraiche = !['reconnecter', 'erreur'].includes(direct.etat);
+  const disparues = lectureFraiche ? V.annoncesSupprimees(donnees.articles, direct.annonces, direct.ventes) : [];
   const vuesAvant = new Set(lireListe('vinted-dashboard:disparues'));
-  ecrireLocal('vinted-dashboard:disparues', JSON.stringify(disparues.map((a) => a.id)));
+  if (lectureFraiche) ecrireLocal('vinted-dashboard:disparues', JSON.stringify(disparues.map((a) => a.id)));
   let retires = 0;
   for (const a of disparues) {
     if (!vuesAvant.has(a.id)) continue;
@@ -280,7 +283,7 @@ function appliquerVentesVinted() {
   // Annonce masquée puis réaffichée : l'article revient en vente.
   const actives = new Map(direct.annonces.filter(V.annonceActive).map((x) => [String(x.id), x]));
   for (const a of donnees.articles) {
-    if (a.statut !== 'retire' || !a.retireAuto || !a.annonceVinted || !actives.has(String(a.annonceVinted))) continue;
+    if (!lectureFraiche || a.statut !== 'retire' || !a.retireAuto || !a.annonceVinted || !actives.has(String(a.annonceVinted))) continue;
     a.statut = 'en_vente';
     delete a.retireAuto;
     journaliser(`Annonce de nouveau visible sur Vinted : « ${a.titre} » revient en vente`);

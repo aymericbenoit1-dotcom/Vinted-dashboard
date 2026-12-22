@@ -218,6 +218,7 @@ export function republicationsPossibles(art, articles, annonces, ref) {
   return (articles || []).filter((a) => {
     if (a.id === art.id || !a.annonceVinted || String(a.annonceVinted) === String(art.annonceVinted)) return false;
     if (!prixProche(a)) return false;
+    if (a.sansRelance && !(a.republieLe && a.republieLe > a.sansRelance)) return false; // « Supprimer » : pas de republication voulue
     // Doublons d'une même annonce, ou même titre au même prix : une seule ligne.
     const cle = `${normaliserTitre(a.titre)}|${a.prixAffiche}`;
     if (vues.has(String(a.annonceVinted)) || vues.has(cle)) return false;
