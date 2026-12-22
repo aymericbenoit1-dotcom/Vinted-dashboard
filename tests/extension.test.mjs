@@ -319,3 +319,10 @@ test('résumé du PC : redéposé seulement s’il a changé, sauf urgence', asy
   assert.equal(L.fautDeposer({ empreinte: e2, urgence: u, dernier }, t0 + 60000), true);
   assert.equal(L.fautDeposer({ empreinte: e, urgence: L.urgenceResume({ ...r, etat: 'reconnecter' }), dernier }, t0 + 60000), true);
 });
+
+test('résumé du PC : une nouvelle annonce part tout de suite', async () => {
+  const L = await import('../extension/logique.js');
+  const r = { etat: 'ok', ventes: [], annonces: [{ id: '1', favoris: 2 }] };
+  assert.notEqual(L.urgenceResume(r), L.urgenceResume({ ...r, annonces: [...r.annonces, { id: '2' }] }));
+  assert.equal(L.urgenceResume(r), L.urgenceResume({ ...r, annonces: [{ id: '1', favoris: 5 }] }));
+});

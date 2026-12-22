@@ -411,9 +411,9 @@ export function empreinteResume(r) {
   for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
   return `${t.length}:${h}`;
 }
-/** Ce qui ne doit pas attendre : ventes (nouvelle, annulée, envoyée) et état du PC. */
+/** Ce qui ne doit pas attendre : ventes (nouvelle, annulée, envoyée), annonce publiée ou retirée, état du PC. */
 export function urgenceResume(r) {
-  return JSON.stringify({ etat: (r && r.etat) || null, ventes: ((r && r.ventes) || []).map((v) => [v.id, v.statut || null, v.etape || null, v.annulee || null, v.envoi || null]) });
+  return JSON.stringify({ etat: (r && r.etat) || null, annonces: ((r && r.annonces) || []).map((x) => x.id).sort(), ventes: ((r && r.ventes) || []).map((v) => [v.id, v.statut || null, v.etape || null, v.annulee || null, v.envoi || null]) });
 }
 export function fautDeposer({ empreinte, urgence, dernier }, maintenant = Date.now()) {
   if (!dernier || !dernier.le) return true;

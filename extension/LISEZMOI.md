@@ -166,6 +166,9 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Annonces publiées sans attendre** (0.14.2) : une annonce publiée ou
+  retirée part tout de suite vers Resold, comme une vente, au lieu
+  d'attendre le dépôt des 10 minutes.
 - **Moins d'écritures sur GitHub** (0.14.1) : GitHub n'accepte que 100
   modifications de Gist par heure pour tout le compte. Le PC ne redépose son
   résumé que s'il a changé, au plus toutes les 10 minutes (une vente ou une
