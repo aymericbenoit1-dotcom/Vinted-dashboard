@@ -303,7 +303,9 @@ export function repostsAFaire(articles, direct, ref, { delai = DELAI_REPOST, tit
 export function repostsEnAttente(articles, ref, prix = null) {
   // Pour relier une annonce : on garde aussi les ventes déjà notées « repost fait »
   // (c'est justement ce repost qu'on relie), sauf si une annonce y est déjà reliée.
-  const reliees = new Set((articles || []).filter((a) => a.repostDe).map((a) => a.repostDe));
+  // Seul un repost encore en vente « occupe » sa vente : s'il s'est vendu puis a été annulé,
+  // ou s'il est retiré, la vente d'origine redevient proposable.
+  const reliees = new Set((articles || []).filter((a) => a.repostDe && a.statut === 'en_vente' && !a.annuleeLe).map((a) => a.repostDe));
   const liste = repostsAFaire(articles, null, ref, { delai: 0, titresEnLigne: false, memeNotes: true, fenetre: FENETRE_REPOST * 2 })
     .filter((a) => !reliees.has(a.id));
   const ecart = (a) => (Number.isFinite(prix) && Number.isFinite(a.prixVente) ? Math.abs(a.prixVente - prix) : 0);

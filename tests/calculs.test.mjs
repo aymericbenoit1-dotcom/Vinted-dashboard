@@ -343,3 +343,11 @@ test('« Supprimer » sur une relance : plus de republication proposée tant qu�
   assert.ok(avant.length > 0 && avant.every((x) => x.relance));
   assert.equal(apres.length, 0);
 });
+
+test('reposts à relier : une vente dont le repost a été vendu puis annulé redevient proposable', async () => {
+  const T = await import('../js/taches.js');
+  const v1 = { id: 'v1', titre: 'Robe longue marron bustier en satin', statut: 'vendu', origine: 'achat', dateVente: '2026-12-21', prixVente: 43 };
+  const annule = { id: 'r', titre: 'Robe longue bustier floral et satin marron', statut: 'en_vente', repostDe: 'v1', annuleeLe: '2026-12-22' };
+  assert.deepEqual(T.repostsEnAttente([v1, annule], '2026-12-22').map((a) => a.id), ['v1']);
+  assert.deepEqual(T.repostsEnAttente([v1, { ...annule, annuleeLe: undefined }], '2026-12-22').map((a) => a.id), []);
+});
