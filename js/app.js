@@ -125,13 +125,8 @@ function rendreThemes() {
   // Un thème retiré (le thème clair) laisse place au rose, aussi au prochain lancement.
   if (document.documentElement.dataset.theme !== actuel) { try { localStorage.setItem(CLE_THEME, actuel); } catch { /* sans gravité */ } }
   document.documentElement.dataset.theme = actuel;
-  zone.innerHTML = THEMES.map(([cle, nom, couleur]) => `<button type="button" class="pastille-theme" data-theme="${cle}" style="--p:${couleur}" title="${nom}" aria-label="Thème ${nom}" aria-pressed="${cle === actuel}"></button>`).join('')
-    + `<button type="button" class="de" id="theme-surprise" title="Thème au hasard" aria-label="Thème au hasard">${icone('de')}</button>`;
+  zone.innerHTML = THEMES.map(([cle, nom, couleur]) => `<button type="button" class="pastille-theme" data-theme="${cle}" style="--p:${couleur}" title="${nom}" aria-label="Thème ${nom}" aria-pressed="${cle === actuel}"></button>`).join('');
   zone.querySelectorAll('.pastille-theme').forEach((b) => b.addEventListener('click', () => appliquerTheme(b.dataset.theme)));
-  $('#theme-surprise').addEventListener('click', () => {
-    const autres = THEMES.map((t) => t[0]).filter((t) => t !== themeActuel());
-    appliquerTheme(autres[Math.floor(Math.random() * autres.length)]);
-  });
 }
 
 // ---------- Pas de zoom : l'application ne se pince pas comme un site ----------
