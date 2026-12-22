@@ -131,9 +131,34 @@ async function api(jeton, chemin, options = {}) {
     throw new ErreurSync('Pas de connexion.', 'reseau');
   }
   if (rep.status === 401) throw new ErreurSync('Jeton GitHub refusé ou expiré.', 'jeton');
-  if (rep.status === 403 || rep.status === 404) throw new ErreurSync('Le jeton n’a pas le droit « gist ».', 'droits');
-  if (!rep.ok) throw new ErreurSync(`GitHub a répondu ${rep.status}.`, 'serveur');
+  if (!rep.ok) {
+    let msg = '';
+    try { msg = String((await rep.json()).message || ''); } catch { /* corps vide */ }
+    throw erreurGitHub(rep.status, msg, (n) => rep.headers.get(n));
+  }
   return rep.json();
+}
+
+/**
+ * Traduit un refus de GitHub. Un 403 n'est pas forcément un problème de droits :
+ * GitHub limite aussi le nombre d'écritures par heure (le téléphone et le PC
+ * partagent le même jeton). Dans ce cas la synchro reprend seule plus tard.
+ */
+export function erreurGitHub(statut, message = '', entete = () => null) {
+  const restant = entete('x-ratelimit-remaining');
+  const limite = statut === 429 || (statut === 403 && (restant === '0' || /rate limit|abuse|secondary/i.test(message) || entete('retry-after')));
+  if (limite) {
+    const apres = Number(entete('retry-after'));
+    const reset = Number(entete('x-ratelimit-reset'));
+    const quand = apres > 0 ? new Date(Date.now() + apres * 1000) : reset > 0 ? new Date(reset * 1000) : new Date(Date.now() + 60_000);
+    const e = new ErreurSync(`GitHub freine les synchros pour un moment (trop d’envois en peu de temps). Reprise toute seule vers ${quand.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}, rien n’est perdu.`, 'limite');
+    e.reprise = quand.getTime();
+    return e;
+  }
+  if (statut === 404) return new ErreurSync('GitHub ne trouve plus le fichier de synchro (404). Si ça dure, vérifie que le Gist « Resold » existe toujours sur ton compte.', 'introuvable');
+  if (statut === 403) return new ErreurSync(`GitHub refuse l’accès (403)${message ? ` : « ${message.slice(0, 120)} »` : ''}. Si ça dure, vérifie que le jeton a bien la case « gist ».`, 'droits');
+  if (statut >= 500) return new ErreurSync(`GitHub est en panne passagère (${statut}). Nouvel essai tout seul.`, 'serveur');
+  return new ErreurSync(`GitHub a répondu ${statut}${message ? ` : « ${message.slice(0, 120)} »` : ''}.`, 'serveur');
 }
 
 /** Retrouve le Gist de l'application sur le compte, ou le crée. */

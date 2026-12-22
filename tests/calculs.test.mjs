@@ -306,3 +306,14 @@ test('vente annulée : reconnue aussi par sa date d’annulation', async () => {
   assert.equal(V.venteAnnulee({ statut: 'Transaction annulée' }), true);
   assert.equal(V.venteAnnulee({ statut: 'Envoyé' }), false);
 });
+
+test('refus GitHub : limite d’envois reconnue, pas confondue avec un problème de droits', async () => {
+  const { erreurGitHub } = await import('../js/sync.js');
+  const h = (o) => (n) => o[n] ?? null;
+  assert.equal(erreurGitHub(403, 'You have exceeded a secondary rate limit', h({})).code, 'limite');
+  assert.equal(erreurGitHub(403, '', h({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '2000000000' })).code, 'limite');
+  assert.equal(erreurGitHub(429, '', h({ 'retry-after': '60' })).code, 'limite');
+  assert.equal(erreurGitHub(403, 'Resource not accessible by personal access token', h({ 'x-ratelimit-remaining': '4000' })).code, 'droits');
+  assert.equal(erreurGitHub(404, 'Not Found', h({})).code, 'introuvable');
+  assert.equal(erreurGitHub(502, '', h({})).code, 'serveur');
+});

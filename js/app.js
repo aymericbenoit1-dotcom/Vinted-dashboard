@@ -3535,8 +3535,14 @@ async function synchroniser({ manuel = false } = {}) {
     rendreBandeau();
     if (manuel) toast('Synchronisé');
   } catch (e) {
-    etatSync.statut = e.code === 'reseau' ? 'horsligne' : 'erreur';
+    etatSync.statut = e.code === 'reseau' ? 'horsligne' : e.code === 'limite' ? 'pause' : 'erreur';
     etatSync.message = e.message || 'Erreur de synchronisation';
+    // Refus passager (limite d'envois, panne de GitHub) : nouvel essai tout seul.
+    if (e.code === 'limite' || e.code === 'serveur') {
+      clearTimeout(synchroniser.reprise);
+      const dans = e.code === 'limite' ? Math.max(30_000, (e.reprise || 0) - Date.now() + 5000) : 2 * 60_000;
+      synchroniser.reprise = setTimeout(() => synchroniser(), Math.min(dans, 60 * 60_000));
+    }
     if (manuel) toast(etatSync.message);
   } finally {
     etatSync.enCours = false;
