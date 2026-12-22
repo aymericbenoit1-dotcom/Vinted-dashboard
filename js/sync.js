@@ -151,7 +151,9 @@ export function erreurGitHub(statut, message = '', entete = () => null) {
     const apres = Number(entete('retry-after'));
     const reset = Number(entete('x-ratelimit-reset'));
     const quand = apres > 0 ? new Date(Date.now() + apres * 1000) : reset > 0 ? new Date(reset * 1000) : new Date(Date.now() + 60_000);
-    const e = new ErreurSync(`GitHub freine les synchros pour un moment (trop d’envois en peu de temps). Reprise toute seule vers ${quand.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}, rien n’est perdu.`, 'limite');
+    // Le détail dit laquelle : le quota horaire (appels comptés) ou le frein aux écritures rapprochées.
+    const quota = restant === '0' ? `quota horaire de ${entete('x-ratelimit-limit') || '?'} appels atteint${entete('x-ratelimit-resource') ? `, ${entete('x-ratelimit-resource')}` : ''}` : `frein aux envois rapprochés${message ? ` : « ${message.slice(0, 80)} »` : ''}`;
+    const e = new ErreurSync(`GitHub freine les synchros pour un moment (${quota}). Reprise toute seule vers ${quand.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}, rien n’est perdu.`, 'limite');
     e.reprise = quand.getTime();
     return e;
   }
