@@ -317,3 +317,10 @@ test('refus GitHub : limite d’envois reconnue, pas confondue avec un problème
   assert.equal(erreurGitHub(404, 'Not Found', h({})).code, 'introuvable');
   assert.equal(erreurGitHub(502, '', h({})).code, 'serveur');
 });
+
+test('vente remboursée après envoi : la tâche demande revendre ou renvoyer, sans repost', async () => {
+  const T = await import('../js/taches.js');
+  const t = T.tachesAuto({ articles: [{ id: 'p', titre: 'Pull', statut: 'en_vente', annuleeLe: '2026-12-22', retourPossible: true }], ref: '2026-12-22' });
+  assert.ok(t.some((x) => x.id === 'retour-p' && x.action === 'retour'));
+  assert.ok(!t.some((x) => x.id === 'republier-annulee-p'));
+});

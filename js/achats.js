@@ -40,6 +40,7 @@ export function assurerAchats(donnees, creerId) {
       if (!lie || (!n(lie.montantArticles) && !n(lie.fraisPort) && !n(lie.fraisProtection))) delete art.achatId;
       continue;
     }
+    if (art.retour && !art.achatId) continue; // renvoyé à Shein et remboursé : plus d'achat à compter
     if (art.achatId && ids.has(art.achatId)) continue;
     const achat = {
       id: creerId(),

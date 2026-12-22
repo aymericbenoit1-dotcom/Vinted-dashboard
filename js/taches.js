@@ -73,6 +73,10 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   for (const a of articles) {
     if (a.statut !== 'en_vente' || !a.annuleeLe) continue;
     if (a.coutAnnule) t.push({ id: `deja-commandee-${a.id}`, groupe: 'urgent', source: 'Vente annulée', titre: `🛒 « ${a.titre} » : déjà commandée sur Shein ?`, detail: `Si oui, son coût (${a.coutAnnule.total.toFixed(2).replace('.', ',')} €) reste compté une fois, et elle ne sera plus à commander quand elle se revendra. Sinon, coche simplement.`, echeance: a.annuleeLe, action: 'deja-commandee', cible: a.id });
+    if (a.retourPossible) {
+      t.push({ id: `retour-${a.id}`, groupe: 'urgent', source: 'Vente remboursée', titre: `↩️ « ${a.titre} » remboursée : tu la revends ou tu la renvoies à Shein ?`, detail: 'Vinted a remboursé l’acheteur (litige ou retour). Si tu la renvoies à Shein, ouvre la fiche et touche « Retour client, renvoyé à Shein ». Si tu la revends, coche.', echeance: a.annuleeLe, action: 'retour', cible: a.id });
+      continue;
+    }
     if (!(a.republieLe && a.republieLe >= a.annuleeLe)) {
       const le = a.repostApresAnnulation || ajouterJoursIso(a.annuleeLe, 1);
       t.push({ id: `republier-annulee-${a.id}`, groupe: le > ref ? 'bientot' : 'jour', source: 'Vente annulée', titre: `🔁 Republier « ${a.titre} »`, detail: le > ref ? 'Vente annulée : à republier demain' : 'Vente annulée : republie-la aujourd’hui', echeance: le, action: 'republier', cible: a.id });

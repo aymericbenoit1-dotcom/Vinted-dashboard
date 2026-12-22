@@ -242,7 +242,12 @@ function appliquerVentesVinted() {
     defaites += 1;
     journaliser(`Vente annulée sur Vinted : « ${a.titre} »${a.venteAuto ? ' (retirée)' : ' (remise en vente)'}`);
     if (a.venteAuto) donnees.articles = donnees.articles.filter((x) => x !== a);
-    else { a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; a.annuleeLe = ref(); defaireCoutShein(a); }
+    else {
+      const v = direct.ventes.find((x) => x.id === a.venteVinted) || {};
+      // Remboursée après envoi (litige, retour) : l'article revient peut-être chez toi, ou part chez Shein.
+      if (v.envoi || /rembours|refund|return|retour|litige|disput/i.test(`${v.statut || ''} ${v.etape || ''} ${v.etatTransaction || ''}`)) a.retourPossible = true;
+      a.statut = 'en_vente'; a.prixVente = null; a.dateVente = null; delete a.venteVinted; delete a.venduA; a.annuleeLe = ref(); defaireCoutShein(a);
+    }
   }
   if (defaites) { sauver(); toast(defaites > 1 ? `${defaites} ventes annulées sur Vinted` : 'Une vente a été annulée sur Vinted'); }
   importerAnnonces();
@@ -1205,7 +1210,7 @@ function dessinerTaches() {
     const anime = animTaches.ouverture || (id && id === animTaches.nouvelle);
     return anime ? ` entre" style="--i:${Math.min(rang++, 12)}` : '';
   };
-  const boutons = { 'deja-commandee': 'Oui, commandée', commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait', 'offre-auto': 'Envoyer l’offre', repost: 'Fait' };
+  const boutons = { retour: 'Je la revends', 'deja-commandee': 'Oui, commandée', commande: 'Commandé', origine: 'Indiquer', trier: 'Trier', baisser: '−10 %', urssaf: 'Ouvrir', republier: 'Fait', offre: 'Fait', 'offre-auto': 'Envoyer l’offre', repost: 'Fait' };
   const ligneAuto = (x) => `<div class="tache ${x.groupe === 'urgent' ? 'rouge' : ''}${entree(x.id)}" data-auto="${esc(x.id)}">
       <button type="button" class="coche-tache" data-masquer="${esc(x.id)}" aria-label="Marquer fait"></button>
       ${x.photo ? `<img class="tache-photo" src="${esc(x.photo)}" alt="" loading="lazy">` : ''}
@@ -1260,7 +1265,7 @@ function dessinerTaches() {
       });
       return;
     }
-    if (['commande', 'republier', 'offre', 'repost', 'deja-commandee'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
+    if (['commande', 'republier', 'offre', 'repost', 'deja-commandee', 'retour'].includes(b.dataset.faire)) return sortirTache(b.closest('.tache'), () => faireTache(b.dataset.faire, b.dataset.cible));
     faireTache(b.dataset.faire, b.dataset.cible);
   }));
   // Achat unique : ni repost proposé, ni compté dans les annonces du jour (tous les articles de ce titre).
@@ -1329,7 +1334,8 @@ function faireTache(action, cible) {
     sauver();
     toast('Commande Shein notée');
     if (art.coutAVenir || !(art.prixAchat > 0)) { fermerDialogue($('#dialogue-taches')); ouvrirOrigine(art); }
-  } else if (action === 'origine' && art) { fermerDialogue($('#dialogue-taches')); ouvrirOrigine(art); }
+  } else if (action === 'retour' && art) { delete art.retourPossible; sauver(); toast('Noté : tu la revends'); }
+  else if (action === 'origine' && art) { fermerDialogue($('#dialogue-taches')); ouvrirOrigine(art); }
   else if (action === 'trier') {
     const a = donnees.articles.find((x) => x.statut === 'en_vente' && x.origineAConfirmer);
     fermerDialogue($('#dialogue-taches'));
@@ -2703,6 +2709,42 @@ $('#annuler-vente').addEventListener('click', () => {
   sauver();
   fermerDialogue($('#dialogue-article'));
   toast('Remis en vente');
+});
+
+// Retour client renvoyé à Shein : la vente sort des chiffres, l'achat est remboursé,
+// l'article sort du stock. Les frais de retour éventuels deviennent une dépense.
+function retourShein(art, frais) {
+  const venteDu = art.dateVente || null;
+  const prix = art.prixVente ?? null;
+  if (art.venteVinted) ecrireLocal(CLE_IGNOREES, JSON.stringify([...lireListe(CLE_IGNOREES), art.venteVinted].slice(-500)));
+  art.retour = { le: ref(), vers: 'Shein', venteDu, prix };
+  art.statut = 'retire';
+  art.prixVente = null;
+  art.dateVente = null;
+  for (const k of ['venteVinted', 'venduA', 'aCommander', 'retourPossible', 'annuleeLe', 'coutAnnule', 'coutAVenir']) delete art[k];
+  // L'achat Shein de ce seul article est remboursé : il ne compte plus. Partagé avec d'autres : on le signale.
+  const achat = donnees.achats.find((x) => x.id === art.achatId);
+  let note = '';
+  if (achat && !donnees.articles.some((x) => x !== art && x.achatId === achat.id)) {
+    art.retour.achat = achat;
+    donnees.achats = donnees.achats.filter((x) => x !== achat);
+    delete art.achatId;
+    note = ', achat Shein remboursé';
+  } else if (achat) note = ' (commande Shein partagée avec d’autres articles : corrige son montant dans Achats une fois remboursé)';
+  if (frais > 0) donnees.depenses.push({ id: nouvelId(), date: ref(), libelle: `Retour « ${art.titre} »`, categorie: 'Retours', montant: frais });
+  journaliser(`↩️ Retour client renvoyé à Shein : « ${art.titre} » sort de la vente du ${venteDu ? dateFr(venteDu) : '—'}${note}${frais > 0 ? `, ${frais.toFixed(2).replace(".", ",")} € de frais de retour` : ''}`);
+  sauver();
+}
+$('#retour-shein').addEventListener('click', () => {
+  const art = donnees.articles.find((a) => a.id === $('#form-article').id.value);
+  if (!art) return;
+  if (!confirm(`Retour client de « ${art.titre} », renvoyé à Shein pour remboursement ?\n\nLa vente sort de tes chiffres, l’achat Shein ne compte plus, et l’article sort du stock (pas de repost).`)) return;
+  const saisie = prompt('Frais de retour payés de ta poche (étiquette, envoi à Shein) ? Laisse vide si aucun.', '');
+  if (saisie === null) return;
+  const frais = Number(String(saisie).replace(',', '.').replace(/[^\d.]/g, '')) || 0;
+  retourShein(art, frais);
+  fermerDialogue($('#dialogue-article'));
+  toast('Retour noté : vente et achat retirés des chiffres');
 });
 
 $('#supprimer-article').addEventListener('click', () => {
