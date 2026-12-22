@@ -166,6 +166,10 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Radar relancé après une mise à jour** (0.14.3) : Chrome efface les alarmes
+  quand l'extension est mise à jour ; le radar ne repartait qu'au prochain
+  changement de réglage. Il est reprogrammé quelques minutes après. Un radar
+  lu pendant une pause de GitHub est redéposé à la reprise.
 - **Annonces publiées sans attendre** (0.14.2) : une annonce publiée ou
   retirée part tout de suite vers Resold, comme une vente, au lieu
   d'attendre le dépôt des 10 minutes.

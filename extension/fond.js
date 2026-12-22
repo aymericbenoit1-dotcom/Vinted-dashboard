@@ -42,10 +42,17 @@ function programmer() {
 }
 // Le service worker peut être relancé par Chrome à tout moment : on s'assure que l'alarme existe.
 chrome.alarms.get('synchro').then((a) => { if (!a) programmer(); });
+// Une mise à jour ou un rechargement de l'extension efface les alarmes : le radar
+// ne repartait qu'au prochain changement de réglage. On le reprogramme s'il est activé.
+chrome.alarms.get('radar').then(async (a) => {
+  if (a) return;
+  const { radarReglage } = await lire('radarReglage');
+  if (radarReglage && radarReglage.actif) planifierRadar(3 + Math.random() * 7);
+});
 chrome.runtime.onInstalled.addListener(programmer);
 chrome.runtime.onStartup.addListener(programmer);
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === 'synchro' || a.name === 'reprise') enSerie(synchroniser).catch(() => {});
+  if (a.name === 'synchro' || a.name === 'reprise') enSerie(synchroniser).then(redeposerRadar).catch(() => {});
   if (a.name === 'favoris') enSerie(envoyerUnFavori);
   if (a.name === 'radar') enSerie(passageRadar).catch(() => {});
 });
@@ -622,6 +629,11 @@ const RADAR_INTERVALLE_MIN = 240;
 const RADAR_REVUES = 5; // fiches relues par passage (le gros du radar est maintenant sur Shein)
 const FICHES = [(id) => `https://www.vinted.fr/api/v2/items/${id}/details`, (id) => `https://www.vinted.fr/api/v2/items/${id}`];
 
+async function redeposerRadar() {
+  const { radarADeposer, radar, radarReglage } = await lire(['radarADeposer', 'radar', 'radarReglage']);
+  if (radarADeposer && radar && radarReglage) await deposerRadar(radar, radarReglage);
+}
+
 async function planifierRadar(dansMinutes) {
   chrome.alarms.create('radar', { delayInMinutes: dansMinutes });
 }
@@ -790,7 +802,8 @@ async function deposerRadar(radar, reglage) {
   const { radarFiche } = await lire('radarFiche');
   const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, etalons: (radar.etalons || []).length, datation: L.dateParNumero('1', radar.etalons) !== null ? 'ok' : 'en cours', pause: radar.pause || null, erreur: radar.erreur || null, adresse: radar.adresse || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: [...(reglage.recherches || []), ...(reglage.reservoir || [])], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}),
     shein: radar.shein ? { le: radar.shein.le || null, pause: radar.shein.pause || null, erreur: radar.shein.erreur || null, pages: radar.shein.pages || {}, produits: Object.values(radar.shein.produits || {}) } : null };
-  await deposer(FICHIER_RADAR, contenu);
+  // GitHub en pause : on le redépose à la première synchro après la reprise.
+  await ecrire({ radarADeposer: !(await deposer(FICHIER_RADAR, contenu)) });
 }
 
 // Au démarrage : si le radar est actif mais sans alarme (Chrome relancé), on la remet.
