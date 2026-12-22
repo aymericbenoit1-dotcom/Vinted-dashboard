@@ -483,7 +483,7 @@ function carteVinted(r) {
   const nbVendusACompleter = aCompleter.filter((a) => a.statut === 'vendu').length;
   const alerte = direct.etat === 'reconnecter' ? 'Reconnecte-toi à Vinted dans Chrome, sur ton PC.'
     : direct.etat === 'erreur' ? `Le PC n’arrive plus à synchroniser${direct.erreurLe ? ` (depuis ${new Date(direct.erreurLe).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : ''} : ${direct.erreur || 'erreur inconnue'} Il réessaie tout seul.`
-    : ageMin !== null && ageMin > 30 ? `Pas de nouvelles du PC depuis ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`} (éteint, en veille ou Chrome fermé).` : '';
+    : ageMin !== null && ageMin > 45 ? `Pas de nouvelles du PC depuis ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`} (éteint, en veille ou Chrome fermé).` : '';
   return `<div class="carte carte-vinted">
     <div class="carte-tete"><h2>Vinted en direct</h2><span class="note">${ageMin === null ? '' : ageMin < 1 ? 'à l’instant' : `il y a ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}`}</span></div>
     ${alerte ? `<p class="alerte-vinted">${alerte}</p>` : ''}
@@ -3520,7 +3520,19 @@ async function synchroniser({ manuel = false } = {}) {
       rendre();
       if (!manuel) toast('Données mises à jour depuis ton autre appareil');
     }
-    if (changeDistant) await ecrireGist(config.jeton, config.gistId, versGist(fusion));
+    // GitHub n'accepte que 100 modifications de Gist par heure pour tout le compte
+    // (téléphone, PC, widgets) : au plus une écriture toutes les 2 minutes d'ici,
+    // les modifications faites entre-temps partent ensemble. Le bouton force l'envoi.
+    if (changeDistant) {
+      const attente = 120_000 - (Date.now() - (synchroniser.derniereEcriture || 0));
+      if (attente > 0 && !manuel) {
+        clearTimeout(synchroniser.differe);
+        synchroniser.differe = setTimeout(() => synchroniser(), attente + 500);
+      } else {
+        await ecrireGist(config.jeton, config.gistId, versGist(fusion));
+        synchroniser.derniereEcriture = Date.now();
+      }
+    }
     const doublons = retirerDoublons();
     if (nouveauDirect) {
       direct = SYNC.derniereLectureDirect;

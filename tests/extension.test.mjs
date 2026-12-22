@@ -302,3 +302,20 @@ test('radar Shein : pages en rotation, suivi, robes à vérifier sur Vinted', ()
   assert.deepEqual([b.n, b.mediane, b.favTop], [3, 35, 8.7]);
   assert.equal(b.exemples[0].prix, 40);
 });
+
+test('résumé du PC : redéposé seulement s’il a changé, sauf urgence', async () => {
+  const L = await import('../extension/logique.js');
+  const r = { maj: 'a', etat: 'ok', ventes: [{ id: 'v1', statut: 'Payé' }], favoris: { envoyes: 3, ajoutesCetteSynchro: 1 } };
+  const e = L.empreinteResume(r);
+  assert.equal(L.empreinteResume({ ...r, maj: 'b', favoris: { envoyes: 3, ajoutesCetteSynchro: 0 } }), e);
+  const t0 = Date.parse('2026-12-22T12:00:00Z');
+  const dernier = { le: '2026-12-22T12:00:00Z', empreinte: e, urgence: L.urgenceResume(r) };
+  assert.equal(L.fautDeposer({ empreinte: e, urgence: dernier.urgence, dernier }, t0 + 5 * 60000), false);
+  const e2 = L.empreinteResume({ ...r, favoris: { envoyes: 4 } });
+  assert.equal(L.fautDeposer({ empreinte: e2, urgence: dernier.urgence, dernier }, t0 + 5 * 60000), false);
+  assert.equal(L.fautDeposer({ empreinte: e2, urgence: dernier.urgence, dernier }, t0 + 10 * 60000), true);
+  assert.equal(L.fautDeposer({ empreinte: e, urgence: dernier.urgence, dernier }, t0 + 30 * 60000), true);
+  const u = L.urgenceResume({ ...r, ventes: [...r.ventes, { id: 'v2' }] });
+  assert.equal(L.fautDeposer({ empreinte: e2, urgence: u, dernier }, t0 + 60000), true);
+  assert.equal(L.fautDeposer({ empreinte: e, urgence: L.urgenceResume({ ...r, etat: 'reconnecter' }), dernier }, t0 + 60000), true);
+});

@@ -397,6 +397,32 @@ export function resume({ ventes, annonces, portefeuille, favoris, etat, version,
   };
 }
 
+// ---------- Économie d'écritures GitHub ----------
+// GitHub n'accepte que 100 modifications de Gist par heure, pour tout le compte
+// (téléphone, PC et widgets ensemble). Le PC ne redépose son résumé que s'il a
+// changé, au plus toutes les 10 minutes, sauf ce qui presse (vente, alerte) ;
+// et au moins toutes les 30 minutes, pour dire qu'il est en vie.
+export const DEPOT_MIN_MIN = 10;
+export const DEPOT_VIE_MIN = 30;
+const sansHeure = (r) => JSON.stringify({ ...r, maj: null, favoris: r && r.favoris ? { ...r.favoris, ajoutesCetteSynchro: null } : null });
+export function empreinteResume(r) {
+  const t = sansHeure(r || {});
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return `${t.length}:${h}`;
+}
+/** Ce qui ne doit pas attendre : ventes (nouvelle, annulée, envoyée) et état du PC. */
+export function urgenceResume(r) {
+  return JSON.stringify({ etat: (r && r.etat) || null, ventes: ((r && r.ventes) || []).map((v) => [v.id, v.statut || null, v.etape || null, v.annulee || null, v.envoi || null]) });
+}
+export function fautDeposer({ empreinte, urgence, dernier }, maintenant = Date.now()) {
+  if (!dernier || !dernier.le) return true;
+  const ecoule = (maintenant - Date.parse(dernier.le)) / 60000;
+  if (urgence !== dernier.urgence) return true;
+  if (ecoule >= DEPOT_VIE_MIN) return true;
+  return empreinte !== dernier.empreinte && ecoule >= DEPOT_MIN_MIN;
+}
+
 // ---------- Radar : ce qui part vite sur Vinted, pour tes recherches ----------
 // Pages de recherche lues avec ta session, à petite dose (voir fond.js) ;
 // ici seulement la logique pure : lire une annonce, tenir le suivi.

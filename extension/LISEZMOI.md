@@ -166,6 +166,11 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Moins d'écritures sur GitHub** (0.14.1) : GitHub n'accepte que 100
+  modifications de Gist par heure pour tout le compte. Le PC ne redépose son
+  résumé que s'il a changé, au plus toutes les 10 minutes (une vente ou une
+  alerte part tout de suite), et au moins toutes les 30 minutes. Si GitHub
+  freine quand même, le PC se tait jusqu'à la reprise au lieu d'insister.
 - **Radar Shein** (0.14.0) : le gros du radar regarde maintenant Shein. À
   chaque passage, le PC ouvre un onglet Shein en arrière-plan, lit 3 de tes
   recherches (des mots, ou une adresse copiée avec tes filtres, par exemple

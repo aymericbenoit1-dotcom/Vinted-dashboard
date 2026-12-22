@@ -167,8 +167,38 @@ async function github(chemin, options = {}) {
     headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${jeton}`, 'X-GitHub-Api-Version': '2022-11-28', ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
   });
   if (rep.status === 401) throw new Error('Code GitHub refusé ou expiré.');
+  if ((rep.status === 403 || rep.status === 429) && (rep.headers.get('x-ratelimit-remaining') === '0' || rep.headers.get('retry-after'))) {
+    // Limite de GitHub (100 modifications de Gist par heure pour le compte) : on se tait jusqu'à la reprise.
+    const apres = Number(rep.headers.get('retry-after'));
+    const reset = Number(rep.headers.get('x-ratelimit-reset'));
+    const jusqua = apres > 0 ? Date.now() + apres * 1000 : reset > 0 ? reset * 1000 : Date.now() + 15 * 60000;
+    await ecrire({ githubPause: new Date(jusqua + 30000).toISOString() });
+    const e = new Error('GitHub limite les envois pour le moment : le PC attend la reprise.');
+    e.code = 'github-limite';
+    throw e;
+  }
   if (!rep.ok) throw new Error(`GitHub a répondu ${rep.status}.`);
   return rep.json();
+}
+
+/** Écrit un fichier du Gist, sauf pendant une pause imposée par GitHub. */
+async function deposer(fichier, contenu) {
+  const { githubPause } = await lire('githubPause');
+  if (githubPause && Date.parse(githubPause) > Date.now()) return false;
+  const gist = (await lire('gistId')).gistId || await gistResold();
+  await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [fichier]: { content: JSON.stringify(contenu) } } }) });
+  return true;
+}
+
+/** Le résumé pour Resold : seulement s'il a changé (voir fautDeposer). */
+async function deposerResume(resume) {
+  const { dernierDepot } = await lire('dernierDepot');
+  const empreinte = L.empreinteResume(resume);
+  const urgence = L.urgenceResume(resume);
+  if (!L.fautDeposer({ empreinte, urgence, dernier: dernierDepot })) return false;
+  if (!(await deposer(FICHIER_DIRECT, resume))) return false;
+  await ecrire({ dernierDepot: { le: new Date().toISOString(), empreinte, urgence } });
+  return true;
 }
 
 async function gistResold() {
@@ -316,8 +346,7 @@ async function synchroniser() {
       },
     });
     await ecrire({ annonces: annonces.map((a) => ({ id: a.id, titre: a.titre, fermee: a.fermee })), derniereSynchro: etat.le, etat: { ...etat, ok: true, ventes: ventes.length, annonces: annonces.length } });
-    const gist = (await lire('gistId')).gistId || await gistResold();
-    await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_DIRECT]: { content: JSON.stringify(resumeDepose) } } }) });
+    await deposerResume(resumeDepose);
     await ecrire({ dernierResume: resumeDepose });
     await signeDeVie('ok');
     chrome.notifications.clear('resold-alerte', () => {});
@@ -325,6 +354,7 @@ async function synchroniser() {
     await ecrire({ echecsSuite: 0 });
   } catch (e) {
     const { echecsSuite = 0, dernierResume } = await lire(['echecsSuite', 'dernierResume']);
+    if (e.code === 'github-limite') { await ecrire({ etat: { ...etat, ok: false, erreur: e.message, code: e.code } }); throw e; } // la synchro des 5 min reprendra après la pause
     const n = echecsSuite + 1;
     await ecrire({ etat: { ...etat, ok: false, erreur: e.message, code: e.code || null }, echecsSuite: n });
     // Reprise rapide : on réessaie dans 1 minute (puis 2, puis 5), sans attendre la synchro suivante.
@@ -340,8 +370,8 @@ async function synchroniser() {
       try {
         // Les dernières données restent affichées ; Resold voit l'alerte et sa cause.
         const base = dernierResume || L.resume({ version: VERSION });
-        const gist = (await lire('gistId')).gistId || await gistResold();
-        await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_DIRECT]: { content: JSON.stringify({ ...base, etat: e.code === 'session' ? 'reconnecter' : 'erreur', erreur: e.message, erreurLe: etat.le }) } } }) });
+        // Déposé quand l'état change, puis au plus toutes les 30 min : pas à chaque nouvel essai.
+        if (e.code !== 'github-limite') await deposerResume({ ...base, etat: e.code === 'session' ? 'reconnecter' : 'erreur', erreur: e.message, erreurLe: etat.le });
       } catch { /* GitHub injoignable : Resold verra l'absence de nouvelles */ }
     }
     throw e;
@@ -760,8 +790,7 @@ async function deposerRadar(radar, reglage) {
   const { radarFiche } = await lire('radarFiche');
   const contenu = { format: 'resold-radar', version: 1, extension: VERSION, le: radar.le || null, etalons: (radar.etalons || []).length, datation: L.dateParNumero('1', radar.etalons) !== null ? 'ok' : 'en cours', pause: radar.pause || null, erreur: radar.erreur || null, adresse: radar.adresse || null, fiches: radarFiche === 'aucune' ? 'indisponibles' : radarFiche === null || radarFiche === undefined ? 'à vérifier' : 'ok', recherches: [...(reglage.recherches || []), ...(reglage.reservoir || [])], passes: radar.passes || {}, suivis: Object.values(radar.suivis || {}),
     shein: radar.shein ? { le: radar.shein.le || null, pause: radar.shein.pause || null, erreur: radar.shein.erreur || null, pages: radar.shein.pages || {}, produits: Object.values(radar.shein.produits || {}) } : null };
-  const gist = (await lire('gistId')).gistId || await gistResold();
-  await github(`/gists/${gist}`, { method: 'PATCH', body: JSON.stringify({ files: { [FICHIER_RADAR]: { content: JSON.stringify(contenu) } } }) });
+  await deposer(FICHIER_RADAR, contenu);
 }
 
 // Au démarrage : si le radar est actif mais sans alarme (Chrome relancé), on la remet.
