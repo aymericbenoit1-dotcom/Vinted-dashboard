@@ -52,7 +52,7 @@ chrome.alarms.get('radar').then(async (a) => {
 chrome.runtime.onInstalled.addListener(programmer);
 chrome.runtime.onStartup.addListener(programmer);
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === 'synchro' || a.name === 'reprise') enSerie(synchroniser).then(redeposerRadar).catch(() => {});
+  if (a.name === 'synchro' || a.name === 'reprise') enSerie(synchroniser).then(redeposerRadar).catch(() => {}).then(() => enSerie(rechargerSiNouvelleVersion));
   if (a.name === 'favoris') enSerie(envoyerUnFavori);
   if (a.name === 'radar') enSerie(passageRadar).catch(() => {});
 });
@@ -628,6 +628,21 @@ async function lirePagesShein(sh, reglage, tour) {
 const RADAR_INTERVALLE_MIN = 240;
 const RADAR_REVUES = 5; // fiches relues par passage (le gros du radar est maintenant sur Shein)
 const FICHES = [(id) => `https://www.vinted.fr/api/v2/items/${id}/details`, (id) => `https://www.vinted.fr/api/v2/items/${id}`];
+
+/**
+ * Mise à jour automatique : le script du PC (mise-a-jour.ps1) remplace les
+ * fichiers du dossier ; l'extension voit sur le disque un manifest d'une autre
+ * version et se recharge elle-même, entre deux travaux (jamais au milieu d'un envoi).
+ */
+async function rechargerSiNouvelleVersion() {
+  try {
+    const m = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
+    if (m && m.version && m.version !== VERSION) {
+      await ecrire({ majAuto: { de: VERSION, vers: m.version, le: new Date().toISOString() } });
+      chrome.runtime.reload();
+    }
+  } catch { /* fichier en cours de copie : au prochain tour */ }
+}
 
 async function redeposerRadar() {
   const { radarADeposer, radar, radarReglage } = await lire(['radarADeposer', 'radar', 'radarReglage']);

@@ -17,6 +17,18 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
 3. Clique l'icône de l'extension › colle ton code GitHub (le même que dans
    Resold) › « Enregistrer et tester ».
 
+## Mise à jour automatique (Windows, 0.14.4)
+
+Une seule fois : dans le dossier de l'extension (celui chargé dans Chrome),
+double-clique `installer-mise-a-jour.cmd`. Il programme dans le Planificateur
+de tâches de Windows le script `mise-a-jour.ps1`, toutes les heures : il
+compare la version du dossier à celle publiée sur GitHub et, si elle a
+changé, télécharge le dépôt et remplace les fichiers du dossier (le manifest
+en dernier). L'extension voit la nouvelle version sur le disque et se
+recharge toute seule dans les 5 minutes, entre deux travaux. Plus de zip à
+extraire ni de bouton ↻. Journal : `mise-a-jour.log` dans le dossier. Pour
+arrêter : `desinstaller-mise-a-jour.cmd`.
+
 ## Ce qu'elle fait (version 0.3)
 
 - **Synchro** toutes les 5 minutes (et au réveil du PC) tant qu'un onglet
@@ -166,6 +178,8 @@ Rien ne part ailleurs que sur api.github.com, dans ton propre Gist.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Mise à jour automatique** (0.14.4) : voir plus haut. L'extension se
+  recharge d'elle-même quand ses fichiers sur le disque changent de version.
 - **Radar relancé après une mise à jour** (0.14.3) : Chrome efface les alarmes
   quand l'extension est mise à jour ; le radar ne repartait qu'au prochain
   changement de réglage. Il est reprogrammé quelques minutes après. Un radar
