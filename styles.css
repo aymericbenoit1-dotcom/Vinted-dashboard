@@ -1440,3 +1440,10 @@ body.sans-defilement { overflow: hidden; }
 .lt-part { width: 74px; height: 4px; border-radius: 99px; background: color-mix(in srgb, var(--texte) 8%, transparent); overflow: hidden; }
 .lt-part i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .lt-droite small { font-size: .64rem; color: var(--texte-3); }
+
+/* Bénéfice net, carte allégée : trois chiffres en ligne */
+.benef-trio { display: flex; gap: 0; margin-top: 10px; border-radius: 12px; background: var(--surface-2); overflow: hidden; }
+.benef-trio div { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; min-width: 0; }
+.benef-trio div + div { border-left: 1px solid var(--bordure); }
+.benef-trio span { font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--texte-3); }
+.benef-trio b { font-family: var(--police-chiffres); font-size: .98rem; color: var(--texte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

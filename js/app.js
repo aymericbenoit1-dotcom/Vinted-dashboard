@@ -1926,16 +1926,16 @@ function rendreTableau() {
   const vueChiffres = etat.vueChiffres || 'jours';
 
   // Bénéfice : la grande carte.
+  // Carte allégée : le détail complet vit dans le plein écran et « Voir le détail ».
   const lignesBenef = [
-    nbProvisoires ? `<div class="kpi-sous provisoire">Provisoire · ${pluriel(nbProvisoires, 'vente')} à compléter (coût ou origine)</div>` : '',
-    `<div class="kpi-sous ca-benef">Chiffre d’affaires <strong>${euros(k.ca)}</strong> · ${pluriel(k.nbVentes, 'vente')}</div>`,
-    `<div class="kpi-sous">Moyenne <span class="fort">${euros(k.beneficeNet / nbJours)}</span> par jour${nbJours > 1 ? ` sur ${nbJours} jours` : ''}</div>`,
-    `<div class="kpi-sous">Marge <span class="fort">${pct(k.tauxBeneficeNet)}</span></div>`,
+    nbProvisoires ? `<div class="kpi-sous provisoire">Provisoire · ${pluriel(nbProvisoires, 'vente')} à compléter</div>` : '',
+    `<div class="benef-trio">
+      <div><span>CA</span><b>${euros(k.ca)}</b></div>
+      <div><span>Marge</span><b>${pct(k.tauxBeneficeNet)}</b></div>
+      <div><span>${k.coefficient !== null ? 'Coef.' : 'Ventes'}</span><b>${k.coefficient !== null ? `×${fmtCoef.format(k.coefficient)}` : k.nbVentes}</b></div>
+    </div>`,
     jauge(k.tauxBeneficeNet),
-    k.coefficient !== null ? `<div class="kpi-sous"><span class="fort-neutre">×${fmtCoef.format(k.coefficient)}</span> en moyenne</div>` : '',
-    `<div class="kpi-sous discret">Marge sur ventes ${euros(k.margeVentes)}${k.depenses ? ` · frais ${euros(k.depenses)}` : ''}</div>`,
-    k.nbAvecCout + k.nbSansCout ? `<div class="kpi-sous discret">${k.nbAvecCout} / ${k.nbAvecCout + k.nbSansCout} ventes d’articles achetés avec prix d’achat${k.nbSansCout ? ` · <span class="fort">${k.nbSansCout} sans</span> (comptées à 0 €)` : ''}</div>` : '',
-    '<div class="kpi-sous discret pied">Après tous les frais · période sélectionnée · <button type="button" class="bouton-texte petit" id="detail-benefice">Voir le détail</button></div>',
+    `<div class="kpi-sous discret pied">${k.coefficient !== null ? `${pluriel(k.nbVentes, 'vente')} · ` : ''}après tous les frais · <button type="button" class="bouton-texte petit" id="detail-benefice">Voir le détail</button></div>`,
   ].join('');
 
   const ecranBenef = etat.beneficePleinEcran ? ecranBenefice(r, periode, k) : '';
