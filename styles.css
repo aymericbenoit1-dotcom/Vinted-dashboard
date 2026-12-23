@@ -1424,3 +1424,19 @@ body.sans-defilement { overflow: hidden; }
 .ff-barres i.auj { background: var(--accent, var(--ff)); }
 @media (prefers-reduced-motion: reduce) { .ff-point { animation: none; } }
 .ff-etat strong { white-space: nowrap; }
+
+/* Tes chiffres : quatre lignes fines au lieu de quatre cases */
+.chiffres-temps.lignes-temps { display: flex; flex-direction: column; gap: 6px; grid-template-columns: none; }
+.ligne-temps { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 10px 16px; border-radius: 12px; background: var(--surface-2); position: relative; overflow: hidden; }
+.ligne-temps::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); opacity: .35; }
+.ligne-temps:nth-child(2)::before { opacity: .55; } .ligne-temps:nth-child(3)::before { opacity: .78; } .ligne-temps:nth-child(4)::before { opacity: 1; }
+.lt-gauche { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lt-gauche .libelle { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--texte-2); }
+.lt-gauche small { font-size: .74rem; color: var(--texte-3); white-space: nowrap; }
+.lt-gauche small b { color: var(--texte-2); font-weight: 600; }
+.lt-droite { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.lt-droite strong { font-family: var(--police-chiffres); font-size: 1.15rem; color: var(--positif, var(--texte)); white-space: nowrap; }
+.lt-droite strong.negatif { color: var(--negatif, #ff5a5a); }
+.lt-part { width: 74px; height: 4px; border-radius: 99px; background: color-mix(in srgb, var(--texte) 8%, transparent); overflow: hidden; }
+.lt-part i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.lt-droite small { font-size: .64rem; color: var(--texte-3); }

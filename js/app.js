@@ -1974,10 +1974,12 @@ function rendreTableau() {
         <button type="button" class="icone-seule bouton-plein-ecran" id="plein-ecran-chiffres" aria-label="${etat.chiffresPleinEcran ? 'Quitter le plein écran' : 'Afficher en plein écran'}" title="${etat.chiffresPleinEcran ? 'Quitter le plein écran' : 'Plein écran'}">${icone(etat.chiffresPleinEcran ? 'reduire' : 'agrandir')}</button>
         <div class="legende"><span><i class="pastille serie-1"></i>Chiffre d’affaires</span><span><i class="pastille serie-2"></i>Bénéfice net</span></div>
       </div>
-      <div class="chiffres-temps">
+      <div class="chiffres-temps lignes-temps">
         ${[['jour', 'Aujourd’hui'], ['semaine', 'Cette semaine'], ['mois', 'Ce mois'], ['total', 'Depuis le début']].map(([cle, nom]) => {
           const b = temps[cle];
-          return `<div class="case-temps"><span class="libelle">${nom}</span><strong class="${b.beneficeNet < 0 ? 'negatif' : ''}">${euros(b.beneficeNet)}</strong><small>de bénéfice</small><span class="ca-temps"><b>${euros(b.ca)}</b> de CA</span><small>${b.nbVentes} vente${b.nbVentes > 1 ? 's' : ''}</small></div>`;
+          // Une ligne fine par période : bénéfice en grand à droite, CA et ventes à gauche, part gardée en jauge.
+          const part = b.ca > 0 ? Math.max(0, Math.min(100, Math.round((b.beneficeNet / b.ca) * 100))) : 0;
+          return `<div class="ligne-temps"><div class="lt-gauche"><span class="libelle">${nom}</span><small>${b.nbVentes} vente${b.nbVentes > 1 ? 's' : ''} · <b>${euros(b.ca)}</b> de CA</small></div><div class="lt-droite"><strong class="${b.beneficeNet < 0 ? 'negatif' : ''}">${euros(b.beneficeNet)}</strong><span class="lt-part" title="Part du CA qui reste en bénéfice"><i style="width:${part}%"></i></span><small>${b.ca > 0 ? `${part} % de marge` : '—'}</small></div></div>`;
         }).join('')}
       </div>
       <div class="pilules onglets-graphe" role="group" aria-label="Graphique">
