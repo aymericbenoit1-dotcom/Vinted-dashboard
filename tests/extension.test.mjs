@@ -326,3 +326,17 @@ test('résumé du PC : une nouvelle annonce part tout de suite', async () => {
   assert.notEqual(L.urgenceResume(r), L.urgenceResume({ ...r, annonces: [...r.annonces, { id: '2' }] }));
   assert.equal(L.urgenceResume(r), L.urgenceResume({ ...r, annonces: [{ id: '1', favoris: 5 }] }));
 });
+
+test('statsOffres : offres envoyées et en attente, par annonce', async () => {
+  const L = await import('../extension/logique.js');
+  const m = '2026-12-23T18:00:00.000Z';
+  const r = L.statsOffres({
+    'a-1': { le: '2026-12-23T10:00:00.000Z', resultat: 'envoye', article: '1', prix: 40, ancien: 45 },
+    'b-1': { le: '2026-12-22T10:00:00.000Z', resultat: 'envoye', article: '1', prix: 41, ancien: 46 },
+    'c-1': { le: '2026-12-23T11:00:00.000Z', resultat: 'introuvable', article: '1' },
+    'd-2': { le: '2026-10-01T10:00:00.000Z', resultat: 'envoye', article: '2', prix: 30 },
+  }, [{ type: 'offre', article: '1', prix: 40, ancien: 45 }, { type: 'offre', article: '3', prix: 20, ancien: 25 }, { cle: 'x', article: '3' }], { 1: 'Robe A' }, { maintenant: m });
+  assert.deepEqual(r['1'], { titre: 'Robe A', envoyees: 2, enAttente: 1, introuvables: 1, prix: 40, ancien: 45, derniere: '2026-12-23T10:00:00.000Z' });
+  assert.equal(r['2'], undefined);
+  assert.equal(r['3'].enAttente, 1);
+});

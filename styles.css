@@ -1450,3 +1450,26 @@ body.sans-defilement { overflow: hidden; }
 
 .tache-photo-lien { display: contents; }
 .tache-voir { align-self: flex-start; font-size: .78rem; font-weight: 600; color: var(--accent); text-decoration: none; margin-top: 2px; }
+
+/* Offres aux favoris : bouton discret dans l'en-tête de la carte Vinted, fenêtre de statistiques */
+.vd-droite { display: inline-flex; align-items: center; gap: 10px; }
+.bouton-offres { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 28px; border-radius: 999px; font-size: .74rem; font-weight: 600; color: var(--texte-2); background: var(--surface-2); border: 1px solid var(--bordure); cursor: pointer; }
+.bouton-offres.en-cours { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); }
+.bo-point { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: bo-pouls 1.6s ease-in-out infinite; }
+@keyframes bo-pouls { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .bo-point { animation: none; } }
+#offres-corps { display: flex; flex-direction: column; gap: 12px; }
+#offres-corps .fav-contexte { margin: 0; font-size: .8rem; color: var(--texte-3); line-height: 1.4; }
+#offres-corps .fav-contexte b { color: var(--positif, var(--texte)); }
+.offres-liste { display: flex; flex-direction: column; gap: 6px; }
+.offre-ligne { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 12px; background: var(--surface-2); color: inherit; text-decoration: none; }
+.offre-ligne img, .offre-sans-photo { flex: none; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--surface); }
+.offre-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.offre-texte strong { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.offre-texte small { font-size: .74rem; color: var(--texte-3); }
+.offre-texte small b { color: var(--texte); font-family: var(--police-chiffres); }
+.offre-vendue, .offre-encours { flex: none; font-size: .66rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+.offre-vendue { color: var(--positif, #3ddc84); background: color-mix(in srgb, var(--positif, #3ddc84) 14%, transparent); }
+.offre-encours { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#offres-corps .fav-flux { display: flex; flex-direction: column; gap: 6px; --ff: var(--positif, #3ddc84); }
+#offres-corps .fav-flux.fav-pause { --ff: #f5a524; } #offres-corps .fav-flux.fav-arrete { --ff: var(--negatif, #ff5a5a); } #offres-corps .fav-flux.fav-coupe { --ff: var(--texte-3); }

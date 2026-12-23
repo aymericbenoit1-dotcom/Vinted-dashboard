@@ -345,6 +345,32 @@ export function historiqueFavoris(traites, file, offresFaites, { jours = 400, ma
   return res;
 }
 
+/**
+ * Pour Resold : les offres aux favoris annonce par annonce, des 30 derniers
+ * jours et de la file. { [article]: { titre, envoyees, enAttente,
+ * introuvables, prix, ancien, derniere } }
+ */
+export function statsOffres(offresFaites, file, titres = {}, { jours = 30, maintenant = new Date().toISOString() } = {}) {
+  const limite = Date.parse(maintenant) - jours * 86400e3;
+  const res = {};
+  const fiche = (id) => res[id] || (res[id] = { titre: titres[id] || null, envoyees: 0, enAttente: 0, introuvables: 0, prix: null, ancien: null, derniere: null });
+  for (const t of Object.values(offresFaites || {})) {
+    if (!t || !t.article || !(Date.parse(t.le) >= limite)) continue;
+    const f = fiche(String(t.article));
+    if (t.resultat === 'envoye') {
+      f.envoyees += 1;
+      if (!f.derniere || t.le > f.derniere) { f.derniere = t.le; if (t.prix) { f.prix = t.prix; f.ancien = t.ancien || null; } }
+    } else if (t.resultat === 'introuvable') f.introuvables += 1;
+  }
+  for (const e of file || []) {
+    if (!e || e.type !== 'offre') continue;
+    const f = fiche(String(e.article));
+    f.enAttente += 1;
+    if (e.prix) { f.prix = e.prix; f.ancien = e.ancien || null; }
+  }
+  return res;
+}
+
 /** Pour Resold : combien de favoris connus par annonce en ligne. */
 export function favorisConnus(traites, file, annonceIds) {
   const res = {};

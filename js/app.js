@@ -501,7 +501,7 @@ function carteVinted(r) {
     : direct.etat === 'erreur' ? `Le PC n’arrive plus à synchroniser${direct.erreurLe ? ` (depuis ${new Date(direct.erreurLe).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : ''} : ${direct.erreur || 'erreur inconnue'} Il réessaie tout seul.`
     : ageMin !== null && ageMin > 45 ? `Pas de nouvelles du PC depuis ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`} (éteint, en veille ou Chrome fermé).` : '';
   return `<div class="carte carte-vinted">
-    <div class="carte-tete"><h2>Vinted en direct</h2><span class="note">${ageMin === null ? '' : ageMin < 1 ? 'à l’instant' : `il y a ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}`}</span></div>
+    <div class="carte-tete"><h2>Vinted en direct</h2><span class="vd-droite">${boutonOffres(direct.favoris || {})}<span class="note">${ageMin === null ? '' : ageMin < 1 ? 'à l’instant' : `il y a ${ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}`}</span></span></div>
     ${alerte ? `<p class="alerte-vinted">${alerte}</p>` : ''}
     <div class="vinted-chiffres">
       <div><span class="libelle">Disponible</span><strong>${euros(pm.disponible)}</strong></div>
@@ -513,6 +513,8 @@ function carteVinted(r) {
         // Favoris : un statut, trois chiffres, une ligne de contexte.
         const echecs = fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0);
         const statut = !fav.actif ? ['coupe', 'Coupés'] : fav.pause ? ['pause', 'En pause'] : fav.blocage ? ['arrete', 'Arrêtés'] : ['actif', 'Actifs'];
+        const offresFile = Object.values(fav.offresEnAttente || {}).reduce((t, n) => t + n, 0);
+        const msgAttente = Math.max(0, (fav.enAttente || 0) - offresFile);
         const enRoute = fav.actif && !fav.pause && !fav.blocage && fav.enAttente;
         const prochain = enRoute && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? 'en cours' : new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : '—';
         const d = SF.debutMessages(fav.historique, ref());
@@ -523,13 +525,13 @@ function carteVinted(r) {
         const max = Math.max(1, ...parJour);
         const barres = parJour.map((v, k) => `<i style="--h:${Math.max(6, Math.round((v / max) * 100))}%" class="${k === 6 ? 'auj' : ''}" title="${dateFr(jours7[k]).slice(0, 5)} : ${v}"></i>`).join('');
         // Fin de file estimée : un message toutes les 4 min 30 en moyenne, de 9 h à minuit.
-        const minutes = (fav.enAttente || 0) * 4.5;
+        const minutes = msgAttente * 4.5;
         const fin = enRoute ? new Date(Math.max(Date.now(), Date.parse(fav.prochainEnvoi || '') || Date.now()) + minutes * 60000) : null;
-        const finTxt = !fin ? '' : fin.getDate() !== new Date().getDate() || fin.getHours() < 9 ? 'vide demain dans la matinée' : `vide vers ${fin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
-        const jauge = Math.min(100, Math.round(((fav.enAttente || 0) / Math.max(fav.enAttente || 0, 60)) * 100));
+        const finTxt = !fin || !msgAttente ? '' : fin.getDate() !== new Date().getDate() || fin.getHours() < 9 ? 'vide demain dans la matinée' : `vide vers ${fin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+        const jauge = Math.min(100, Math.round((msgAttente / Math.max(msgAttente, 60)) * 100));
         return `<div class="fav-flux fav-${statut[0]}">
         <div class="ff-ligne ff-etat"><span class="ff-point" aria-hidden="true"></span><strong>Messages favoris</strong><span class="ff-val">${statut[1]}${prochain !== '—' ? ` · ${prochain === 'en cours' ? 'envoi en cours' : `prochain ${prochain}`}` : ''}</span></div>
-        <div class="ff-ligne"><span class="ff-lib">En attente</span><span class="ff-jauge" aria-hidden="true"><i style="width:${jauge}%"></i></span><span class="ff-val"><b>${fav.enAttente || 0}</b>${finTxt ? `<small>${finTxt}</small>` : ''}</span></div>
+        <div class="ff-ligne"><span class="ff-lib">En attente</span><span class="ff-jauge" aria-hidden="true"><i style="width:${jauge}%"></i></span><span class="ff-val"><b>${msgAttente}</b>${finTxt ? `<small>${finTxt}</small>` : ''}</span></div>
         <div class="ff-ligne"><span class="ff-lib">Envoyés</span><span class="ff-barres" aria-label="Messages des 7 derniers jours">${barres}</span><span class="ff-val"><b>${fmtNb.format(fav.envoyes || 0)}</b><small>${parJour[6]} aujourd’hui</small></span></div>
       </div>
       ${contexte ? `<p class="fav-contexte">${contexte}</p>` : ''}`;
@@ -999,6 +1001,62 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-stats-favoris]')) return;
   rendreStatsFavoris();
   $('#dialogue-stats-favoris').showModal();
+});
+
+// ---------- Offres aux favoris (bouton discret de la carte Vinted, statistiques en fenêtre) ----------
+function chiffresOffres(fav) {
+  const fiches = Object.entries(fav.offres || {}).map(([id, o]) => ({ id, ...o }));
+  // Extension d'avant la 0.14.7 : seulement les offres en attente, par annonce.
+  for (const [id, n] of Object.entries(fav.offresEnAttente || {})) if (!fav.offres || !fav.offres[id]) fiches.push({ id, enAttente: n, envoyees: 0, introuvables: 0 });
+  const r = ref();
+  const jours7 = Array.from({ length: 7 }, (_, k) => C.ajouterJoursIso(r, k - 6));
+  return {
+    fiches,
+    enAttente: fiches.reduce((t, x) => t + (x.enAttente || 0), 0),
+    envoyees30: fiches.reduce((t, x) => t + (x.envoyees || 0), 0),
+    total: fav.offresEnvoyees || 0,
+    jours7, parJour: jours7.map((j) => ((fav.historique || {})[j] || {}).o || 0),
+  };
+}
+function boutonOffres(fav) {
+  const c = chiffresOffres(fav);
+  if (!c.enAttente && !c.total && !c.fiches.length) return '';
+  return `<button type="button" class="bouton-offres ${c.enAttente ? 'en-cours' : ''}" data-offres-favoris>${c.enAttente ? '<span class="bo-point" aria-hidden="true"></span>' : ''}💬 ${c.enAttente ? `${c.enAttente} offres` : 'Offres'}</button>`;
+}
+function rendreOffres() {
+  const fav = (direct && direct.favoris) || {};
+  const c = chiffresOffres(fav);
+  const max = Math.max(1, ...c.parJour);
+  const barres = c.parJour.map((v, k) => `<i style="--h:${Math.max(6, Math.round((v / max) * 100))}%" class="${k === 6 ? 'auj' : ''}" title="${dateFr(c.jours7[k]).slice(0, 5)} : ${v}"></i>`).join('');
+  const parAnnonce = new Map(donnees.articles.filter((a) => a.annonceVinted).map((a) => [String(a.annonceVinted), a]));
+  const live = new Map(((direct && direct.annonces) || []).map((x) => [String(x.id), x]));
+  const fiches = c.fiches.map((x) => {
+    const art = parAnnonce.get(x.id);
+    const an = live.get(x.id);
+    return { ...x, art, titre: (art && art.titre) || x.titre || (an && an.titre) || 'Annonce Vinted', photo: (art && art.photoVinted) || (an && an.photo) || null, vendue: art && art.statut === 'vendu' };
+  }).sort((a, b) => (b.enAttente || 0) - (a.enAttente || 0) || (b.derniere || '').localeCompare(a.derniere || ''));
+  const prixTxt = (v) => (v ? `${String(v).replace('.', ',')} €` : '');
+  const vendues = fiches.filter((x) => x.vendue && x.envoyees);
+  const enMarche = fav.actif && !fav.pause && !fav.blocage;
+  $('#offres-corps').innerHTML = `
+    <div class="fav-flux fav-${!fav.actif ? 'coupe' : fav.pause ? 'pause' : fav.blocage ? 'arrete' : 'actif'}">
+      <div class="ff-ligne ff-etat"><span class="ff-point" aria-hidden="true"></span><strong>Offres aux favoris</strong><span class="ff-val">${c.enAttente ? (enMarche ? 'en cours' : 'en attente') : 'aucune en cours'}</span></div>
+      <div class="ff-ligne"><span class="ff-lib">En attente</span><span class="ff-jauge" aria-hidden="true"><i style="width:${Math.min(100, Math.round((c.enAttente / Math.max(c.enAttente, 60)) * 100))}%"></i></span><span class="ff-val"><b>${c.enAttente}</b><small>après les messages</small></span></div>
+      <div class="ff-ligne"><span class="ff-lib">Envoyées</span><span class="ff-barres" aria-label="Offres des 7 derniers jours">${barres}</span><span class="ff-val"><b>${fmtNb.format(c.total)}</b><small>${c.parJour[6]} aujourd’hui</small></span></div>
+    </div>
+    <p class="fav-contexte">Une offre toutes les 3 à 6 min, de 9 h à minuit, seulement quand aucun message aux nouveaux favoris n’attend. Une offre par personne et par annonce tous les 7 jours au plus.${vendues.length ? ` <b>${pluriel(vendues.length, 'annonce')} vendue${vendues.length > 1 ? 's' : ''} après une offre.</b>` : ''}</p>
+    <h3 class="radar-sous-titre">Par annonce${fav.offres ? ' (30 derniers jours)' : ''}</h3>
+    ${fiches.length ? `<div class="offres-liste">${fiches.map((x) => `<a class="offre-ligne" ${x.id ? `href="https://www.vinted.fr/items/${encodeURIComponent(x.id)}" target="_blank" rel="noopener"` : ''}>
+      ${x.photo ? `<img src="${esc(x.photo)}" alt="" loading="lazy">` : '<span class="offre-sans-photo"></span>'}
+      <span class="offre-texte"><strong>${esc(x.titre)}</strong><small>${x.prix ? `${x.ancien ? `<s>${prixTxt(x.ancien)}</s> → ` : ''}<b>${prixTxt(x.prix)}</b> · ` : ''}${x.envoyees ? `${x.envoyees} envoyée${x.envoyees > 1 ? 's' : ''}` : ''}${x.envoyees && x.enAttente ? ' · ' : ''}${x.enAttente ? `${x.enAttente} en attente` : ''}${x.introuvables ? ` · ${x.introuvables} sans objet` : ''}</small></span>
+      ${x.vendue ? '<span class="offre-vendue">Vendue</span>' : x.enAttente ? '<span class="offre-encours">En cours</span>' : ''}
+    </a>`).join('')}</div>` : '<p class="vide">Aucune offre pour l’instant. Elles se lancent depuis les tâches « Offre aux favoris ».</p>'}
+    ${fav.offres ? '' : '<p class="note">Le détail par annonce arrive avec l’extension 0.14.7 (mise à jour automatique dans l’heure).</p>'}`;
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-offres-favoris]')) return;
+  rendreOffres();
+  $('#dialogue-offres').showModal();
 });
 
 // ---------- Classement des articles les plus vus ----------

@@ -348,6 +348,8 @@ async function synchroniser() {
         connus: L.favorisConnus(traites, fileMaj, annonces.filter((a) => !a.fermee).map((a) => a.id)),
         offresEnAttente: fileMaj.filter((x) => x.type === 'offre').reduce((o, x) => ({ ...o, [x.article]: (o[x.article] || 0) + 1 }), {}),
         offresEnvoyees,
+        // Offres par annonce : envoyées, en attente, introuvables, prix proposé (0.14.7+).
+        offres: await (async () => { const x = await lire('offresFaites'); return L.statsOffres(x.offresFaites || {}, fileMaj, titres); })(),
         // Jour par jour : favoris reçus, messages et offres envoyés, et sur quelles annonces.
         historique: await (async () => { const x = await lire(['traites', 'offresFaites']); return L.historiqueFavoris(x.traites || traites, fileMaj, x.offresFaites || {}); })(),
       },
@@ -476,14 +478,15 @@ async function envoyerUnFavori() {
   const { prochainEnvoi } = await lire('prochainEnvoi');
   if (prochainEnvoi && Date.parse(prochainEnvoi) > Date.now() + 1000) { chrome.alarms.create('favoris', { when: Date.parse(prochainEnvoi) }); return; }
 
-  // Les offres demandées depuis Resold passent avant les messages aux nouveaux favoris.
-  const idx = Math.max(0, file.findIndex((x) => x && x.type === 'offre'));
+  // Les messages aux nouveaux favoris passent d'abord (demandé le 23/12/2026) ;
+  // les offres partent quand aucun message n'attend.
+  const idx = Math.max(0, file.findIndex((x) => x && x.type !== 'offre'));
   const e = file[idx];
   const estOffre = e.type === 'offre';
   const { offresFaites = {} } = await lire('offresFaites');
   const marquer = (resultat, extra = {}) => {
     // La date du favori et l'annonce, pour les statistiques jour par jour.
-    const note = { le: new Date().toISOString(), resultat, article: String(e.article), ...(e.depuis ? { depuis: e.depuis } : {}), ...extra };
+    const note = { le: new Date().toISOString(), resultat, article: String(e.article), ...(e.depuis ? { depuis: e.depuis } : {}), ...(estOffre ? { prix: e.prix, ancien: e.ancien } : {}), ...extra };
     if (estOffre) offresFaites[`${e.membre}-${e.article}`] = note; else traites[e.cle] = note;
   };
   const annonce = annonces.find((a) => a.id === String(e.article));

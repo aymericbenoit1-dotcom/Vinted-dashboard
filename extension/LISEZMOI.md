@@ -178,6 +178,10 @@ arrêter : `desinstaller-mise-a-jour.cmd`.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Offres après les messages** (0.14.7) : les messages aux nouveaux favoris
+  partent d'abord, les offres seulement quand aucun message n'attend. Le
+  résumé donne les offres annonce par annonce (envoyées, en attente, prix),
+  affichées par le bouton « 💬 Offres » de la carte Vinted en direct.
 - **Radar suivi de près** (0.14.6) : à chaque synchro, le PC dit à Resold où
   en est le radar (prochain passage, dernière lecture de Shein, erreur) et le
   reprogramme si son alarme a disparu. Un radar Vinted en pause n'empêche plus
