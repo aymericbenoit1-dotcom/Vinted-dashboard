@@ -411,7 +411,7 @@ function importerAnnonces() {
   // Une annonce encore à trier dont le titre est celui d'une vente Shein (au pluriel près) : c'est son repost.
   const dejaReliees = new Set(donnees.articles.filter((a) => a.repostDe).map((a) => a.repostDe));
   for (const a of donnees.articles) {
-    if (a.statut !== 'en_vente' || !a.origineAConfirmer || a.repostDe) continue;
+    if (a.statut !== 'en_vente' || !a.origineAConfirmer || a.repostDe || a.pasRepost) continue;
     const t = V.titreRacine(a.titre);
     const modele = t && donnees.articles.filter((m) => m.statut === 'vendu' && m.origine === 'achat' && !dejaReliees.has(m.id) && V.titreRacine(m.titre) === t)
       .sort((x, y) => (y.dateVente || '').localeCompare(x.dateVente || ''))[0];
@@ -2600,6 +2600,9 @@ function ouvrirArticle(art = null) {
   etat.photoEnAttente = undefined; // undefined : inchangée ; null : retirée ; texte : nouvelle
   majPhotoFormulaire(art ? photos.get(art.id) || null : null);
   $('#supprimer-article').hidden = !art;
+  const modeleRepost = art && art.repostDe && donnees.articles.find((a) => a.id === art.repostDe);
+  $('#repost-lie').hidden = !(art && art.repostDe);
+  if (art && art.repostDe) $('#repost-lie span').textContent = `🔁 Noté comme repost de « ${modeleRepost ? modeleRepost.titre : 'un article vendu'} ».`;
   $('.plus', f).open = !!(art && (art.frais || art.notes));
   // L'annonce : état, couleur, matière, mesures, défauts.
   f.etat.value = (art && art.etat) || '';
@@ -2808,6 +2811,28 @@ $('#retour-shein').addEventListener('click', () => {
   fermerDialogue($('#dialogue-article'));
   toast('Retour noté : vente et achat retirés des chiffres');
 });
+
+// Repost relié par erreur : on défait le lien, l'article redevient « à trier ».
+$('#delier-repost').addEventListener('click', () => {
+  const art = donnees.articles.find((a) => a.id === $('#form-article').id.value);
+  if (!art || !art.repostDe) return;
+  if (!confirm('Défaire le lien de repost ? L’article redevient « à trier » et tu pourras indiquer son origine et son prix.')) return;
+  delierRepost(art);
+  sauver();
+  fermerDialogue($('#dialogue-article'));
+  toast('Lien de repost défait');
+  ouvrirOrigine(art);
+});
+
+/** L'inverse de relierRepost : l'annonce redevient à trier, le modèle redevient à reposter. */
+function delierRepost(art) {
+  const modele = donnees.articles.find((a) => a.id === art.repostDe);
+  delete art.repostDe; delete art.coutPrevu; delete art.coutAVenir;
+  art.origine = 'perso'; art.prixAchat = 0; art.dateAchat = null;
+  art.origineAConfirmer = true; art.pasRepost = true; // ne plus le relier tout seul
+  if (modele && !donnees.articles.some((a) => a !== art && a.repostDe === modele.id)) delete modele.repostLe;
+  journaliser(`Repost défait : « ${art.titre} »`);
+}
 
 $('#supprimer-article').addEventListener('click', () => {
   const art = donnees.articles.find((a) => a.id === $('#form-article').id.value);
