@@ -1935,6 +1935,7 @@ function rendreTableau() {
       <div><span>${k.coefficient !== null ? 'Coef.' : 'Ventes'}</span><b>${k.coefficient !== null ? `×${fmtCoef.format(k.coefficient)}` : k.nbVentes}</b></div>
     </div>`,
     jauge(k.tauxBeneficeNet),
+    k.nbSansCout ? `<div class="kpi-sous"><span class="fort">${pluriel(k.nbSansCout, 'vente')} sans prix d’achat</span> (comptée${k.nbSansCout > 1 ? 's' : ''} à 0 €)</div>` : '',
     `<div class="kpi-sous discret pied">${k.coefficient !== null ? `${pluriel(k.nbVentes, 'vente')} · ` : ''}après tous les frais · <button type="button" class="bouton-texte petit" id="detail-benefice">Voir le détail</button></div>`,
   ].join('');
 
