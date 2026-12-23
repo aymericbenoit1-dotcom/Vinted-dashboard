@@ -353,6 +353,18 @@ async function synchroniser() {
       },
     });
     await ecrire({ annonces: annonces.map((a) => ({ id: a.id, titre: a.titre, fermee: a.fermee })), derniereSynchro: etat.le, etat: { ...etat, ok: true, ventes: ventes.length, annonces: annonces.length } });
+    // Où en est le radar, pour que Resold le dise même sans passage récent.
+    {
+      const { radar: rd, radarReglage: rr, radarADeposer } = await lire(['radar', 'radarReglage', 'radarADeposer']);
+      const al = await chrome.alarms.get('radar');
+      resumeDepose.radarEtat = {
+        actif: !!(rr && rr.actif), prochain: al ? new Date(al.scheduledTime).toISOString() : null,
+        le: (rd && rd.le) || null, sheinLe: (rd && rd.shein && rd.shein.le) || null,
+        erreur: (rd && rd.erreur) || null, pause: (rd && rd.pause) || null, aDeposer: !!radarADeposer,
+      };
+      // Radar activé sans passage prévu (alarme perdue) : on le reprogramme.
+      if (rr && rr.actif && !al) planifierRadar(3 + Math.random() * 7);
+    }
     await deposerResume(resumeDepose);
     await ecrire({ dernierResume: resumeDepose });
     await signeDeVie('ok');
@@ -677,10 +689,28 @@ async function passageRadarSur(force) {
   const radar = r0 || { suivis: {}, passes: {} };
   const maintenant = () => new Date().toISOString();
   const suivant = () => planifierRadar(RADAR_INTERVALLE_MIN - 15 + Math.random() * 30);
-  if (!force && !L.radarPermis(radar)) {
+  // Vinted en pause (refus) : Shein se lit quand même, sans aucun appel à Vinted.
+  const vintedEnPause = !L.estNuit() && !L.radarPermis(radar);
+  if (!force && L.estNuit()) {
     // La nuit, on attend 9 h plutôt qu'un passage de plus tard.
-    if (L.estNuit() && !(radar.pause && Date.parse(radar.pause.jusqua) > Date.now())) planifierRadar((L.finDeNuit().getTime() - Date.now()) / 60000);
-    else await suivant();
+    planifierRadar((L.finDeNuit().getTime() - Date.now()) / 60000);
+    return;
+  }
+  if (vintedEnPause && !force) {
+    if (!(reglage.shein && reglage.shein.actif === false)) {
+      const sh = radar.shein || (radar.shein = { produits: {}, pages: {} });
+      delete sh.erreur;
+      if (!(sh.pause && Date.parse(sh.pause.jusqua) > Date.now())) {
+        delete sh.pause;
+        try { await lirePagesShein(sh, reglage, radar.tourShein || 0); } catch (e) { sh.erreur = { le: maintenant(), message: e.message }; }
+        radar.tourShein = (radar.tourShein || 0) + 1;
+      }
+      sh.le = maintenant();
+      L.nettoyerShein(sh, maintenant());
+      await ecrire({ radar });
+      await deposerRadar(radar, reglage);
+    }
+    await suivant();
     return;
   }
   delete radar.pause;

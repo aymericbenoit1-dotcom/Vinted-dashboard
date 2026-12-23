@@ -693,7 +693,16 @@ function rendreRadarShein() {
       ${sh && sh.pause && Date.parse(sh.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">⛔ ${esc(sh.pause.raison)} Reprise vers ${new Date(sh.pause.jusqua).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
       ${sh && sh.erreur ? `<p class="alerte-vinted">Lecture de Shein ratée ${depuis(sh.erreur.le)} : ${esc(sh.erreur.message)} Nouvel essai au prochain passage.</p>` : ''}
       ${(() => { const ps = Object.values(pages); const vides = ps.filter((p) => p.echec || p.lus === 0); return ps.length && vides.length === ps.length ? `<p class="alerte-vinted">Le PC n’arrive pas à lire les produits sur Shein (${esc(vides[0].echec || '0 produit trouvé')}). Envoie-moi une capture de cet écran.</p>` : ''; })()}
-      ${d && d.pause && Date.parse(d.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">${esc(d.pause.raison)}</p>` : ''}
+      ${d && d.pause && Date.parse(d.pause.jusqua) > Date.now() ? `<p class="alerte-vinted">${esc(d.pause.raison)} Shein continue d’être lu.</p>` : ''}
+      ${(() => {
+        // Ce que le PC dit de son radar à chaque synchro (extension 0.14.6+).
+        const re = direct && direct.radarEtat;
+        if (!re || !reglage.actif) return '';
+        const h = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+        const morceaux = [re.actif ? (re.prochain ? `prochain passage ${h(re.prochain)}` : 'aucun passage prévu, il se reprogramme') : 'radar pas encore reçu par le PC', re.sheinLe ? `Shein lu ${depuis(re.sheinLe)}` : 'Shein jamais lu', re.aDeposer ? 'résultats en attente d’envoi (GitHub)' : ''].filter(Boolean);
+        return `<p class="note radar-diag">PC : ${esc(morceaux.join(' · '))}.</p>${re.erreur ? `<p class="alerte-vinted">Dernier passage raté ${depuis(re.erreur.le)} : ${esc(re.erreur.message)}</p>` : ''}`;
+      })()}
+      ${d && d.erreur && !(direct && direct.radarEtat) ? `<p class="alerte-vinted">Dernier passage raté ${depuis(d.erreur.le)} : ${esc(d.erreur.message)}</p>` : ''}
       <div class="radar-boutons"><button type="button" class="${reglage.actif ? 'secondaire' : 'principal'}" id="radar-bascule">${reglage.actif ? 'Arrêter le radar' : 'Activer le radar'}</button></div>
       <details class="shein-regles"><summary>Tes règles : ${fmtEuro.format(r.prixMin)} à ${fmtEuro.format(r.prixMax)} · port ${fmtEuro.format(r.port)} · ×${String(r.ratio).replace('.', ',')} · note ${String(r.noteMin).replace('.', ',')}+</summary>
         <form id="form-regles-shein" class="shein-regles-form">

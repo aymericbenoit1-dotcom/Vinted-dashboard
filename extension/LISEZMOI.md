@@ -178,6 +178,10 @@ arrêter : `desinstaller-mise-a-jour.cmd`.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Radar suivi de près** (0.14.6) : à chaque synchro, le PC dit à Resold où
+  en est le radar (prochain passage, dernière lecture de Shein, erreur) et le
+  reprogramme si son alarme a disparu. Un radar Vinted en pause n'empêche plus
+  de lire Shein.
 - **Mise à jour sans fenêtre** (0.14.5) : la tâche passe par
   `lancer-mise-a-jour.vbs`, qui ne montre rien ; plus de fenêtre noire qui
   clignote. Une tâche déjà installée est corrigée toute seule au passage
