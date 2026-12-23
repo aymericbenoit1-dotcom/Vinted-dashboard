@@ -1400,3 +1400,27 @@ body.sans-defilement { overflow: hidden; }
 .vinted-favoris .fav-chiffres .libelle { font-size: .64rem; }
 .vinted-favoris .fav-chiffres strong { font-family: var(--police-chiffres); font-size: 1.05rem; color: var(--texte); }
 .vinted-favoris .fav-contexte { flex-basis: 100%; margin: 0; font-size: .78rem; color: var(--texte-3); }
+
+/* Favoris, version flux : trois rubans fins empilés */
+.vinted-favoris .fav-flux { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; --ff: var(--positif, #3ddc84); }
+.fav-flux.fav-pause { --ff: #f5a524; } .fav-flux.fav-arrete { --ff: var(--negatif, #ff5a5a); } .fav-flux.fav-coupe { --ff: var(--texte-3); }
+.fav-flux.fav-arrete, .fav-flux.fav-pause, .fav-flux.fav-actif, .fav-flux.fav-coupe { background: none; color: inherit; font-weight: inherit; }
+.ff-ligne { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 12px; padding: 9px 12px 9px 14px; border-radius: 10px; background: var(--surface-2); position: relative; overflow: hidden; }
+.ff-ligne::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ff); }
+.ff-etat { grid-template-columns: auto 1fr auto; background: color-mix(in srgb, var(--ff) 10%, var(--surface-2)); }
+.ff-etat strong { font-size: .9rem; color: var(--texte); }
+.ff-point { width: 8px; height: 8px; border-radius: 50%; background: var(--ff); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ff) 60%, transparent); animation: ff-pouls 2s ease-out infinite; }
+.fav-pause .ff-point, .fav-arrete .ff-point, .fav-coupe .ff-point { animation: none; }
+@keyframes ff-pouls { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ff) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+.ff-lib { font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--texte-3); }
+.ff-val { text-align: right; font-size: .78rem; color: var(--texte-2); display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.ff-etat .ff-val { flex-direction: row; color: var(--ff); font-weight: 700; }
+.ff-val b { font-family: var(--police-chiffres); font-size: 1.05rem; color: var(--texte); }
+.ff-val small { font-size: .66rem; color: var(--texte-3); }
+.ff-jauge { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--texte) 8%, transparent); overflow: hidden; }
+.ff-jauge i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--ff) 50%, transparent), var(--ff)); }
+.ff-barres { display: flex; align-items: flex-end; gap: 4px; height: 26px; }
+.ff-barres i { flex: 1; height: var(--h); border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--accent, var(--ff)) 45%, transparent); }
+.ff-barres i.auj { background: var(--accent, var(--ff)); }
+@media (prefers-reduced-motion: reduce) { .ff-point { animation: none; } }
+.ff-etat strong { white-space: nowrap; }

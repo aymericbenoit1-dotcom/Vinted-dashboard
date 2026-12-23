@@ -517,11 +517,20 @@ function carteVinted(r) {
         const prochain = enRoute && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? 'en cours' : new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : '—';
         const d = SF.debutMessages(fav.historique, ref());
         const contexte = [d ? `depuis le ${dateFr(d.le).slice(0, 5)} · ${d.jours} jour${d.jours > 1 ? 's' : ''}` : '', d && d.jours > 0 && fav.envoyes ? `≈ ${Math.round(fav.envoyes / d.jours)} par jour` : '', echecs > 0 ? `${echecs} échec${echecs > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
-        return `<div class="fav-tete"><strong>❤ Messages aux favoris</strong><span class="fav-statut fav-${statut[0]}">${statut[1]}</span></div>
-      <div class="fav-chiffres">
-        <div><span class="libelle">En attente</span><strong>${fav.enAttente || 0}</strong></div>
-        <div><span class="libelle">Envoyés</span><strong>${fmtNb.format(fav.envoyes || 0)}</strong></div>
-        <div><span class="libelle">Prochain</span><strong>${prochain}</strong></div>
+        // Les 7 derniers jours de messages, en mini-barres ; la file qui se vide, en jauge.
+        const jours7 = Array.from({ length: 7 }, (_, k) => C.ajouterJoursIso(ref(), k - 6));
+        const parJour = jours7.map((j) => ((fav.historique || {})[j] || {}).m || 0);
+        const max = Math.max(1, ...parJour);
+        const barres = parJour.map((v, k) => `<i style="--h:${Math.max(6, Math.round((v / max) * 100))}%" class="${k === 6 ? 'auj' : ''}" title="${dateFr(jours7[k]).slice(0, 5)} : ${v}"></i>`).join('');
+        // Fin de file estimée : un message toutes les 4 min 30 en moyenne, de 9 h à minuit.
+        const minutes = (fav.enAttente || 0) * 4.5;
+        const fin = enRoute ? new Date(Math.max(Date.now(), Date.parse(fav.prochainEnvoi || '') || Date.now()) + minutes * 60000) : null;
+        const finTxt = !fin ? '' : fin.getDate() !== new Date().getDate() || fin.getHours() < 9 ? 'vide demain dans la matinée' : `vide vers ${fin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+        const jauge = Math.min(100, Math.round(((fav.enAttente || 0) / Math.max(fav.enAttente || 0, 60)) * 100));
+        return `<div class="fav-flux fav-${statut[0]}">
+        <div class="ff-ligne ff-etat"><span class="ff-point" aria-hidden="true"></span><strong>Messages favoris</strong><span class="ff-val">${statut[1]}${prochain !== '—' ? ` · ${prochain === 'en cours' ? 'envoi en cours' : `prochain ${prochain}`}` : ''}</span></div>
+        <div class="ff-ligne"><span class="ff-lib">En attente</span><span class="ff-jauge" aria-hidden="true"><i style="width:${jauge}%"></i></span><span class="ff-val"><b>${fav.enAttente || 0}</b>${finTxt ? `<small>${finTxt}</small>` : ''}</span></div>
+        <div class="ff-ligne"><span class="ff-lib">Envoyés</span><span class="ff-barres" aria-label="Messages des 7 derniers jours">${barres}</span><span class="ff-val"><b>${fmtNb.format(fav.envoyes || 0)}</b><small>${parJour[6]} aujourd’hui</small></span></div>
       </div>
       ${contexte ? `<p class="fav-contexte">${contexte}</p>` : ''}`;
       })()}
