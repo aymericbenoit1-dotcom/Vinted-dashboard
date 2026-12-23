@@ -1386,3 +1386,17 @@ body.sans-defilement { overflow: hidden; }
 #dialogue-origine .vente-article { flex-direction: column; align-items: center; }
 
 .version-entete { font-family: inherit; font-size: .62rem; font-weight: 600; letter-spacing: .02em; color: var(--texte-3); margin-left: 6px; align-self: flex-start; opacity: .8; }
+
+/* Favoris : statut, trois chiffres, contexte */
+.vinted-favoris .fav-tete { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vinted-favoris .fav-tete strong { font-size: .95rem; }
+.fav-statut { font-size: .72rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; }
+.fav-actif { color: var(--positif, #3ddc84); background: color-mix(in srgb, var(--positif, #3ddc84) 12%, transparent); }
+.fav-pause { color: #f5a524; background: color-mix(in srgb, #f5a524 12%, transparent); }
+.fav-arrete { color: var(--negatif, #ff5a5a); background: color-mix(in srgb, var(--negatif, #ff5a5a) 12%, transparent); }
+.fav-coupe { color: var(--texte-3); }
+.vinted-favoris .fav-chiffres { flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vinted-favoris .fav-chiffres div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bordure); }
+.vinted-favoris .fav-chiffres .libelle { font-size: .64rem; }
+.vinted-favoris .fav-chiffres strong { font-family: var(--police-chiffres); font-size: 1.05rem; color: var(--texte); }
+.vinted-favoris .fav-contexte { flex-basis: 100%; margin: 0; font-size: .78rem; color: var(--texte-3); }

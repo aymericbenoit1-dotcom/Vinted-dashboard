@@ -509,7 +509,22 @@ function carteVinted(r) {
       <div><span class="libelle">À envoyer</span><strong>${aEnvoyer.length}</strong></div>
     </div>
     <div class="vinted-favoris">
-      <span><strong>❤ Favoris</strong> · ${fav.actif ? (fav.pause ? 'en pause' : fav.blocage ? '<b class="fav-arrete">messages arrêtés</b>' : 'messages actifs') : 'messages coupés'} · ${fav.enAttente || 0} en attente · ${fav.envoyes || 0} envoyés${(() => { const d = SF.debutMessages(fav.historique, ref()); return d ? ` depuis le ${dateFr(d.le).slice(0, 5)} (${d.jours} jour${d.jours > 1 ? 's' : ''})` : ''; })()}${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0) > 0 ? ` · ${fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0)} échecs` : ''}${fav.actif && !fav.pause && !fav.blocage && fav.enAttente && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? ' · envoi en cours' : ` · prochain vers ${new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`) : ''}</span>
+      ${(() => {
+        // Favoris : un statut, trois chiffres, une ligne de contexte.
+        const echecs = fav.echecs - (fav.dernierEchec && /\b(404|410)\b/.test(fav.dernierEchec.erreur || '') && !fav.introuvables ? 1 : 0);
+        const statut = !fav.actif ? ['coupe', 'Coupés'] : fav.pause ? ['pause', 'En pause'] : fav.blocage ? ['arrete', 'Arrêtés'] : ['actif', 'Actifs'];
+        const enRoute = fav.actif && !fav.pause && !fav.blocage && fav.enAttente;
+        const prochain = enRoute && fav.prochainEnvoi ? (Date.parse(fav.prochainEnvoi) <= Date.now() ? 'en cours' : new Date(fav.prochainEnvoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : '—';
+        const d = SF.debutMessages(fav.historique, ref());
+        const contexte = [d ? `depuis le ${dateFr(d.le).slice(0, 5)} · ${d.jours} jour${d.jours > 1 ? 's' : ''}` : '', d && d.jours > 0 && fav.envoyes ? `≈ ${Math.round(fav.envoyes / d.jours)} par jour` : '', echecs > 0 ? `${echecs} échec${echecs > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+        return `<div class="fav-tete"><strong>❤ Messages aux favoris</strong><span class="fav-statut fav-${statut[0]}">${statut[1]}</span></div>
+      <div class="fav-chiffres">
+        <div><span class="libelle">En attente</span><strong>${fav.enAttente || 0}</strong></div>
+        <div><span class="libelle">Envoyés</span><strong>${fmtNb.format(fav.envoyes || 0)}</strong></div>
+        <div><span class="libelle">Prochain</span><strong>${prochain}</strong></div>
+      </div>
+      ${contexte ? `<p class="fav-contexte">${contexte}</p>` : ''}`;
+      })()}
       ${(() => {
         const b = NOTIF.blocageFavoris(fav, heureCourte);
         if (!b) return '';
