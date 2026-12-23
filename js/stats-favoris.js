@@ -46,6 +46,15 @@ export function agreger(historique, { debut, fin }, ref) {
  * Favoris reçus par un article d'après l'historique jour par jour, toutes ses
  * annonces comprises (reposts). Reste lisible après la vente.
  */
+/** Premier jour où un message est parti aux favoris, et le nombre de jours depuis (ce jour compris). */
+export function debutMessages(historique, ref) {
+  const jours = Object.keys(historique || {}).filter((j) => (historique[j] || {}).m > 0).sort();
+  if (!jours.length) return null;
+  const [a, m, d] = jours[0].split('-').map(Number);
+  const [ra, rm, rd] = ref.split('-').map(Number);
+  return { le: jours[0], jours: Math.round((Date.UTC(ra, rm - 1, rd) - Date.UTC(a, m - 1, d)) / 86400000) + 1 };
+}
+
 export function favorisArticle(historique, ids) {
   const cles = new Set((ids || []).filter(Boolean).map(String));
   let favoris = 0;

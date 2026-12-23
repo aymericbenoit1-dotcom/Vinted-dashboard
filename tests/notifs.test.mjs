@@ -92,3 +92,9 @@ test('messages aux favoris arrêtés : ce que Resold affiche', () => {
   assert.deepEqual(b.essais, ['www.vinted.fr/api/v2/inbox → réponse 404']);
   assert.match(N.blocageFavoris({ actif: true, blocage: { raison: 'session' } }, h).afaire, /Reconnecte-toi/);
 });
+
+test('favoris : premier jour d’envoi et nombre de jours', async () => {
+  const SF = await import('../js/stats-favoris.js');
+  assert.deepEqual(SF.debutMessages({ '2026-11-10': { f: 3, m: 0 }, '2026-11-12': { f: 2, m: 1 }, '2026-12-01': { m: 4 } }, '2026-12-23'), { le: '2026-11-12', jours: 42 });
+  assert.equal(SF.debutMessages({}, '2026-12-23'), null);
+});
