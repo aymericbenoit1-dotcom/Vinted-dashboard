@@ -201,6 +201,16 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
     const jours = joursEntre(ref, p.echeance);
     t.push({ id: `urssaf-${p.cle}`, groupe: p.statut === 'en_retard' || jours <= 3 ? 'urgent' : 'bientot', source: 'URSSAF', titre: `🧾 Déclarer ${p.libelle}`, detail: `${p.ca.toFixed(2).replace('.', ',')} € de chiffre d’affaires`, echeance: p.echeance, action: 'urssaf', cible: p.cle });
   }
+  // Chaque tâche liée à un article montre sa photo et ouvre son annonce Vinted.
+  const parId = new Map(articles.map((a) => [a.id, a]));
+  const live = new Map(((direct && direct.annonces) || []).map((x) => [String(x.id), x]));
+  for (const x of t) {
+    const art = x.cible && parId.get(x.cible);
+    if (!art) continue;
+    const vid = art.annonceVinted ? String(art.annonceVinted) : null;
+    if (!x.photo) x.photo = art.photoVinted || (vid && live.get(vid) && live.get(vid).photo) || null;
+    if (vid && !x.lienArticle) x.lienArticle = `https://www.vinted.fr/items/${encodeURIComponent(vid)}`;
+  }
   return t;
 }
 

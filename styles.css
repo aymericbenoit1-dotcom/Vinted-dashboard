@@ -1447,3 +1447,6 @@ body.sans-defilement { overflow: hidden; }
 .benef-trio div + div { border-left: 1px solid var(--bordure); }
 .benef-trio span { font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--texte-3); }
 .benef-trio b { font-family: var(--police-chiffres); font-size: .98rem; color: var(--texte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tache-photo-lien { display: contents; }
+.tache-voir { align-self: flex-start; font-size: .78rem; font-weight: 600; color: var(--accent); text-decoration: none; margin-top: 2px; }
