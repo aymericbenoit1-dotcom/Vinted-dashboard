@@ -10,6 +10,17 @@ $journal = Join-Path $dossier 'mise-a-jour.log'
 $depot = 'aymericbenoit1-dotcom/Vinted-dashboard'
 function Noter($t) { Add-Content -Path $journal -Value ("{0:yyyy-MM-dd HH:mm}  {1}" -f (Get-Date), $t) -Encoding UTF8 }
 
+# La tache lancait PowerShell directement : une fenetre noire clignotait a chaque passage.
+# Elle passe une fois pour toutes par lancer-mise-a-jour.vbs, qui ne montre rien.
+$vbs = Join-Path $dossier 'lancer-mise-a-jour.vbs'
+$marque = Join-Path $dossier '.tache-sans-fenetre'
+if ((Test-Path $vbs) -and -not (Test-Path $marque)) {
+  try {
+    schtasks.exe /Create /TN 'Resold - mise a jour extension' /SC HOURLY /TR "wscript.exe `"$vbs`"" /F | Out-Null
+    if ($LASTEXITCODE -eq 0) { Set-Content -Path $marque -Value 'ok'; Noter 'Tache passee en mode sans fenetre' }
+  } catch { Noter "Tache non modifiee : $($_.Exception.Message)" }
+}
+
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   $local = (Get-Content (Join-Path $dossier 'manifest.json') -Raw | ConvertFrom-Json).version

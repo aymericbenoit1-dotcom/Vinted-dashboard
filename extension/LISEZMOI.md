@@ -178,6 +178,10 @@ arrêter : `desinstaller-mise-a-jour.cmd`.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Mise à jour sans fenêtre** (0.14.5) : la tâche passe par
+  `lancer-mise-a-jour.vbs`, qui ne montre rien ; plus de fenêtre noire qui
+  clignote. Une tâche déjà installée est corrigée toute seule au passage
+  suivant.
 - **Mise à jour automatique** (0.14.4) : voir plus haut. L'extension se
   recharge d'elle-même quand ses fichiers sur le disque changent de version.
 - **Radar relancé après une mise à jour** (0.14.3) : Chrome efface les alarmes
