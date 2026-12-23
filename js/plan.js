@@ -24,7 +24,7 @@ export function planParDefaut(ref) {
     debut: ref,
     budget: 50,          // € pour les premiers achats
     objectifJour: 50,    // € de bénéfice net par jour
-    annoncesJour: 5,     // annonces à publier par jour
+    annoncesJour: 7,     // annonces à publier par jour (5 jusqu'au 23/12/2026)
     coefficient: 3,      // prix affiché visé = coût × 3
     coefMin: 2,          // règle de prix : jamais sous 2 × le coût
     reinvestDebut: 70,   // % du bénéfice réinvesti les 3 premiers mois

@@ -3923,6 +3923,13 @@ function majCouleurBarre() {
 }
 rendreThemes();
 majCouleurBarre();
+// Demandé le 23/12/2026 : 7 annonces par jour au lieu de 5. Une seule fois par
+// appareil, et seulement si le plan était resté à 5 (un autre choix est gardé).
+if (!lireLocal('vinted-dashboard:annonces-7') && !donnees.exemple) {
+  const pl = donnees.reglages.plan;
+  if (pl && pl.annoncesJour === 5) { pl.annoncesJour = 7; pl.maj = new Date().toISOString(); sauver(); }
+  ecrireLocal('vinted-dashboard:annonces-7', '1');
+}
 afficherVersion();
 synchroniser();
 if (!donnees.exemple) retirerDoublons();

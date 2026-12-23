@@ -21,7 +21,7 @@ test('plan par défaut et réglages', () => {
   const p = P.planDe({}, '2026-12-01');
   assert.equal(p.budget, 50);
   assert.equal(p.objectifJour, 50);
-  assert.equal(p.annoncesJour, 5);
+  assert.equal(p.annoncesJour, 7);
   assert.equal(p.actif, false);
   const q = P.planDe({ plan: { budget: 80, coefficient: 0.5, debut: 'n’importe' } }, '2026-12-01');
   assert.equal(q.budget, 80);
@@ -75,7 +75,7 @@ test('rythme, progression et phases', () => {
   const r = P.rythme(d, plan, '2026-12-02');
   assert.equal(r.jour, 6);
   assert.equal(r.semaine, 9);
-  assert.equal(r.cibleSemaine, 15);
+  assert.equal(r.cibleSemaine, 21);
   const p = P.progression(d, plan, '2026-12-02');
   assert.equal(p.trente.jours, 3);
   assert.equal(p.trente.benefice, 30);
@@ -138,11 +138,11 @@ test('notifications : ta journée et URSSAF', async () => {
   const matins = p.filter((x) => x.type === 'matin');
   assert.equal(matins.length, 6); // aujourd'hui 9 h est passé
   assert.equal(matins[0].cle, 'matin-2026-12-04');
-  assert.equal(matins[0].corps, '5 annonces à publier · 1 à baisser.'); // sans l'extension : ancienne règle des 30 jours
+  assert.equal(matins[0].corps, '7 annonces à publier · 1 à baisser.'); // sans l'extension : ancienne règle des 30 jours
   const soir = p.find((x) => x.type === 'soir');
   assert.equal(soir.cle, 'soir-2026-12-03');
   assert.equal(new Date(soir.quand).getHours(), 21);
-  assert.match(soir.corps, /^0 \/ 5 annonces publiées, pas de vente\. Décembre : 30\s€ sur 1\s500\s€\.$/);
+  assert.match(soir.corps, /^0 \/ 7 annonces publiées, pas de vente\. Décembre : 30\s€ sur 1\s500\s€\.$/);
   const sem = p.find((x) => x.cle === 'semaine-2026-11-30');
   assert.equal(new Date(sem.quand).getDay(), 0);
   assert.match(sem.corps, /^1 vente et 30\s€ de bénéfice cette semaine\. Au rythme du mois/);
@@ -150,7 +150,7 @@ test('notifications : ta journée et URSSAF', async () => {
   const vinted = { ventes: [], annonces: [{ id: 'x1', favoris: 0, vues: 3, publie: '2026-11-01T10:00:00' }] };
   d.articles[0].annonceVinted = 'x1';
   const p2 = planning(d, { maintenant: new Date(2026, 11, 3, 9, 0), vinted });
-  assert.equal(p2.find((x) => x.type === 'matin').corps, '5 annonces à publier · 1 à republier.');
+  assert.equal(p2.find((x) => x.type === 'matin').corps, '7 annonces à publier · 1 à republier.');
   delete d.articles[0].annonceVinted;
   const u = p.filter((x) => x.type === 'urssaf');
   assert.deepEqual(u.map((x) => x.cle), ['urssaf-2026-12-7', 'urssaf-2026-12-3', 'urssaf-2026-12-1', 'urssaf-2026-12-0', 'urssaf-2026-12-0-soir']);
