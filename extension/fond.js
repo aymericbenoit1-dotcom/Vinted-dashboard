@@ -45,9 +45,10 @@ chrome.alarms.get('synchro').then((a) => { if (!a) programmer(); });
 // Une mise à jour ou un rechargement de l'extension efface les alarmes : le radar
 // ne repartait qu'au prochain changement de réglage. On le reprogramme s'il est activé.
 chrome.alarms.get('radar').then(async (a) => {
+  fermerOngletsShein().catch(() => {});
   if (a) return;
   const { radarReglage } = await lire('radarReglage');
-  if (radarReglage && radarReglage.actif) planifierRadar(3 + Math.random() * 7);
+  if (radarReglage && radarReglage.actif) await replanifierRadarPerdu();
 });
 chrome.runtime.onInstalled.addListener(programmer);
 chrome.runtime.onStartup.addListener(programmer);
@@ -364,8 +365,8 @@ async function synchroniser() {
         le: (rd && rd.le) || null, sheinLe: (rd && rd.shein && rd.shein.le) || null,
         erreur: (rd && rd.erreur) || null, pause: (rd && rd.pause) || null, aDeposer: !!radarADeposer,
       };
-      // Radar activé sans passage prévu (alarme perdue) : on le reprogramme.
-      if (rr && rr.actif && !al) planifierRadar(3 + Math.random() * 7);
+      // Radar activé sans passage prévu (alarme perdue) : on le reprogramme, sans jamais rapprocher les passages.
+      if (rr && rr.actif && !al) await replanifierRadarPerdu();
     }
     await deposerResume(resumeDepose);
     await ecrire({ dernierResume: resumeDepose });
@@ -611,13 +612,33 @@ async function lireOngletShein(id) {
   return chrome.tabs.sendMessage(id, { type: 'lire-shein' });
 }
 
+// Jamais plus d'une lecture de Shein toutes les 3 h, quoi qu'il arrive aux alarmes.
+const SHEIN_ECART_MIN_H = 3;
+
+/** Ferme les onglets Shein ouverts par le radar et restés ouverts (service worker arrêté en route). */
+async function fermerOngletsShein() {
+  const { ongletsShein = [] } = await lire('ongletsShein');
+  for (const id of ongletsShein) {
+    try { const t = await chrome.tabs.get(id); if (/shein\./i.test(t.url || t.pendingUrl || '')) await chrome.tabs.remove(id); } catch { /* déjà fermé */ }
+  }
+  if (ongletsShein.length) await ecrire({ ongletsShein: [] });
+}
+
 async function lirePagesShein(sh, reglage, tour) {
+  await fermerOngletsShein();
+  const { sheinDernierDebut } = await lire('sheinDernierDebut');
+  if (sheinDernierDebut && Date.now() - Date.parse(sheinDernierDebut) < SHEIN_ECART_MIN_H * 3600e3) return; // trop tôt : on ne rouvre rien
+  await ecrire({ sheinDernierDebut: new Date().toISOString() });
   const pages = L.choisirPagesShein(reglage, tour);
   let onglet = null;
+  // Chrome arrête un service worker inactif au bout de 30 s : pendant les pauses entre
+  // deux pages, un appel régulier le garde en vie, pour qu'il referme bien l'onglet.
+  const eveil = setInterval(() => { chrome.runtime.getPlatformInfo().catch(() => {}); }, 20000);
   try {
     for (const [i, page] of pages.entries()) {
       if (i) await pause(25000 + Math.random() * 35000);
-      onglet = onglet ? await chrome.tabs.update(onglet.id, { url: page.url }) : await chrome.tabs.create({ url: page.url, active: false });
+      if (onglet) onglet = await chrome.tabs.update(onglet.id, { url: page.url });
+      else { onglet = await chrome.tabs.create({ url: page.url, active: false }); await ecrire({ ongletsShein: [onglet.id] }); }
       await attendreChargement(onglet.id);
       await pause(2500 + Math.random() * 2500);
       const rep = await lireOngletShein(onglet.id).catch(() => null);
@@ -631,7 +652,8 @@ async function lirePagesShein(sh, reglage, tour) {
       sh.pages[page.cle].liens = rep.liens || 0;
     }
   } finally {
-    if (onglet) chrome.tabs.remove(onglet.id).catch(() => {});
+    clearInterval(eveil);
+    if (onglet) { await chrome.tabs.remove(onglet.id).catch(() => {}); await ecrire({ ongletsShein: [] }); }
   }
 }
 
@@ -666,6 +688,24 @@ async function redeposerRadar() {
 
 async function planifierRadar(dansMinutes) {
   chrome.alarms.create('radar', { delayInMinutes: dansMinutes });
+  await ecrire({ radarPrevu: new Date(Date.now() + dansMinutes * 60000).toISOString() });
+}
+
+/**
+ * Alarme du radar disparue (mise à jour, Chrome relancé) : on la remet à
+ * l'heure prévue, ou au plus tôt 4 h après le dernier passage commencé. Un
+ * passage en cours (alarme déjà consommée) ne déclenche donc rien de plus.
+ */
+async function replanifierRadarPerdu() {
+  const { radarPrevu, radarDebut } = await lire(['radarPrevu', 'radarDebut']);
+  const maintenant = Date.now();
+  const auPlusTot = Math.max(
+    radarPrevu ? Date.parse(radarPrevu) : 0,
+    radarDebut ? Date.parse(radarDebut) + (RADAR_INTERVALLE_MIN - 15) * 60000 : 0,
+    maintenant + 3 * 60000,
+  );
+  chrome.alarms.create('radar', { when: auPlusTot });
+  if (!radarPrevu || Date.parse(radarPrevu) < auPlusTot) await ecrire({ radarPrevu: new Date(auPlusTot).toISOString() });
 }
 
 /** Un appel du radar : jamais de rechargement d'onglet ni de nouvel essai. */
@@ -677,6 +717,7 @@ async function appelRadar(url, entetesDuSite = false) {
 }
 
 async function passageRadar(force = false) {
+  await ecrire({ radarDebut: new Date().toISOString() });
   try { await passageRadarSur(force); } catch (e) {
     planifierRadar(30); // onglet absent, PC qui se réveille : on réessaie dans 30 min
     const { radar = {} } = await lire('radar');
@@ -859,6 +900,6 @@ lire('radarReglage').then(async ({ radarReglage }) => {
   if (!radarReglage || !radarReglage.actif) return;
   // Une pause « session » d'une version d'avant (posée pour 24 h) est déjà finie : on repart sans attendre.
   const { radar } = await lire('radar');
-  if (radar && radar.pause && L.pauseSession(radar.pause)) { planifierRadar(3); return; }
-  if (!(await chrome.alarms.get('radar'))) planifierRadar(3);
+  if (await chrome.alarms.get('radar')) return;
+  await replanifierRadarPerdu();
 });

@@ -178,6 +178,13 @@ arrêter : `desinstaller-mise-a-jour.cmd`.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Fini les onglets Shein en série** (0.14.8) : quand Chrome arrêtait
+  l'extension au milieu d'une lecture de Shein, l'onglet restait ouvert et un
+  nouveau passage était reprogrammé quelques minutes plus tard. Maintenant :
+  jamais plus d'une lecture de Shein toutes les 3 h, une alarme perdue n'est
+  remise qu'à l'heure prévue (4 h après le dernier passage), l'extension reste
+  éveillée pendant la lecture, et un onglet resté ouvert est refermé au
+  passage suivant ou au redémarrage.
 - **Offres après les messages** (0.14.7) : les messages aux nouveaux favoris
   partent d'abord, les offres seulement quand aucun message n'attend. Le
   résumé donne les offres annonce par annonce (envoyées, en attente, prix),
