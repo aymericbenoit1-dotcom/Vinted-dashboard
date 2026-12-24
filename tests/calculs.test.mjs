@@ -351,3 +351,16 @@ test('reposts à relier : une vente dont le repost a été vendu puis annulé re
   assert.deepEqual(T.repostsEnAttente([v1, annule], '2026-12-22').map((a) => a.id), ['v1']);
   assert.deepEqual(T.repostsEnAttente([v1, { ...annule, annuleeLe: undefined }], '2026-12-22').map((a) => a.id), []);
 });
+
+test('vente par lot : chaque article vendu, prix partagé au prorata', async () => {
+  const V = await import('../js/vinted.js');
+  assert.deepEqual(V.partagerPrix(50, [30, 20]), [30, 20]);
+  assert.deepEqual(V.partagerPrix(10, [1, 1, 1]), [3.34, 3.33, 3.33]);
+  const articles = [
+    { id: 'a', titre: 'Robe A', statut: 'en_vente', annonceVinted: '1', prixAffiche: 30 },
+    { id: 'b', titre: 'Robe B', statut: 'en_vente', annonceVinted: '2', prixAffiche: 10 },
+  ];
+  const { reliees, aRelier } = V.relierVentes(articles, [{ id: 'v', titre: 'Lot', prix: 36, date: '2026-12-24', articles: ['1', '2'] }]);
+  assert.equal(aRelier.length, 0);
+  assert.deepEqual(reliees.map((x) => [x.article.id, x.vente.prix, x.vente.lot.n]), [['a', 27, 2], ['b', 9, 2]]);
+});

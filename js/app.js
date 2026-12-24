@@ -299,7 +299,8 @@ function appliquerVentesVinted() {
   if (retires) { sauver(); toast(retires > 1 ? `${retires} annonces mises à jour d’après Vinted` : 'Une annonce mise à jour d’après Vinted'); }
   let corriges = 0;
   for (const v of direct.ventes) {
-    const a = Number.isFinite(v.prix) && donnees.articles.find((x) => x.venteVinted === v.id && x.statut === 'vendu');
+    // Une vente par lot a son prix partagé entre ses articles : pas de correction article par article.
+    const a = Number.isFinite(v.prix) && !((v.articles || []).length > 1) && donnees.articles.find((x) => x.venteVinted === v.id && x.statut === 'vendu');
     if (a && a.prixVente !== v.prix) { journaliser(`Prix de vente corrigé d’après Vinted : « ${a.titre} » ${euros(a.prixVente)} → ${euros(v.prix)}`); a.prixVente = v.prix; corriges += 1; }
   }
   if (corriges) sauver();
@@ -315,7 +316,8 @@ function appliquerVentesVinted() {
     relierVente(article, vente, false);
     const v = { titre: article.titre, prix: vente.prix, photo: article.photoVinted || vente.photo || null, benefice: V.aCompleter(article) || article.coutAVenir ? null : C.margeArticle(article) };
     annonces.push(v);
-    journaliser(`${phrase} « ${article.titre} » vendue ${euros(vente.prix)}`, 'vente', { vente: { ...v, phrase } });
+    if (vente.lot) article.venteLot = { n: vente.lot.n, total: vente.lot.total };
+    journaliser(`${phrase} « ${article.titre} » vendue ${euros(vente.prix)}${vente.lot ? ` (lot de ${vente.lot.n} à ${euros(vente.lot.total)}, part au prorata du prix)` : ''}`, 'vente', { vente: { ...v, phrase } });
   }
   // Ventes déjà notées à la main : on retient seulement le lien, sans rien changer.
   for (const { vente, article } of dejaVendues) article.venteVinted = vente.id;

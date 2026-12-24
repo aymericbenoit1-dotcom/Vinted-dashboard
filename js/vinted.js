@@ -36,6 +36,16 @@ export function relierVentes(articles, ventes, { dejaReliees = new Set(), ignore
     if (venteAnnulee(v) || dejaReliees.has(v.id) || ignorees.has(v.id)) continue;
     // D'abord l'annonce exacte (identifiant Vinted), sans ambiguïté possible.
     const ids = (v.articles || []).map(String);
+    // Vente par lot (plusieurs annonces dans une commande) : chaque article du
+    // lot est vendu, le prix payé est partagé au prorata des prix affichés.
+    if (ids.length > 1) {
+      const lot = articles.filter((a) => a.annonceVinted && ids.includes(String(a.annonceVinted)) && !pris.has(a.id) && a.statut === 'en_vente');
+      if (lot.length) {
+        const parts = partagerPrix(v.prix, lot.map((a) => a.prixAffiche));
+        lot.forEach((a, i) => { reliees.push({ vente: { ...v, prix: parts[i], lot: { n: ids.length, total: v.prix } }, article: a }); pris.add(a.id); });
+        continue;
+      }
+    }
     if (ids.length) {
       const parId = articles.find((a) => a.annonceVinted && ids.includes(String(a.annonceVinted)) && !pris.has(a.id) && (a.statut === 'en_vente' || (a.statut === 'vendu' && !a.venteVinted)));
       if (parId) { (parId.statut === 'vendu' ? dejaVendues : reliees).push({ vente: v, article: parId }); pris.add(parId.id); continue; }
@@ -57,6 +67,24 @@ export function relierVentes(articles, ventes, { dejaReliees = new Set(), ignore
     if (choisi) { reliees.push({ vente: v, article: choisi }); pris.add(choisi.id); } else aRelier.push(v);
   }
   return { reliees, aRelier, dejaVendues };
+}
+
+/**
+ * Partage un prix total entre plusieurs articles, au prorata de leurs prix
+ * affichés (à parts égales s'ils manquent), au centime près : la somme des
+ * parts fait exactement le total.
+ */
+export function partagerPrix(total, poids) {
+  if (!Number.isFinite(total)) return poids.map(() => null);
+  const w = poids.map((p) => (Number.isFinite(p) && p > 0 ? p : 0));
+  const somme = w.reduce((t, x) => t + x, 0);
+  const base = somme > 0 ? w : w.map(() => 1);
+  const sb = base.reduce((t, x) => t + x, 0);
+  const cents = Math.round(total * 100);
+  const parts = base.map((x) => Math.floor((cents * x) / sb));
+  let reste = cents - parts.reduce((t, x) => t + x, 0);
+  for (let i = 0; reste > 0; i = (i + 1) % parts.length, reste -= 1) parts[i] += 1;
+  return parts.map((c) => c / 100);
 }
 
 /** Le premier jour où tu as utilisé Resold (première date d'un article). */
