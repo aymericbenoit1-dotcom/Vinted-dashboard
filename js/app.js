@@ -264,6 +264,7 @@ function appliquerVentesVinted() {
   }
   // Favoris et vues de chaque annonce, relevés tant qu'elle est en ligne :
   // une fois vendue, l'annonce quitte la liste et l'article garde le dernier relevé.
+  const actives0 = new Map(direct.annonces.filter(V.annonceActive).map((x) => [String(x.id), x]));
   let relevesMaj = 0;
   for (const a of donnees.articles) {
     if (a.statut === 'vendu') continue;
@@ -275,6 +276,17 @@ function appliquerVentesVinted() {
     relevesMaj += 1;
   }
   if (relevesMaj) sauver();
+  // Titre modifié sur Vinted (annonce corrigée après un masquage, par exemple) : Resold suit.
+  let titresMaj = 0;
+  for (const a of donnees.articles) {
+    if (a.statut === 'vendu' || !a.annonceVinted) continue;
+    const x = actives0.get(String(a.annonceVinted));
+    if (!x || !x.titre || x.titre === a.titre) continue;
+    journaliser(`Titre modifié sur Vinted : « ${a.titre} » → « ${x.titre} »`);
+    a.titre = x.titre;
+    titresMaj += 1;
+  }
+  if (titresMaj) sauver();
   // Annonce masquée puis réaffichée : l'article revient en vente.
   const actives = new Map(direct.annonces.filter(V.annonceActive).map((x) => [String(x.id), x]));
   for (const a of donnees.articles) {
