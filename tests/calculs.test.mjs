@@ -364,3 +364,21 @@ test('vente par lot : chaque article vendu, prix partagé au prorata', async () 
   assert.equal(aRelier.length, 0);
   assert.deepEqual(reliees.map((x) => [x.article.id, x.vente.prix, x.vente.lot.n]), [['a', 27, 2], ['b', 9, 2]]);
 });
+
+test('commande groupée : un seul port, partagé au prorata', async () => {
+  const A = await import('../js/achats.js');
+  const d = {
+    achats: [
+      { id: 'x', montantArticles: 12, fraisPort: 2.5, fraisProtection: 0 },
+      { id: 'y', montantArticles: 8, fraisPort: 2.5, fraisProtection: 0 },
+    ],
+    articles: [
+      { id: 'a', statut: 'vendu', origine: 'achat', achatId: 'x', prixAchat: 14.5, dateVente: '2026-12-23' },
+      { id: 'b', statut: 'vendu', origine: 'achat', achatId: 'y', prixAchat: 10.5, dateVente: '2026-12-23' },
+    ],
+  };
+  const g = A.grouperAchats(d, ['a', 'b'], { port: 2.5, creerId: () => 'z' });
+  assert.equal(A.totalAchat(g), 22.5);
+  assert.deepEqual(d.achats.map((x) => x.id), ['z']);
+  assert.deepEqual(d.articles.map((a) => [a.achatId, a.prixAchat]), [['z', 13.5], ['z', 9]]);
+});

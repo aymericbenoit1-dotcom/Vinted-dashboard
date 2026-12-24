@@ -5,7 +5,7 @@ import { charger, enregistrer, normaliser, donneesVides, demanderPersistance, no
 import { barresGroupees, barresHorizontales, courbes } from './graphiques.js';
 import { donneesExemple, TITRES_EXEMPLE, LIBELLES_EXEMPLE } from './exemple.js';
 import { icone } from './icones.js';
-import { totalAchat, repartir, statsAchat, syntheseAchats, SOURCES, assurerAchats } from './achats.js';
+import { totalAchat, repartir, statsAchat, syntheseAchats, SOURCES, assurerAchats, grouperAchats } from './achats.js';
 import { instantane, horodater, fusionner, versGist, trouverOuCreerGist, lireGist, ecrireGist, ecrireCommandes, ecrireVeille } from './sync.js';
 import * as SYNC from './sync.js';
 import * as V from './vinted.js';
@@ -1017,6 +1017,69 @@ document.addEventListener('click', (e) => {
   $('#dialogue-stats-favoris').showModal();
 });
 
+// ---------- Commande Shein groupée : plusieurs robes dans le même panier, frais payés une fois ----------
+function candidatsGroupe() {
+  const limite = C.ajouterJoursIso(ref(), -21);
+  return donnees.articles.filter((a) => {
+    if (a.statut !== 'vendu') return false;
+    if (a.aCommander) return true;
+    const ach = donnees.achats.find((x) => x.id === a.achatId);
+    return ach && ach.source === 'Shein' && (a.dateVente || '') >= limite;
+  }).sort((a, b) => (b.dateVente || '').localeCompare(a.dateVente || ''));
+}
+function fraisActuels(ids) {
+  const achats = new Set(donnees.articles.filter((a) => ids.includes(a.id)).map((a) => a.achatId).filter(Boolean));
+  return donnees.achats.filter((x) => achats.has(x.id)).reduce((t, x) => t + (x.fraisPort || 0) + (x.fraisProtection || 0), 0);
+}
+function ouvrirGroupe(preselection = []) {
+  const liste = candidatsGroupe();
+  const f = $('#form-groupe');
+  const pre = new Set(preselection.length ? preselection : []);
+  $('#groupe-liste').innerHTML = liste.length ? liste.map((a) => {
+    const ach = donnees.achats.find((x) => x.id === a.achatId);
+    const groupe = ach && donnees.articles.filter((x) => x.achatId === ach.id).length > 1;
+    const prix = ach && !groupe ? ach.montantArticles : a.coutPrevu ? a.coutPrevu.prix : a.prixAchat;
+    return `<label class="groupe-ligne">${a.photoVinted ? `<img src="${esc(a.photoVinted)}" alt="" loading="lazy">` : '<span class="offre-sans-photo"></span>'}
+      <span class="offre-texte"><strong>${esc(a.titre)}</strong><small>Vendue le ${dateFr(a.dateVente).slice(0, 5)}${Number.isFinite(prix) && prix > 0 ? ` · robe ${euros(prix)}` : ''}${groupe ? ' · déjà groupée' : ach ? ` · frais comptés ${euros((ach.fraisPort || 0) + (ach.fraisProtection || 0))}` : ' · à commander'}</small></span>
+      <input type="checkbox" name="art" value="${esc(a.id)}" ${pre.has(a.id) ? 'checked' : ''}></label>`;
+  }).join('') : '<p class="vide">Aucune vente Shein des 3 dernières semaines.</p>';
+  f.port.value = String(RAD.reglesShein(reglageShein()).port);
+  f.protection.value = '0';
+  majGroupe();
+  $('#dialogue-groupe').showModal();
+}
+function majGroupe() {
+  const f = $('#form-groupe');
+  const ids = [...f.querySelectorAll('[name=art]:checked')].map((x) => x.value);
+  const avant = fraisActuels(ids);
+  const apres = (Number(f.port.value) || 0) + (Number(f.protection.value) || 0);
+  $('#groupe-bilan').innerHTML = ids.length < 2 ? 'Coche au moins 2 robes commandées ensemble.'
+    : `${ids.length} robes · frais comptés aujourd’hui <b>${euros(avant)}</b> → <b>${euros(apres)}</b>${avant > apres ? ` · <span class="fort">+${euros(avant - apres)} de bénéfice</span>` : ''}`;
+  f.querySelector('[type=submit]').disabled = ids.length < 2;
+}
+$('#form-groupe').addEventListener('input', majGroupe);
+$('#form-groupe').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.currentTarget;
+  const ids = [...f.querySelectorAll('[name=art]:checked')].map((x) => x.value);
+  if (ids.length < 2) return;
+  const achat = grouperAchats(donnees, ids, { port: Number(f.port.value) || 0, protection: Number(f.protection.value) || 0, creerId: nouvelId });
+  if (!achat) return;
+  for (const a of donnees.articles) if (ids.includes(a.id)) delete a.aCommander;
+  journaliser(`Commande Shein groupée : ${ids.length} robes, ${euros(achat.fraisPort + achat.fraisProtection)} de frais payés une fois`);
+  sauver();
+  fermerDialogue($('#dialogue-groupe'));
+  toast(`Commande groupée notée : ${euros(totalAchat(achat))} au total`);
+  rendre();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-groupe]');
+  if (!b) return;
+  const pre = b.dataset.groupe === 'tous' ? [] : donnees.articles.filter((a) => a.aCommander).map((a) => a.id);
+  if ($('#dialogue-taches').open) fermerDialogue($('#dialogue-taches'));
+  ouvrirGroupe(pre);
+});
+
 // ---------- Offres aux favoris (bouton discret de la carte Vinted, statistiques en fenêtre) ----------
 function chiffresOffres(fav) {
   const fiches = Object.entries(fav.offres || {}).map(([id, o]) => ({ id, ...o }));
@@ -1333,7 +1396,7 @@ function dessinerTaches() {
       <span class="tache-texte"><span class="tache-tete"><span class="tache-source">⚡ ${esc(x.source)}</span>${ech(x.echeance)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}${x.lienArticle ? `<a class="tache-voir" href="${esc(x.lienArticle)}" target="_blank" rel="noopener">Voir l’annonce ↗</a>` : ''}
         ${x.jumeaux ? `<small class="tache-jumeaux">${x.jumeaux} ventes de cet article : la photo, le prix et la conversation font la différence</small>` : ''}
         ${x.action === 'delai' ? `<span class="tache-actions">${x.lien ? `<a class="bouton principal petit" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir la conversation</a>` : ''}<label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
-        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}${x.sansRepost ? `<button type="button" class="secondaire petit" data-sans-repost="${esc(x.cible)}">Pas de repost</button>` : ''}${x.relance ? `<button type="button" class="secondaire petit" data-sans-relance="${esc(x.cible)}">Supprimer</button>` : ''}</span>` : ''}</span></div>`;
+        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}${x.action === 'commande' && donnees.articles.filter((a) => a.aCommander).length > 1 ? `<button type="button" class="secondaire petit" data-groupe="${esc(x.cible)}">Même panier…</button>` : ''}${x.sansRepost ? `<button type="button" class="secondaire petit" data-sans-repost="${esc(x.cible)}">Pas de repost</button>` : ''}${x.relance ? `<button type="button" class="secondaire petit" data-sans-relance="${esc(x.cible)}">Supprimer</button>` : ''}</span>` : ''}</span></div>`;
   const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>
@@ -3263,6 +3326,7 @@ function rendreAchats() {
   const taux = achetes.length ? revendus.length / achetes.length : null;
 
   vue.innerHTML = `
+    <div class="barre-groupe"><button type="button" class="secondaire petit" data-groupe="tous">🛒 Robes Shein commandées ensemble</button></div>
     <div class="kpis">
       ${kpi({ cle: 'totalAchats', libelle: 'Dépensé en achats', icone: 'sac', valeur: euros(total), anim: { v: total, f: 'euro' }, sous: `dont <span class="fort">${euros(ceMois)}</span> ce mois-ci` })}
       ${kpi({ libelle: 'Articles achetés', icone: 'boite', valeur: String(achetes.length), anim: { v: achetes.length, f: 'nb' }, sous: achetes.length ? `coût moyen ${euros(total / achetes.length)}` : '' })}

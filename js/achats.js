@@ -97,3 +97,51 @@ export function syntheseAchats(achats, articles) {
     nbArticlesEnStock: stats.reduce((s, x) => s + x.nbEnStock, 0),
   };
 }
+
+/**
+ * Plusieurs articles commandés dans le même panier (Shein) : leurs achats
+ * deviennent un seul achat, avec le port et la protection payés une fois.
+ * Chaque article garde le prix de ses articles et prend sa part des frais,
+ * au prorata de ce prix. Les achats d'avant, s'ils ne servaient qu'à ces
+ * articles, disparaissent. Modifie `donnees` et renvoie le nouvel achat.
+ */
+export function grouperAchats(donnees, articleIds, { port = 0, protection = 0, date = null, source = 'Shein', creerId }) {
+  const arts = donnees.articles.filter((a) => articleIds.includes(a.id));
+  if (arts.length < 2) return null;
+  // Prix des articles seuls : celui de leur achat (hors frais), sinon le coût prévu.
+  const prixSeul = (a) => {
+    const ach = donnees.achats.find((x) => x.id === a.achatId);
+    const partage = ach && donnees.articles.filter((x) => x.achatId === ach.id).length > 1;
+    if (ach && !partage) return n(ach.montantArticles);
+    if (a.coutPrevu && a.coutPrevu.prix > 0) return n(a.coutPrevu.prix);
+    return n(a.prixAchat);
+  };
+  const prix = arts.map(prixSeul);
+  const anciens = new Set(arts.map((a) => a.achatId).filter(Boolean));
+  const achat = {
+    id: creerId(), date: date || arts.map((a) => a.dateVente || a.dateAchat).filter(Boolean).sort()[0] || null,
+    source, vendeur: '', montantArticles: arrondi(prix.reduce((s, x) => s + x, 0)),
+    fraisPort: arrondi(n(port)), fraisProtection: arrondi(n(protection)),
+    notes: `Commande groupée (${arts.length} articles, frais payés une fois)`,
+  };
+  donnees.achats.push(achat);
+  const frais = achat.fraisPort + achat.fraisProtection;
+  const parts = (() => {
+    const somme = prix.reduce((s, x) => s + x, 0);
+    const centimes = Math.round(frais * 100);
+    const p = prix.map((x) => Math.floor((centimes * (somme > 0 ? x : 1)) / (somme > 0 ? somme : prix.length)));
+    let reste = centimes - p.reduce((s, x) => s + x, 0);
+    for (let i = 0; reste > 0; i = (i + 1) % p.length, reste -= 1) p[i] += 1;
+    return p.map((c) => c / 100);
+  })();
+  arts.forEach((a, i) => {
+    a.achatId = achat.id;
+    a.origine = 'achat';
+    a.prixAchat = arrondi(prix[i] + parts[i]);
+    a.dateAchat = achat.date;
+    delete a.coutAVenir;
+  });
+  const utilises = new Set(donnees.articles.map((a) => a.achatId));
+  donnees.achats = donnees.achats.filter((x) => !anciens.has(x.id) || utilises.has(x.id));
+  return achat;
+}

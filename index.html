@@ -272,6 +272,25 @@
       <div class="feuille-corps" id="offres-corps"></div>
     </div>
   </dialog>
+  <dialog id="dialogue-groupe" class="feuille" aria-labelledby="groupe-titre">
+    <form id="form-groupe" class="feuille-form">
+      <header class="feuille-tete">
+        <button type="button" class="bouton-texte" data-fermer>Annuler</button>
+        <h2 id="groupe-titre">Même panier Shein</h2>
+        <span></span>
+      </header>
+      <div class="feuille-corps">
+        <p class="note">Coche les robes commandées dans le même panier : leurs achats n’en font plus qu’un, avec le port et la protection payés une seule fois, partagés entre elles au prorata de leur prix.</p>
+        <div class="groupe-liste" id="groupe-liste"></div>
+        <div class="groupe-frais">
+          <label>Port payé<input name="port" type="number" inputmode="decimal" step="0.01" min="0"></label>
+          <label>Protection payée<input name="protection" type="number" inputmode="decimal" step="0.01" min="0"></label>
+        </div>
+        <p class="groupe-bilan" id="groupe-bilan"></p>
+        <button type="submit" class="principal">Regrouper</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="dialogue-notifs" class="feuille" aria-labelledby="notifs-titre">
     <div class="feuille-form">
       <header class="feuille-tete">

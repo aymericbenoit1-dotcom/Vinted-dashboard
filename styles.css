@@ -1473,3 +1473,13 @@ body.sans-defilement { overflow: hidden; }
 .offre-encours { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 #offres-corps .fav-flux { display: flex; flex-direction: column; gap: 6px; --ff: var(--positif, #3ddc84); }
 #offres-corps .fav-flux.fav-pause { --ff: #f5a524; } #offres-corps .fav-flux.fav-arrete { --ff: var(--negatif, #ff5a5a); } #offres-corps .fav-flux.fav-coupe { --ff: var(--texte-3); }
+
+/* Même panier Shein */
+.barre-groupe { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.groupe-liste { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.groupe-ligne { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 12px; background: var(--surface-2); cursor: pointer; min-height: 56px; }
+.groupe-ligne img { flex: none; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+.groupe-ligne input { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }
+.groupe-frais { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.groupe-bilan { font-size: .86rem; color: var(--texte-2); margin: 10px 0; }
+#groupe-liste .groupe-ligne { flex-direction: row; text-align: left; } #groupe-liste .offre-texte { align-items: flex-start; }
