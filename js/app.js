@@ -390,7 +390,17 @@ function importerAnnonces() {
   for (const a of donnees.articles) {
     const x = a.statut === 'en_vente' && a.annonceVinted && parId.get(String(a.annonceVinted));
     const jour = x && x.publie && PG.jourLocal(x.publie);
-    if (jour && !a.republieLe && !(a.annoncesPrecedentes || []).length && a.dateMiseEnLigne !== jour) { a.dateMiseEnLigne = jour; datesMaj += 1; }
+    // Seulement vers le passé : quand Vinted ne donne pas la date de création, la date lue
+    // est celle de la première photo, qui change si tu remplaces les photos (annonce
+    // modifiée ou démasquée) ; elle ne doit pas compter l'annonce comme publiée ce jour-là.
+    if (jour && !a.republieLe && !(a.annoncesPrecedentes || []).length && (!a.dateMiseEnLigne || jour < a.dateMiseEnLigne)) { a.dateMiseEnLigne = jour; datesMaj += 1; }
+  }
+  // Une annonce importée depuis Vinted était déjà en ligne à son import : sa date ne peut
+  // pas être plus récente (répare les dates avancées par une modification de photos).
+  for (const a of donnees.articles) {
+    if (!a.annonceAuto || !a.creeA || a.republieLe || (a.annoncesPrecedentes || []).length) continue;
+    const importe = PG.jourLocal(a.creeA);
+    if (importe && a.dateMiseEnLigne && a.dateMiseEnLigne > importe) { a.dateMiseEnLigne = importe; datesMaj += 1; }
   }
   const creees = [];
   for (const x of nouvelles) {
