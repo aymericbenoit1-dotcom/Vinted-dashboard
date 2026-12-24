@@ -33,6 +33,32 @@
     return a;
   }
 
+  /**
+   * Les prix d'une carte, sans les montants d'économie (« Économiser 10,13 € »,
+   * « -10,13 € », « 10,13 € de réduction ») ni l'écart entre deux autres prix
+   * (prix barré − prix soldé), qui passait pour le prix payé.
+   */
+  function prixDeCarte(texte) {
+    const lus = [];
+    for (const x of texte.matchAll(/(\d{1,3}(?:[.,]\d{2}))\s?€|€\s?(\d{1,3}(?:[.,]\d{2}))/g)) {
+      const v = nombre(x[1] || x[2]);
+      if (v === null || v <= 0) continue;
+      const avant = texte.slice(Math.max(0, x.index - 24), x.index);
+      const apres = texte.slice(x.index + x[0].length, x.index + x[0].length + 16);
+      if (/([ée]conomi|save|saving|off|r[ée]duc|remise|jusqu|up to|coupon|bon d)[^\d]*$/i.test(avant) || /-\s*$/.test(avant)) continue;
+      if (/^\s*(de\s+)?(r[ée]duc|remise|off|[ée]conomi)/i.test(apres)) continue;
+      lus.push(v);
+    }
+    // Trois montants dont l'un est la somme des deux autres (barré = soldé + économie) :
+    // on écarte le dernier affiché des deux petits, Shein montrant le prix soldé d'abord.
+    const c = lus.map((v) => Math.round(v * 100));
+    const ecartes = new Set();
+    for (let a = 0; a < c.length; a += 1) for (let i = 0; i < c.length; i += 1) for (let j = i + 1; j < c.length; j += 1) {
+      if (a !== i && a !== j && c[i] + c[j] === c[a]) ecartes.add(j);
+    }
+    return lus.filter((_, i) => !ecartes.has(i));
+  }
+
   function lire() {
     const vus = new Map();
     for (const a of document.querySelectorAll('a[href*="-p-"]')) {
@@ -41,7 +67,7 @@
       if (!m || vus.has(m[1])) continue;
       const carte = carteDe(a);
       const texte = carte.innerText || '';
-      const prix = [...texte.matchAll(/(\d{1,3}(?:[.,]\d{2}))\s?€|€\s?(\d{1,3}(?:[.,]\d{2}))/g)].map((x) => nombre(x[1] || x[2])).filter((v) => v !== null && v > 0);
+      const prix = prixDeCarte(texte);
       if (!prix.length) continue;
       const img = carte.querySelector('img');
       const titre = (a.getAttribute('aria-label') || (img && img.getAttribute('alt')) || a.getAttribute('title') || '').trim();
