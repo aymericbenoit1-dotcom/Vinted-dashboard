@@ -670,7 +670,7 @@ function carteRadarChoix(c) {
       <strong class="radar-titre">${esc(c.titre)}</strong>
       <span class="radar-prix">Shein ${Number.isFinite(c.prix) ? fmtEuro.format(c.prix) : '—'}${Number.isFinite(c.revente) ? ` · se vend ≈ ${fmtEuro.format(c.revente)} sur Vinted` : ''} · retenue ${depuis(c.le)}</span>
       <span class="note">À vérifier sur Shein : taille S, prix, entrepôt UE.</span>
-      <span class="radar-actions"><a class="bouton secondaire petit" href="${esc(c.url)}" target="_blank" rel="noopener">Voir sur Shein</a>
+      <span class="radar-actions"><a class="bouton secondaire petit" href="${esc(c.url)}" target="_blank" rel="noopener" data-safari>Voir sur Shein</a>
         <button type="button" class="principal petit" data-radar-fait="${esc(c.id)}">Publiée ✓</button></span>
     </div>
   </article>`;
@@ -704,7 +704,7 @@ function carteShein(p, regles) {
       <span class="shein-ligne"><span>Marge</span><b class="${p.marge >= 0 ? 'positif' : 'negatif'}">≈ ${p.marge >= 0 ? '+' : ''}${fmtEuro.format(p.marge)}</b><small>${v.favTop ? `demande : ${String(v.favTop).replace('.', ',')} ❤ en moyenne sur les 10 plus aimées` : 'peu de favoris sur ces annonces'}</small></span>` : v ? `<span class="note">Recherche Vinted « ${esc(v.requete)} » : ${v.n} annonce${v.n > 1 ? 's' : ''}, pas assez pour juger.</span>` : '<span class="note">Le PC vérifiera son prix sur Vinted à un prochain passage.</span>'}
       <span class="radar-date">${Number.isFinite(p.note) ? `★ ${String(p.note).replace('.', ',')}${p.avis ? ` (${esc(p.avis)} avis)` : ''}` : 'Note non lue'} · ${p.ue ? 'Entrepôt UE' : 'Entrepôt UE à vérifier'}${p.vendus ? ` · ${esc(p.vendus)} vendus` : ''}</span>
       ${v && v.requete ? `<span class="radar-tag">Vinted : « ${esc(v.requete)} »</span>` : ''}
-      <span class="radar-actions"><a class="bouton principal petit" href="${esc(p.lien || RAD.lienShein(p.titre))}" target="_blank" rel="noopener">Voir sur Shein</a>
+      <span class="radar-actions"><a class="bouton principal petit" href="${esc(p.lien || RAD.lienShein(p.titre))}" target="_blank" rel="noopener" data-safari>Voir sur Shein</a>
         ${choisi ? '<span class="radar-choisi">✓ À publier</span>' : `<button type="button" class="secondaire petit" data-shein-choix="${esc(p.id)}">Je la prends</button>`}
         ${v && v.requete ? `<a class="lien-discret" href="https://www.vinted.fr/catalog?search_text=${encodeURIComponent(v.requete)}" target="_blank" rel="noopener">Voir sur Vinted</a>` : ''}
         <button type="button" class="lien-discret" data-shein-cacher="${esc(p.id)}">Pas pour moi</button></span>
@@ -1102,6 +1102,18 @@ document.addEventListener('click', (e) => {
   ouvrirGroupe(pre);
 });
 
+// ---------- Liens Shein : dans le vrai Safari, où tu restes connecté ----------
+// Resold installé sur l'iPhone ouvre les autres sites dans un navigateur intégré,
+// sans ta session Shein. Le préfixe x-safari- (iOS 17+) les ouvre dans Safari ;
+// un appui long sur le bouton garde le menu de l'iPhone en secours.
+const IOS_INSTALLE = /iP(hone|ad|od)/.test(navigator.userAgent) && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-safari]');
+  if (!a || !IOS_INSTALLE || !/^https:\/\//.test(a.href)) return;
+  e.preventDefault();
+  location.href = `x-safari-${a.href}`;
+});
+
 // ---------- Offres aux favoris (bouton discret de la carte Vinted, statistiques en fenêtre) ----------
 function chiffresOffres(fav) {
   const fiches = Object.entries(fav.offres || {}).map(([id, o]) => ({ id, ...o }));
@@ -1418,7 +1430,7 @@ function dessinerTaches() {
       <span class="tache-texte"><span class="tache-tete"><span class="tache-source">⚡ ${esc(x.source)}</span>${ech(x.echeance)}</span><strong>${esc(x.titre)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}${x.lienArticle ? `<a class="tache-voir" href="${esc(x.lienArticle)}" target="_blank" rel="noopener">Voir l’annonce ↗</a>` : ''}
         ${x.jumeaux ? `<small class="tache-jumeaux">${x.jumeaux} ventes de cet article : la photo, le prix et la conversation font la différence</small>` : ''}
         ${x.action === 'delai' ? `<span class="tache-actions">${x.lien ? `<a class="bouton principal petit" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir la conversation</a>` : ''}<label class="bouton secondaire petit choix-date">${x.limiteSource === 'notee' ? 'Changer le délai' : 'Délai prolongé ?'}<input type="date" data-delai="${esc(x.cible)}" value="${esc(x.echeance || '')}" aria-label="Nouvelle date limite d’envoi"></label></span>` : ''}
-        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener">Ouvrir Shein</a>' : ''}${x.action === 'commande' && donnees.articles.filter((a) => a.aCommander).length > 1 ? `<button type="button" class="secondaire petit" data-groupe="${esc(x.cible)}">Même panier…</button>` : ''}${x.sansRepost ? `<button type="button" class="secondaire petit" data-sans-repost="${esc(x.cible)}">Pas de repost</button>` : ''}${x.relance ? `<button type="button" class="secondaire petit" data-sans-relance="${esc(x.cible)}">Supprimer</button>` : ''}</span>` : ''}</span></div>`;
+        ${x.action && x.action !== 'delai' ? `<span class="tache-actions"><button type="button" class="${x.action === 'commande' || x.action === 'offre-auto' ? 'principal' : 'secondaire'} petit" data-faire="${x.action}" data-cible="${esc(x.cible || '')}" data-id="${esc(x.id)}"${x.action === 'offre-auto' ? ` data-prix="${x.prix}" data-ancien="${x.ancien}" data-vinted="${esc(x.vinted)}"` : ''}>${x.action === 'offre-auto' ? `Envoyer aux ${x.connus > 1 ? `${x.connus} favoris` : 'favori'}` : boutons[x.action]}</button>${x.action === 'commande' ? '<a class="bouton secondaire petit" href="https://www.shein.com/" target="_blank" rel="noopener" data-safari>Ouvrir Shein</a>' : ''}${x.action === 'commande' && donnees.articles.filter((a) => a.aCommander).length > 1 ? `<button type="button" class="secondaire petit" data-groupe="${esc(x.cible)}">Même panier…</button>` : ''}${x.sansRepost ? `<button type="button" class="secondaire petit" data-sans-repost="${esc(x.cible)}">Pas de repost</button>` : ''}${x.relance ? `<button type="button" class="secondaire petit" data-sans-relance="${esc(x.cible)}">Supprimer</button>` : ''}</span>` : ''}</span></div>`;
   const lignePerso = (x) => `<div class="tache ${x.echeance && x.echeance < r ? 'rouge' : ''}${entree(x.id)}">
       <button type="button" class="coche-tache" data-cocher="${esc(x.id)}" aria-label="Marquer fait"></button>
       <span class="tache-texte"><strong>${esc(x.texte)}</strong>${x.repetition ? `<small>${{ jour: 'Chaque jour', semaine: 'Chaque semaine', mois: 'Chaque mois' }[x.repetition]}</small>` : ''}</span>
