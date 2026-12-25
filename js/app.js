@@ -1000,8 +1000,9 @@ function rendreStatsFavoris() {
     </div>
     ${barres.length > 1 ? `<div class="sf-courbe">
       <div class="sf-courbe-tete"><span>Favoris par ${parMois ? 'mois' : 'jour'}</span><span>${s.meilleur && s.meilleur.favoris ? `record ${s.meilleur.favoris} ❤ le ${jourCourt(s.meilleur.jour)}` : ''}</span></div>
-      <div class="sf-barres" style="--n:${barres.length}">${barres.map((b) => `<span class="sf-barre" style="--h:${((b.favoris / max) * 100).toFixed(1)}%" title="${esc(libelle(b))} : ${b.favoris} favoris, ${b.messages} messages">${barres.length <= 14 ? `<em>${b.favoris}</em>` : ''}<i></i></span>`).join('')}</div>
+      <div class="sf-barres" style="--n:${barres.length}">${barres.map((b) => `<span class="sf-barre" role="button" tabindex="0" style="--h:${((b.favoris / max) * 100).toFixed(1)}%" data-sf-detail="${esc(`${parMois ? libelle(b) : new Date(`${b.cle}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} : ${b.favoris} favori${b.favoris > 1 ? 's' : ''} · ${b.messages} message${b.messages > 1 ? 's' : ''}${b.offres ? ` · ${b.offres} offre${b.offres > 1 ? 's' : ''}` : ''}`)}" title="${esc(libelle(b))} : ${b.favoris} favoris, ${b.messages} messages">${barres.length <= 14 ? `<em>${b.favoris}</em>` : ''}<i></i></span>`).join('')}</div>
       <div class="sf-courbe-pied"><span>${esc(libelle(barres[0]))}</span><span>${esc(libelle(barres[barres.length - 1]))}</span></div>
+      <p class="sf-detail" id="sf-detail">Touche une barre pour voir son jour.</p>
     </div>` : ''}
     <h3 class="sf-titre">Les annonces les plus aimées</h3>
     ${top ? `<ol class="sf-annonces">${top}</ol>` : '<p class="note">Aucun favori sur cette période.</p>'}
@@ -1018,6 +1019,17 @@ function rendreStatsFavoris() {
     d.addEventListener('change', maj);
     f.addEventListener('change', maj);
   }
+  // Une barre touchée : sa date et ses chiffres sous le graphique.
+  corps.querySelectorAll('[data-sf-detail]').forEach((b) => {
+    const montrer = () => {
+      corps.querySelectorAll('.sf-barre.choisie').forEach((x) => x.classList.remove('choisie'));
+      b.classList.add('choisie');
+      const t = b.dataset.sfDetail;
+      corps.querySelector('#sf-detail').textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    };
+    b.addEventListener('click', montrer);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); montrer(); } });
+  });
   const active = corps.querySelector('.pilules .active');
   if (active) active.parentElement.scrollLeft = Math.max(0, active.offsetLeft - 40);
 }

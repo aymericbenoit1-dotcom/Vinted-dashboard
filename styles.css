@@ -1483,3 +1483,9 @@ body.sans-defilement { overflow: hidden; }
 .groupe-frais { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .groupe-bilan { font-size: .86rem; color: var(--texte-2); margin: 10px 0; }
 #groupe-liste .groupe-ligne { flex-direction: row; text-align: left; } #groupe-liste .offre-texte { align-items: flex-start; }
+
+/* Favoris par jour : barre touchée */
+.sf-barre { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sf-barres:has(.choisie) .sf-barre:not(.choisie) i { opacity: .45; }
+.sf-barre.choisie em { color: var(--texte); font-weight: 700; }
+.sf-detail { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: .84rem; color: var(--texte-2); text-align: center; }
