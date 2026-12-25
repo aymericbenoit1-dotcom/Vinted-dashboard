@@ -986,7 +986,12 @@ function rendreStatsFavoris() {
     const titre = (a && a.titre) || (art && art.titre) || 'Annonce retirée';
     const photo = (a && a.photo) || (art && art.photoVinted) || null;
     const etatA = art && art.statut === 'vendu' ? ' · vendue' : a && (a.masquee || a.fermee) ? ' · plus en ligne' : '';
-    return `<li class="sf-annonce">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sans-photo"></span>'}<span><strong>${esc(titre)}</strong><small>${s.favoris ? Math.round((x.favoris / s.favoris) * 100) : 0} % des favoris de la période${etatA}</small></span><b>${x.favoris} ❤</b></li>`;
+    return `<li class="sf-annonce">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sans-photo"></span>'}<span><strong>${esc(titre)}</strong><small>${(() => {
+      // Le compteur de Vinted ne garde que les favoris encore là : beaucoup sont retirés après le message ou la vente.
+      const encore = a && Number.isFinite(a.favoris) && !a.masquee && !a.fermee ? a.favoris : null;
+      const aLaVente = art && art.statut === 'vendu' && art.statsVinted && Number.isFinite(art.statsVinted.favoris) ? art.statsVinted.favoris : null;
+      return encore !== null ? `${encore} encore en favori sur Vinted${etatA}` : aLaVente !== null ? `${aLaVente} en favori au dernier relevé${etatA}` : `${s.favoris ? Math.round((x.favoris / s.favoris) * 100) : 0} % des favoris de la période${etatA}`;
+    })()}</small></span><b>${x.favoris} ❤<small class="sf-recus">reçus</small></b></li>`;
   }).join('');
   const texteP = p.debut ? (p.debut === p.fin || s.nbJours === 1 ? jourCourt(s.parJour[0] ? s.parJour[0].jour : p.debut) : `${jourCourt(s.parJour[0].jour)} → ${jourCourt(s.parJour[s.parJour.length - 1].jour)}`) : `depuis le ${s.depuis ? jourCourt(s.depuis) : '—'}`;
   corps.innerHTML = `
@@ -1006,7 +1011,7 @@ function rendreStatsFavoris() {
     </div>` : ''}
     <h3 class="sf-titre">Les annonces les plus aimées</h3>
     ${top ? `<ol class="sf-annonces">${top}</ol>` : '<p class="note">Aucun favori sur cette période.</p>'}
-    <p class="note">Comptés depuis l’activation des messages aux favoris : un favori compte le jour où il a été mis. Ceux d’avant restent dans le total de Vinted, pas ici.</p>`;
+    <p class="note">« Reçus » : chaque personne qui a mis l’annonce en favori depuis l’activation des messages, comptée une fois, même si elle l’a retiré depuis. Le compteur de Vinted, lui, ne montre que les favoris encore en place : beaucoup les retirent après le message, une offre ou la vente, d’où un chiffre plus bas.</p>`;
   corps.querySelectorAll('[data-periode-fav]').forEach((b) => b.addEventListener('click', () => {
     etat.periodeFav = b.dataset.periodeFav;
     if (etat.periodeFav === 'perso' && !etat.perso.debut) { etat.perso = { debut: `${r.slice(0, 8)}01`, fin: r }; garderDates(); }
