@@ -753,6 +753,18 @@ export function dejaEnContact(conversations, membre, dernierAuto) {
   return avec.some((c) => !c.maj || Date.parse(c.maj) > seuil);
 }
 
+/**
+ * Une offre en file est-elle dépassée ? Oui si le prix de l'annonce a changé
+ * depuis la demande (tu l'as baissé, ou négocié ailleurs) : le message
+ * « je descends à X au lieu de Y » serait faux. Renvoie la raison, ou null.
+ */
+export function offreDepassee(annonce, e) {
+  if (!annonce || !Number.isFinite(annonce.prix)) return null;
+  if (Number.isFinite(e.prix) && annonce.prix <= e.prix) return `prix déjà à ${annonce.prix} €`;
+  if (Number.isFinite(e.ancien) && Math.abs(annonce.prix - e.ancien) > 0.001) return `prix passé de ${e.ancien} € à ${annonce.prix} €`;
+  return null;
+}
+
 /** Dans une conversation lue chez Vinted, le membre a-t-il déjà écrit ? */
 export function membreAEcrit(data, membre) {
   const conv = data && (data.conversation || data);

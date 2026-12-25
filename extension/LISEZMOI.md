@@ -178,6 +178,11 @@ arrêter : `desinstaller-mise-a-jour.cmd`.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Offres plus prudentes** (0.14.10) : une offre n'est plus envoyée si le
+  prix de l'annonce a changé depuis la demande (baissé ou négocié), et avant
+  une offre le PC regarde 5 pages de ta boîte de réception (100 conversations,
+  gardées 30 min) au lieu d'une, pour ne pas écrire à quelqu'un avec qui tu
+  as déjà négocié.
 - **Prix Shein juste** (0.14.9) : le radar prenait parfois le montant
   « Économiser 10,13 € » pour le prix de la robe. Les montants d'économie
   et de réduction sont maintenant écartés.

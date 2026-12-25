@@ -340,3 +340,10 @@ test('statsOffres : offres envoyées et en attente, par annonce', async () => {
   assert.equal(r['2'], undefined);
   assert.equal(r['3'].enAttente, 1);
 });
+
+test('offreDepassee : prix changé depuis la demande', () => {
+  assert.equal(L.offreDepassee({ prix: 45 }, { prix: 40, ancien: 45 }), null);
+  assert.match(L.offreDepassee({ prix: 35 }, { prix: 40, ancien: 45 }), /déjà à 35/);
+  assert.match(L.offreDepassee({ prix: 42 }, { prix: 40, ancien: 45 }), /passé de 45 € à 42 €/);
+  assert.equal(L.offreDepassee(null, { prix: 40, ancien: 45 }), null);
+});

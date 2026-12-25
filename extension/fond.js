@@ -515,6 +515,16 @@ async function envoyerUnFavori() {
     await ecrire({ prochainEnvoi: quand });
     if (file.length) chrome.alarms.create('favoris', { when: Date.parse(quand) });
   };
+  // Offre : le prix a changé depuis la demande (baissé, négocié) ? Le message serait faux.
+  const depassee = estOffre && L.offreDepassee(annonce, e);
+  if (depassee) {
+    file.splice(idx, 1);
+    marquer('sans-objet', { raison: depassee });
+    const { introuvables = 0 } = await lire('introuvables');
+    await ecrire({ file, traites, offresFaites, introuvables: introuvables + 1 });
+    if (file.length) chrome.alarms.create('favoris', { when: Date.now() + 5000 });
+    return;
+  }
   try {
     // Avant d'écrire : une conversation avec cette personne dans ta boîte de réception ?
     if (await enContactAvec(e, traites, offresFaites)) { await noterBlocage(null); await sauterEnContact('boîte de réception'); return; }
@@ -577,7 +587,29 @@ async function enContactAvec(e, traites, offresFaites) {
   }
   const page = L.conversationsBoite(d);
   if (!page) { if (!apprise) await ecrire({ boiteKO: new Date().toISOString() }); return false; }
-  return L.dejaEnContact(page, e.membre, L.dernierAutoVers(e.membre, traites, offresFaites));
+  const dernier = L.dernierAutoVers(e.membre, traites, offresFaites);
+  if (L.dejaEnContact(page, e.membre, dernier)) return true;
+  if (e.type !== 'offre') return false;
+  // Offre : les messages automatiques remplissent vite la première page, et une
+  // personne avec qui tu as négocié il y a deux jours est déjà plus loin. On lit
+  // jusqu'à 5 pages (100 conversations), gardées 30 min pour les offres suivantes.
+  const { boiteProfonde } = await lire('boiteProfonde');
+  let conversations = boiteProfonde && Date.now() - Date.parse(boiteProfonde.le) < 30 * 60000 ? boiteProfonde.conversations : null;
+  if (!conversations) {
+    conversations = [...page];
+    for (let n = 2; n <= 5 && page.length; n += 1) {
+      await pause(2500 + Math.random() * 2500);
+      let p;
+      try { p = L.conversationsBoite(await vinted(L.urlBoite(adresse, n))); } catch (err) {
+        if (err.code === 'onglet' || err.code === 'session') throw err;
+        break;
+      }
+      if (!p || !p.length) break;
+      conversations.push(...p);
+    }
+    await ecrire({ boiteProfonde: { le: new Date().toISOString(), conversations } });
+  }
+  return L.dejaEnContact(conversations, e.membre, dernier);
 }
 
 /** Les messages aux favoris s'arrêtent (ou reprennent) : noté pour Resold, qui l'affiche. */

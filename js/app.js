@@ -570,7 +570,7 @@ function carteVinted(r) {
         const introuvable = (t) => /\b(404|410)\b/.test(t || '');
         const err = fav.erreurEnCours || (fav.dernierEchec && fav.dernierEchec.erreur) || '';
         const n = (fav.introuvables || 0) + (fav.dernierEchec && introuvable(fav.dernierEchec.erreur) && !fav.introuvables ? 1 : 0);
-        const doux = n ? `<span class="radar-diag">${n} message${n > 1 ? 's' : ''} abandonné${n > 1 ? 's' : ''} : annonce retirée ou vendue, ou compte supprimé entre-temps. Rien à faire.</span>` : '';
+        const doux = n ? `<span class="radar-diag">${n} message${n > 1 ? 's' : ''} abandonné${n > 1 ? 's' : ''} : annonce retirée ou vendue, compte supprimé, ou prix changé depuis une offre. Rien à faire.</span>` : '';
         const nc = fav.enContact || 0;
         const contact = nc ? `<span class="radar-diag">${nc} favori${nc > 1 ? 's' : ''} sans message automatique : vous vous parliez déjà.</span>` : '';
         if (!err || introuvable(err) || (fav.blocage && /Boîte de réception/.test(err))) return doux + contact;
