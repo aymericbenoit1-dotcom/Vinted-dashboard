@@ -2332,19 +2332,22 @@ function ecranBenefice(r, periode, k) {
     : `marge <strong>${pct(k.tauxBeneficeNet)}</strong> du chiffre d’affaires`;
 
   // Barres : bénéfice jour par jour, la période (au moins 14 jours, au plus 31).
-  const finBarres = periode.fin > r ? r : periode.fin;
-  const nPeriode = periode.debut ? C.joursEntre(periode.debut, finBarres) + 1 : 31;
-  const nBarres = Math.max(14, Math.min(31, nPeriode));
+  const finPeriode = periode.fin > r ? r : periode.fin;
+  // Jour choisi en touchant une barre : le graphique garde la même fenêtre.
+  const fen = etat.ebFenetre && etat.periode === 'perso' && periode.debut === periode.fin ? etat.ebFenetre : null;
+  const finBarres = fen ? fen.fin : finPeriode;
+  const nPeriode = periode.debut ? C.joursEntre(periode.debut, finPeriode) + 1 : 31;
+  const nBarres = fen ? fen.n : Math.max(14, Math.min(31, nPeriode));
   const jours = C.serieJours(donnees.articles, donnees.depenses, finBarres === '9999-12-31' ? r : finBarres, nBarres);
   const max = Math.max(1, ...jours.map((j) => Math.abs(j.beneficeNet)));
   const barres = jours.map((j, i) => {
     const h = Math.max(j.beneficeNet ? 6 : 2, (Math.abs(j.beneficeNet) / max) * 100);
     const dans = !periode.debut || (j.cle >= periode.debut && j.cle <= periode.fin);
-    return `<span class="eb-barre${dans ? ' dans' : ''}${j.beneficeNet < 0 ? ' negatif' : ''}${j.cle === r ? ' auj' : ''}" style="--h:${h.toFixed(1)}%;--i:${i}" title="${dateCourte(j.cle)} · ${euros(j.beneficeNet)}"></span>`;
+    return `<span class="eb-barre${dans ? ' dans' : ''}${j.beneficeNet < 0 ? ' negatif' : ''}${j.cle === r ? ' auj' : ''}" role="button" tabindex="0" data-eb-jour="${j.cle}" style="--h:${h.toFixed(1)}%;--i:${i}" title="${dateCourte(j.cle)} · ${euros(j.beneficeNet)}" aria-label="Voir le ${dateCourte(j.cle)}"></span>`;
   }).join('');
   const meilleur = jours.reduce((b, j) => (j.beneficeNet > b.beneficeNet ? j : b), jours[0]);
 
-  const texteperiode = periode.debut ? (periode.debut === periode.fin ? dateCourte(periode.debut) : `${dateCourte(periode.debut)} → ${dateCourte(finBarres)}`) : 'Depuis le début';
+  const texteperiode = periode.debut ? (periode.debut === periode.fin ? dateCourte(periode.debut) : `${dateCourte(periode.debut)} → ${dateCourte(finPeriode)}`) : 'Depuis le début';
   const tuile = (lib, val, sous = '') => `<div class="eb-tuile"><span>${lib}</span><strong>${val}</strong>${sous ? `<small>${sous}</small>` : ''}</div>`;
 
   return `<div class="ecran-benef${etat.ebAnimer ? ' anime' : ''}" role="dialog" aria-modal="true" aria-label="Bénéfice net en plein écran">
@@ -2379,6 +2382,7 @@ function ecranBenefice(r, periode, k) {
     </div>
     <div class="eb-courbe">
       <div class="eb-courbe-tete"><span>Bénéfice par jour</span><span>${meilleur && meilleur.beneficeNet > 0 ? `record ${euros(meilleur.beneficeNet)} le ${dateCourte(meilleur.cle)}` : `${nBarres} derniers jours`}</span></div>
+      <p class="eb-astuce">Touche une barre pour voir ce jour-là</p>
       <div class="eb-barres" style="--n:${nBarres}">${barres}</div>
       <div class="eb-courbe-pied"><span>${dateCourte(jours[0].cle)}</span><span>${dateCourte(jours[jours.length - 1].cle)}</span></div>
     </div>
@@ -2394,7 +2398,24 @@ function brancherEcranBenefice(vue) {
     try { localStorage.setItem('vinted-dashboard:masque', etat.masque ? '1' : ''); } catch { /* sans gravité */ }
     rendre();
   });
-  ecran.querySelectorAll('[data-eb-periode]').forEach((b) => b.addEventListener('click', () => { choisirPeriode(b.dataset.ebPeriode); etat.ebAnimer = true; rendre(); }));
+  ecran.querySelectorAll('[data-eb-periode]').forEach((b) => b.addEventListener('click', () => { etat.ebFenetre = null; choisirPeriode(b.dataset.ebPeriode); etat.ebAnimer = true; rendre(); }));
+  // Une barre touchée : tout l'écran passe sur ce jour (aujourd'hui et hier gardent leur bouton).
+  const barres = ecran.querySelectorAll('[data-eb-jour]');
+  barres.forEach((b) => {
+    const choisir = () => {
+      const j = b.dataset.ebJour;
+      const r = ref();
+      if (!etat.ebFenetre) etat.ebFenetre = { fin: barres[barres.length - 1].dataset.ebJour, n: barres.length };
+      if (j === r) { etat.periode = 'aujourdhui'; etat.ebFenetre = null; }
+      else if (j === C.ajouterJoursIso(r, -1)) { etat.periode = 'hier'; etat.ebFenetre = null; }
+      else { etat.periode = 'perso'; etat.perso = { debut: j, fin: j }; garderDates(); }
+      etat.ebAnimer = true;
+      rendre();
+    };
+    b.addEventListener('click', choisir);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choisir(); } });
+  });
+
   brancherDates(ecran, 'eb', () => { etat.ebAnimer = true; });
   const active = ecran.querySelector('.eb-pilules .active');
   if (active) active.scrollIntoView({ inline: 'center', block: 'nearest' });

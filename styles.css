@@ -1494,3 +1494,7 @@ a[target="_blank"] { -webkit-touch-callout: default; }
 
 .sf-annonce b { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; }
 .sf-recus { font-family: "Manrope", system-ui, sans-serif; font-size: .62rem; font-weight: 500; color: var(--texte-3); text-transform: uppercase; letter-spacing: .06em; }
+
+/* Bénéfice plein écran : barres touchables */
+.eb-barre { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.eb-astuce { margin: 2px 0 0; font-size: .7rem; color: var(--texte-3); }
