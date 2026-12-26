@@ -134,10 +134,11 @@ export function tachesAuto({ articles = [], direct = null, plan = null, reglages
   // Plan : annonces à publier aujourd'hui.
   // Même avant d'avoir démarré le plan : 5 par jour par défaut.
   // Les reposts à faire comptent dans les annonces du jour : 1 repost → 4 nouvelles.
-  // Seuls ceux prévus aujourd'hui (3 jours après la vente) se comptent : celui
-  // de demain compte demain, et un retard plus ancien ne vide pas la journée.
+  // Ceux prévus aujourd'hui (3 jours après la vente) et ceux en retard se
+  // comptent (un repost pas fait hier est à faire aujourd'hui) ; celui de demain
+  // compte demain.
   const reposts = repostsAFaire(articles, direct, ref);
-  const repostsDuJour = reposts.filter((a) => joursEntre(a.dateVente, ref) === DELAI_REPOST + 1).length;
+  const repostsDuJour = reposts.filter((a) => joursEntre(a.dateVente, ref) >= DELAI_REPOST + 1).length;
   if (plan && plan.annoncesJour > 0) {
     const publiees = publieesLe(articles, ref, direct && direct.annonces);
     const reste = Math.max(0, (plan.annoncesJour || 0) - publiees - repostsDuJour);

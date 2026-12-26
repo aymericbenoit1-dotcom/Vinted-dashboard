@@ -190,13 +190,13 @@ test('offres en double : deux articles reliés à la même annonce ne font qu’
   assert.equal(offres.length, 1);
 });
 
-test('repost : un retard ancien ne vide pas les annonces du jour', () => {
+test('repost : les reposts en retard comptent dans les annonces du jour (demandé le 26/12/2026)', () => {
   const ref = '2026-12-20';
   const v = (id, titre, dateVente) => ({ id, titre, statut: 'vendu', origine: 'achat', prixVente: 20, dateVente });
   const articles = [v('a', 'Robe a', '2026-12-17'), v('b', 'Robe b', '2026-12-15'), v('c', 'Robe c', '2026-12-14')];
   const t = T.tachesAuto({ articles, plan: { annoncesJour: 5 }, reglages: {}, ref });
-  assert.equal(t.find((x) => x.id.startsWith('publier-')).titre, '✍️ Publier 4 nouvelles annonces');
-  assert.equal(t.filter((x) => x.id.startsWith('repost-')).length, 3); // les tâches restent, sans réduire le compte
+  assert.equal(t.find((x) => x.id.startsWith('publier-')).titre, '✍️ Publier 2 nouvelles annonces');
+  assert.equal(t.filter((x) => x.id.startsWith('repost-')).length, 3);
 });
 
 test('repost : la veille (2 jours après la vente), la tâche attend dans « Bientôt » sans réduire le compte du jour', () => {
