@@ -178,6 +178,9 @@ arrêter : `desinstaller-mise-a-jour.cmd`.
   avant : rien n'est bloqué, rien ne compte comme échec. L'adresse par défaut
   qui a échoué n'est retentée qu'une fois par jour. Les arrêts affichés dans
   Resold ne concernent plus que l'onglet fermé et la connexion expirée.
+- **Pas de message en pleine discussion** (0.14.11) : la lecture des 5 pages
+  de la boîte de réception (100 conversations, gardées 30 min) vaut maintenant
+  aussi pour les messages aux nouveaux favoris, pas seulement les offres.
 - **Offres plus prudentes** (0.14.10) : une offre n'est plus envoyée si le
   prix de l'annonce a changé depuis la demande (baissé ou négocié), et avant
   une offre le PC regarde 5 pages de ta boîte de réception (100 conversations,

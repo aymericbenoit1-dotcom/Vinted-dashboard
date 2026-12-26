@@ -589,10 +589,10 @@ async function enContactAvec(e, traites, offresFaites) {
   if (!page) { if (!apprise) await ecrire({ boiteKO: new Date().toISOString() }); return false; }
   const dernier = L.dernierAutoVers(e.membre, traites, offresFaites);
   if (L.dejaEnContact(page, e.membre, dernier)) return true;
-  if (e.type !== 'offre') return false;
-  // Offre : les messages automatiques remplissent vite la première page, et une
-  // personne avec qui tu as négocié il y a deux jours est déjà plus loin. On lit
-  // jusqu'à 5 pages (100 conversations), gardées 30 min pour les offres suivantes.
+  // Les messages automatiques remplissent vite la première page, et une personne
+  // avec qui tu parles depuis hier est déjà plus loin. On lit jusqu'à 5 pages
+  // (100 conversations), gardées 30 min pour les envois suivants ; la première
+  // page, relue à chaque envoi, attrape les conversations toutes récentes.
   const { boiteProfonde } = await lire('boiteProfonde');
   let conversations = boiteProfonde && Date.now() - Date.parse(boiteProfonde.le) < 30 * 60000 ? boiteProfonde.conversations : null;
   if (!conversations) {
